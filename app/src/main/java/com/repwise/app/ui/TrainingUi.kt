@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,31 +102,44 @@ fun WarmupStrip(warmups: List<WarmupSet>, key: Long) {
 fun exerciseClipName(englishName: String): String =
     "ex_" + englishName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
-/** Looping, muted exercise demo if a clip is bundled in res/raw; nothing otherwise. */
+/** Looping, muted exercise demo if a clip is bundled in res/raw; nothing otherwise.
+ *  Clips are RepWise's own animations (shared/media/anim). Some exercises also ship a front view (…_front). */
 @Composable
 fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val english = com.repwise.app.engine.I18n.english(name)
     @Suppress("DiscouragedApi")
-    val resId = remember(english) { context.resources.getIdentifier(exerciseClipName(english), "raw", context.packageName) }
-    if (resId == 0) return
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { ctx ->
-            android.widget.VideoView(ctx).apply {
-                setVideoURI(android.net.Uri.parse("android.resource://${ctx.packageName}/$resId"))
-                setOnPreparedListener { mp ->
-                    mp.isLooping = true
-                    mp.setVolume(0f, 0f)
-                    start()
-                }
-                contentDescription = tr("Demonstration of {0}", name)
+    fun raw(file: String) = context.resources.getIdentifier(file, "raw", context.packageName)
+    val sideId = remember(english) { raw(exerciseClipName(english)) }
+    val frontId = remember(english) { raw(exerciseClipName(english) + "_front") }
+    if (sideId == 0 && frontId == 0) return
+    var front by rememberSaveable(english) { mutableStateOf(false) }
+    val resId = if ((front && frontId != 0) || sideId == 0) frontId else sideId
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        key(resId) {
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    android.widget.VideoView(ctx).apply {
+                        setVideoURI(android.net.Uri.parse("android.resource://${ctx.packageName}/$resId"))
+                        setOnPreparedListener { mp ->
+                            mp.isLooping = true
+                            mp.setVolume(0f, 0f)
+                            start()
+                        }
+                        contentDescription = tr("Demonstration of {0}", name)
+                    }
+                },
+                modifier = Modifier.size(240.dp),
+                onRelease = { it.stopPlayback() },
+            )
+        }
+        if (sideId != 0 && frontId != 0) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !front, onClick = { front = false }, label = { Text(tr("Side view")) })
+                FilterChip(selected = front, onClick = { front = true }, label = { Text(tr("Front view")) })
             }
-        },
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 180.dp, max = 260.dp),
-        onRelease = { it.stopPlayback() },
-    )
+        }
+    }
 }
 
 @Composable

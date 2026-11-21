@@ -1,5 +1,7 @@
 package com.repwise.app.data
 
+import com.repwise.app.engine.tr
+
 import com.repwise.app.engine.CsvExport
 import com.repwise.app.engine.ExerciseSession
 import com.repwise.app.engine.LoggedSet
@@ -76,7 +78,7 @@ class RepWiseRepository(
     }
 
     suspend fun startEmpty(): Long =
-        dao.insertWorkout(WorkoutEntity(title = "Workout", startedAt = System.currentTimeMillis()))
+        dao.insertWorkout(WorkoutEntity(title = tr("Workout"), startedAt = System.currentTimeMillis()))
 
     /** Adds an exercise to a live workout, pre-filled with the coach's prescription. */
     suspend fun addExercise(workoutId: Long, exerciseId: Long) {
@@ -131,7 +133,7 @@ class RepWiseRepository(
             newSets = List(count) { i ->
                 plannedToEntity(workoutId, newExerciseId, newOrder, i, p.sets[i.coerceAtMost(p.sets.lastIndex)], group)
             }
-            note = "Swapped in for ${oldEx.name}. ${p.reason}"
+            note = tr("Swapped in for {0}. {1}", oldEx.name, p.reason)
         } else {
             val ref = todo.firstOrNull() ?: block.last()
             val refWeight = ref.targetWeightKg ?: ref.weightKg.takeIf { it > 0 }
@@ -141,11 +143,11 @@ class RepWiseRepository(
                 plannedToEntity(workoutId, newExerciseId, newOrder, i, PlannedSet(converted, reps, ref.targetRir ?: 2), group)
             }
             note = when {
-                converted == null -> "Swapped in for ${oldEx.name}. Pick a weight for $reps reps with ~2 in the tank."
-                converted == 0.0 -> "Swapped in for ${oldEx.name}. Bodyweight: aim for $reps clean reps."
-                else -> "Swapped in for ${oldEx.name}: ${ProgressionEngine.fmt(refWeight ?: 0.0)} kg ≈ " +
+                converted == null -> tr("Swapped in for {0}. Pick a weight for {1} reps with ~2 in the tank.", oldEx.name, reps)
+                converted == 0.0 -> tr("Swapped in for {0}. Bodyweight: aim for {1} clean reps.", oldEx.name, reps)
+                else -> tr("Swapped in for {0}: {1} kg ≈ ", oldEx.name, ProgressionEngine.fmt(refWeight ?: 0.0)) +
                     "${ProgressionEngine.fmt(converted)} kg${if (newEx.equipType == EquipType.DUMBBELL) " per dumbbell" else ""}. " +
-                    "Rounded down to be safe."
+                    tr("Rounded down to be safe.")
             }
         }
         dao.insertSets(newSets)
@@ -183,7 +185,7 @@ class RepWiseRepository(
 
     fun workout(id: Long) = dao.workout(id)
     suspend fun deleteSet(set: SetEntity) = dao.deleteSet(set)
-    suspend fun renameWorkout(id: Long, title: String) = dao.renameWorkout(id, title.trim().ifEmpty { "Workout" })
+    suspend fun renameWorkout(id: Long, title: String) = dao.renameWorkout(id, title.trim().ifEmpty { tr("Workout") })
 
     // ---- custom exercises
 
@@ -194,9 +196,9 @@ class RepWiseRepository(
 
     suspend fun addCustomExercise(name: String, muscle: Muscle, equip: EquipType, compound: Boolean): CustomResult {
         val clean = name.trim().replace(Regex("\\s+"), " ")
-        if (clean.length < 3) return CustomResult.Error("Give it a name of at least 3 letters.")
-        if (clean.length > 40) return CustomResult.Error("Keep the name under 40 characters.")
-        if (dao.countByName(clean) > 0) return CustomResult.Error("You already have an exercise called \"$clean\".")
+        if (clean.length < 3) return CustomResult.Error(tr("Give it a name of at least 3 letters."))
+        if (clean.length > 40) return CustomResult.Error(tr("Keep the name under 40 characters."))
+        if (dao.countByName(clean) > 0) return CustomResult.Error(tr("You already have an exercise called \"{0}\".", clean))
         val inc = when (equip) {
             EquipType.DUMBBELL -> 2.0
             EquipType.BODYWEIGHT -> 2.5
@@ -218,8 +220,8 @@ class RepWiseRepository(
             .map { r ->
                 CsvExport.Row(
                     dateIso = Instant.ofEpochMilli(r.startedAt).atZone(zone).toLocalDate().toString(),
-                    workout = titles.getOrPut(r.set.workoutId) { dao.workoutTitle(r.set.workoutId) ?: "Workout" },
-                    exercise = names[r.set.exerciseId] ?: "Exercise",
+                    workout = titles.getOrPut(r.set.workoutId) { dao.workoutTitle(r.set.workoutId) ?: tr("Workout") },
+                    exercise = names[r.set.exerciseId] ?: tr("Exercise"),
                     setNumber = r.set.setIndex + 1,
                     weightKg = r.set.weightKg,
                     reps = r.set.reps,

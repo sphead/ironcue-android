@@ -1,26 +1,41 @@
 package com.repwise.app.model
 
-enum class Goal(val label: String, val blurb: String) {
+import com.repwise.app.engine.tr
+
+enum class Goal(private val labelEn: String, private val blurbEn: String) {
     STRENGTH("Strength", "Heavier weights, 3–6 reps on big lifts"),
     HYPERTROPHY("Build muscle", "Moderate weights, 6–15 reps"),
-    ENDURANCE("Endurance", "Lighter weights, 12–20 reps"),
+    ENDURANCE("Endurance", "Lighter weights, 12–20 reps");
+
+    val label: String get() = tr(labelEn)
+    val blurb: String get() = tr(blurbEn)
 }
 
-enum class Experience(val label: String, val blurb: String) {
+enum class Experience(private val labelEn: String, private val blurbEn: String) {
     BEGINNER("Beginner", "Less than 1 year of consistent lifting"),
     INTERMEDIATE("Intermediate", "1–3 years"),
-    ADVANCED("Advanced", "3+ years"),
+    ADVANCED("Advanced", "3+ years");
+
+    val label: String get() = tr(labelEn)
+    val blurb: String get() = tr(blurbEn)
 }
 
-enum class Equipment(val label: String, val blurb: String) {
+enum class Equipment(private val labelEn: String, private val blurbEn: String) {
     FULL_GYM("Full gym", "Barbells, dumbbells, machines, cables"),
     DUMBBELLS("Dumbbells only", "Home setup with adjustable dumbbells"),
-    BODYWEIGHT("Bodyweight only", "No equipment (a pull-up bar helps)"),
+    BODYWEIGHT("Bodyweight only", "No equipment (a pull-up bar helps)");
+
+    val label: String get() = tr(labelEn)
+    val blurb: String get() = tr(blurbEn)
 }
 
-enum class EquipType { BARBELL, DUMBBELL, MACHINE, CABLE, BODYWEIGHT }
+enum class EquipType {
+    BARBELL, DUMBBELL, MACHINE, CABLE, BODYWEIGHT;
 
-enum class Muscle(val label: String, val large: Boolean) {
+    val label: String get() = tr(name.lowercase().replaceFirstChar { it.uppercase() })
+}
+
+enum class Muscle(private val labelEn: String, val large: Boolean) {
     CHEST("Chest", true),
     BACK("Back", true),
     QUADS("Quads", true),
@@ -29,7 +44,9 @@ enum class Muscle(val label: String, val large: Boolean) {
     SHOULDERS("Shoulders", false),
     BICEPS("Biceps", false),
     TRICEPS("Triceps", false),
-    CORE("Core", false),
+    CORE("Core", false);
+
+    val label: String get() = tr(labelEn)
 }
 
 fun Equipment.allows(type: EquipType): Boolean = when (this) {
@@ -38,17 +55,19 @@ fun Equipment.allows(type: EquipType): Boolean = when (this) {
     Equipment.BODYWEIGHT -> type == EquipType.BODYWEIGHT
 }
 
-enum class Joint(val label: String) {
+enum class Joint(private val labelEn: String) {
     SHOULDER("Shoulder"),
     ELBOW("Elbow"),
     WRIST("Wrist"),
     LOWER_BACK("Lower back"),
     HIP("Hip"),
-    KNEE("Knee"),
+    KNEE("Knee");
+
+    val label: String get() = tr(labelEn)
 }
 
 /** Movement pattern: exercises with the same pattern are valid swaps for each other. */
-enum class Pattern(val label: String) {
+enum class Pattern(private val labelEn: String) {
     HORIZONTAL_PUSH("Horizontal press"),
     VERTICAL_PUSH("Overhead press"),
     FLY("Chest fly"),
@@ -66,7 +85,9 @@ enum class Pattern(val label: String) {
     CURL("Curl"),
     TRICEPS("Triceps"),
     CORE_FLEXION("Core flexion"),
-    CORE_STABILITY("Core stability"),
+    CORE_STABILITY("Core stability");
+
+    val label: String get() = tr(labelEn)
 }
 
 enum class FeedbackKind { TOO_HEAVY, TOO_LIGHT }

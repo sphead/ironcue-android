@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import com.repwise.app.engine.Units
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +65,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
     var menuOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Your progress") }, windowInsets = WindowInsets(0, 0, 0, 0))
+        TopAppBar(title = { Text(tr("Your progress")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             streak?.let { st -> item { StreakCard(st) } }
             if (pro) {
@@ -71,23 +73,23 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
                 item { GoalsCard(goals, onAdd = { addGoal = true }, onRemove = { vm.removeGoal(it) }) }
                 recap?.let { r -> item { RecapCard(r) } }
             } else {
-                item { LockedCard("Programs and goals", "4–8 week blocks and \"Bench 100 kg by June\" tracking.", onOpenPro) }
+                item { LockedCard(tr("Programs and goals"), tr("4–8 week blocks and \"Bench 100 kg by June\" tracking."), onOpenPro) }
             }
             stats.review?.let { review -> item { WeeklyReviewCard(review) } }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Workouts", stats.totalWorkouts.toString(), Modifier.weight(1f))
-                    StatTile("This week", stats.workoutsThisWeek.toString(), Modifier.weight(1f))
-                    StatTile("Week volume", Units.whole(stats.volumeThisWeekKg), Modifier.weight(1f))
+                    StatTile(tr("Workouts"), stats.totalWorkouts.toString(), Modifier.weight(1f))
+                    StatTile(tr("This week"), stats.workoutsThisWeek.toString(), Modifier.weight(1f))
+                    StatTile(tr("Week volume"), Units.whole(stats.volumeThisWeekKg), Modifier.weight(1f))
                 }
             }
 
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Sets per muscle, last 7 days", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("Sets per muscle, last 7 days"), style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "Target ≈ ${stats.weeklyTarget} hard sets per muscle per week for your goal.",
+                            tr("Target ≈ {0} hard sets per muscle per week for your goal.", stats.weeklyTarget),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -114,10 +116,10 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Strength trend (estimated max)", style = MaterialTheme.typography.titleMedium)
+                        Text(tr("Strength trend (estimated max)"), style = MaterialTheme.typography.titleMedium)
                         if (stats.tracked.isEmpty()) {
                             Text(
-                                "Log a weighted exercise to see your strength trend.",
+                                tr("Log a weighted exercise to see your strength trend."),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         } else {
@@ -142,7 +144,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
                             val points = stats.e1rmSeries[sel.id].orEmpty()
                             if (points.size < 2) {
                                 Text(
-                                    "Log one more session of this exercise to see a trend.",
+                                    tr("Log one more session of this exercise to see a trend."),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             } else {
@@ -151,12 +153,12 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
                             if (pro) {
                                 stats.forecasts[sel.id]?.let { ForecastText(it) }
                             } else if (stats.forecasts[sel.id] != null) {
-                                TextButton(onClick = onOpenPro) { Text("See when you'll hit your next milestone (Pro)") }
+                                TextButton(onClick = onOpenPro) { Text(tr("See when you'll hit your next milestone (Pro)")) }
                             }
                             val best = points.maxOfOrNull { it.value } ?: 0.0
                             val latest = points.lastOrNull()?.value ?: 0.0
                             Text(
-                                "Latest ${Units.w(latest)} · Best ${Units.w(best)}",
+                                tr("Latest {0} · Best {1}", Units.w(latest), Units.w(best)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -216,14 +218,14 @@ private fun pctChange(now: Double, before: Double): String {
 private fun WeeklyReviewCard(r: WeeklyReview) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Your week in review", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Your week in review"), style = MaterialTheme.typography.titleMedium)
             Text(
-                "${r.sessions}/${r.targetSessions} sessions · ${Units.whole(r.volumeKg)} volume" +
-                    (if (r.prevVolumeKg > 0) " (${pctChange(r.volumeKg, r.prevVolumeKg)} vs last week)" else ""),
+                tr("{0}/{1} sessions · {2} volume", r.sessions, r.targetSessions, Units.whole(r.volumeKg)) +
+                    (if (r.prevVolumeKg > 0) tr(" ({0} vs last week)", pctChange(r.volumeKg, r.prevVolumeKg)) else ""),
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (r.liftChanges.isNotEmpty()) {
-                Text("Strength changes (estimated max)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                Text(tr("Strength changes (estimated max)"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
                 r.liftChanges.forEach { c ->
                     val up = c.now >= c.before
                     Text(
@@ -236,18 +238,18 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
             }
             if (r.bestSessionTitle != null && r.bestSessionAt != null) {
                 Text(
-                    "Best session: ${r.bestSessionTitle} on ${shortDate.format(Instant.ofEpochMilli(r.bestSessionAt))}",
+                    tr("Best session: {0} on {1}", r.bestSessionTitle, shortDate.format(Instant.ofEpochMilli(r.bestSessionAt))),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (r.undertrained.isNotEmpty()) {
                 Text(
-                    "Under target: ${r.undertrained.joinToString { it.label }}",
+                    tr("Under target: {0}", r.undertrained.joinToString { it.label }),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text("Focus for next week", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+            Text(tr("Focus for next week"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
             r.focus.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
         }
     }
@@ -257,11 +259,11 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
 private fun ForecastText(f: Forecast) {
     val rate = String.format(Locale.US, "%+.1f", Units.toDisplay(f.kgPerWeek)) + " " + Units.label
     val text = when {
-        f.flat -> "Trend is flat. If it stays this way the coach will deload; you can also swap to a variation for a few weeks."
+        f.flat -> tr("Trend is flat. If it stays this way the coach will deload; you can also swap to a variation for a few weeks.")
         f.milestone != null && f.etaMillis != null ->
-            "At this pace ($rate/week): ${Units.w(f.milestone)} estimated max around ${shortDate.format(Instant.ofEpochMilli(f.etaMillis))}."
-        f.milestone != null -> "At this pace ($rate/week), ${Units.w(f.milestone)} is more than a year away."
-        else -> "Trend: $rate/week."
+            tr("At this pace ({0}/week): {1} estimated max around {2}.", rate, Units.w(f.milestone), shortDate.format(Instant.ofEpochMilli(f.etaMillis)))
+        f.milestone != null -> tr("At this pace ({0}/week), {1} is more than a year away.", rate, Units.w(f.milestone))
+        else -> tr("Trend: {0}/week.", rate)
     }
     Text(
         text,

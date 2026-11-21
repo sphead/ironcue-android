@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -67,18 +69,18 @@ import java.io.File
 fun WarmupStrip(warmups: List<WarmupSet>, key: Long) {
     val done = remember(key) { mutableStateListOf<Int>() }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("WARM-UP FIRST · doesn't count toward your sets", color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
+        Text(tr("WARM-UP FIRST · doesn't count toward your sets"), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             warmups.forEachIndexed { i, w ->
                 val on = i in done
-                val label = (if (i == 0 && w.weightKg <= 21.0 && w.reps == 10) "Bar" else Units.num(w.weightKg)) + " × ${w.reps}"
+                val label = (if (i == 0 && w.weightKg <= 21.0 && w.reps == 10) tr("Bar") else Units.num(w.weightKg)) + " × ${w.reps}"
                 Surface(
                     onClick = { if (on) done.remove(i) else done.add(i) },
                     shape = RoundedCornerShape(10.dp),
                     color = if (on) Focus.Done else Focus.Control,
                     modifier = Modifier
                         .heightIn(min = 44.dp)
-                        .semantics { contentDescription = "Warm-up $label${if (on) ", done" else ""}" },
+                        .semantics { contentDescription = tr("Warm-up {0}{1}", label, if (on) tr(", done") else "") },
                 ) {
                     Text(
                         (if (on) "✓ " else "") + label,
@@ -94,6 +96,37 @@ fun WarmupStrip(warmups: List<WarmupSet>, key: Long) {
 
 // ---------------------------------------------------------------- how-to
 
+/** res/raw file name for an exercise clip: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
+fun exerciseClipName(englishName: String): String =
+    "ex_" + englishName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+/** Looping, muted exercise demo if a clip is bundled in res/raw; nothing otherwise. */
+@Composable
+fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val english = com.repwise.app.engine.I18n.english(name)
+    @Suppress("DiscouragedApi")
+    val resId = remember(english) { context.resources.getIdentifier(exerciseClipName(english), "raw", context.packageName) }
+    if (resId == 0) return
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            android.widget.VideoView(ctx).apply {
+                setVideoURI(android.net.Uri.parse("android.resource://${ctx.packageName}/$resId"))
+                setOnPreparedListener { mp ->
+                    mp.isLooping = true
+                    mp.setVolume(0f, 0f)
+                    start()
+                }
+                contentDescription = tr("Demonstration of {0}", name)
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 180.dp, max = 260.dp),
+        onRelease = { it.stopPlayback() },
+    )
+}
+
 @Composable
 fun HowToDialog(name: String, onDismiss: () -> Unit) {
     val h = ExerciseHowTo.forName(name)
@@ -102,24 +135,25 @@ fun HowToDialog(name: String, onDismiss: () -> Unit) {
         title = { Text(name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ExerciseClip(name)
                 if (h == null) {
-                    Text("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts.")
+                    Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."))
                 } else {
-                    Text("Set up", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Set up"), style = MaterialTheme.typography.titleSmall)
                     Text(h.setup)
-                    Text("Key points", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Key points"), style = MaterialTheme.typography.titleSmall)
                     h.cues.forEach { Text("• $it") }
-                    Text("Avoid", style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Avoid"), style = MaterialTheme.typography.titleSmall)
                     Text(h.mistake)
                 }
                 Text(
-                    "General guidance only, not a substitute for in-person coaching. Stop if you feel pain.",
+                    tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Got it")) } },
     )
 }
 
@@ -131,12 +165,12 @@ fun PlatesDialog(weightKg: Double, onDismiss: () -> Unit) {
     val unit = Units.label
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Load ${fmtKg(load.total)} $unit") },
+        title = { Text(tr("Load {0} {1}", fmtKg(load.total), unit)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Bar ${fmtKg(load.bar)} $unit + on EACH side:", style = MaterialTheme.typography.bodyMedium)
+                Text(tr("Bar {0} {1} + on EACH side:", fmtKg(load.bar), unit), style = MaterialTheme.typography.bodyMedium)
                 if (load.perSide.isEmpty()) {
-                    Text("No plates: just the bar.", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("No plates: just the bar."), style = MaterialTheme.typography.titleMedium)
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         load.perSide.forEach { p ->
@@ -152,20 +186,20 @@ fun PlatesDialog(weightKg: Double, onDismiss: () -> Unit) {
                 }
                 if (!load.exact) {
                     Text(
-                        "Can't make exactly ${fmtKg(load.total)} $unit with standard plates; ${fmtKg(load.remainder)} $unit short. Use the closest you can.",
+                        tr("Can't make exactly {0} {1} with standard plates; {2} {3} short. Use the closest you can.", fmtKg(load.total), unit, fmtKg(load.remainder), unit),
                         style = MaterialTheme.typography.bodySmall,
                         color = Brand.Down,
                     )
                 }
                 Text(
-                    if (Units.lbs) "Assumes a 45 lb bar and 45/35/25/10/5/2.5 lb plates."
-                    else "Assumes a 20 kg bar and 25/20/15/10/5/2.5/1.25 kg plates.",
+                    if (Units.lbs) tr("Assumes a 45 lb bar and 45/35/25/10/5/2.5 lb plates.")
+                    else tr("Assumes a 20 kg bar and 25/20/15/10/5/2.5/1.25 kg plates."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
     )
 }
 
@@ -184,15 +218,15 @@ fun CustomExerciseDialog(
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Create an exercise") },
+        title = { Text(tr("Create an exercise")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text("Main muscle", style = MaterialTheme.typography.labelLarge)
+                OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text(tr("Main muscle"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Muscle.entries.forEach { m -> FilterChip(selected = muscle == m, onClick = { muscle = m }, label = { Text(m.label) }) }
                 }
-                Text("Equipment", style = MaterialTheme.typography.labelLarge)
+                Text(tr("Equipment"), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     EquipType.entries.forEach { e ->
                         FilterChip(selected = equip == e, onClick = { equip = e }, label = { Text(e.name.lowercase().replaceFirstChar { it.uppercase() }) })
@@ -200,16 +234,16 @@ fun CustomExerciseDialog(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Uses several joints", style = MaterialTheme.typography.bodyMedium)
-                        Text("Like a press, row or squat (not a curl or raise)", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        Text(tr("Uses several joints"), style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("Like a press, row or squat (not a curl or raise)"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     }
                     Switch(checked = compound, onCheckedChange = { compound = it })
                 }
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name, muscle, equip, compound) { error = it } }) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onSave(name, muscle, equip, compound) { error = it } }) { Text(tr("Add")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -220,20 +254,20 @@ fun CelebrationDialog(c: Celebration, onDismiss: () -> Unit) {
     val context = LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (c.records.isEmpty()) "Workout saved" else "🎉 New personal ${if (c.records.size == 1) "record" else "records"}!") },
+        title = { Text(if (c.records.isEmpty()) tr("Workout saved") else tr("🎉 New personal {0}!", if (c.records.size == 1) tr("record") else tr("records"))) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (c.records.isEmpty()) {
                     Text("${c.share.title} · ${c.share.subtitle}")
-                    Text("Nice work. Your coach has updated the next session.", color = Brand.Muted)
+                    Text(tr("Nice work. Your coach has updated the next session."), color = Brand.Muted)
                 } else {
                     c.records.forEach { Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
-                    Text("Your coach has updated the next session.", color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
-        dismissButton = { TextButton(onClick = { shareWorkout(context, c.share) }) { Text("Share") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
+        dismissButton = { TextButton(onClick = { shareWorkout(context, c.share) }) { Text(tr("Share")) } },
     )
 }
 
@@ -256,7 +290,7 @@ fun shareWorkout(context: Context, s: ShareSummary) {
     p.typeface = heavy; p.textSize = 80f; p.color = Brand.Blue.toArgb()
     c.drawText("R", 112f, 170f, p)
     p.color = android.graphics.Color.WHITE; p.textSize = 60f
-    c.drawText("RepWise", 230f, 162f, p)
+    c.drawText(tr("RepWise"), 230f, 162f, p)
 
     var y = 340f
     p.textSize = 92f; p.typeface = heavy
@@ -278,13 +312,13 @@ fun shareWorkout(context: Context, s: ShareSummary) {
         val boxH = 90f + s.records.size.coerceAtMost(4) * 60f
         c.drawRoundRect(RectF(60f, y - 60f, (w - 60).toFloat(), y - 60f + boxH), 30f, 30f, box)
         p.typeface = heavy; p.textSize = 46f
-        c.drawText("★ New personal records", 90f, y, p)
+        c.drawText(tr("★ New personal records"), 90f, y, p)
         y += 64f
         p.typeface = regular; p.textSize = 38f
         s.records.take(4).forEach { r -> c.drawText(r.take(48), 90f, y, p); y += 60f }
     }
     p.typeface = regular; p.textSize = 34f; p.alpha = 200
-    c.drawText("Planned by my AI coach · RepWise", 80f, (h - 80).toFloat(), p)
+    c.drawText(tr("Planned by my AI coach · RepWise"), 80f, (h - 80).toFloat(), p)
 
     val dir = File(context.cacheDir, "share").apply { mkdirs() }
     val file = File(dir, "repwise-workout.png")
@@ -295,7 +329,7 @@ fun shareWorkout(context: Context, s: ShareSummary) {
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(send, "Share workout"))
+    context.startActivity(Intent.createChooser(send, tr("Share workout")))
 }
 
 // ---------------------------------------------------------------- small shared bits

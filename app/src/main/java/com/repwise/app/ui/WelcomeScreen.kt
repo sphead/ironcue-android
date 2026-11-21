@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,14 +57,14 @@ fun WelcomeScreen(
                 .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StepHeader(step = 1, title = "Sign in", onDark = true)
+            StepHeader(step = 1, title = tr("Sign in"), onDark = true)
             Box(
                 Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White),
                 contentAlignment = Alignment.Center,
             ) { Text("R", color = Brand.Blue, style = numberStyle(34)) }
-            Text("RepWise", color = Color.White, style = MaterialTheme.typography.headlineLarge)
+            Text(tr("RepWise"), color = Color.White, style = MaterialTheme.typography.headlineLarge)
             Text(
-                "A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift.",
+                tr("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift."),
                 color = Color(0xFFDBE6FF),
                 style = MaterialTheme.typography.bodyLarge,
             )
@@ -74,9 +76,9 @@ fun WelcomeScreen(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Point("Tells you exactly what to lift today, and why")
-            Point("Adjusts to tiredness, busy gyms and short on time")
-            Point("Tracks your progress and predicts your next milestone")
+            Point(tr("Tells you exactly what to lift today, and why"))
+            Point(tr("Adjusts to tiredness, busy gyms and short on time"))
+            Point(tr("Tracks your progress and predicts your next milestone"))
         }
 
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -93,7 +95,7 @@ fun WelcomeScreen(
                 ) {
                     GoogleMark()
                     Spacer(Modifier.size(10.dp))
-                    Text("Continue with Google", style = MaterialTheme.typography.titleMedium)
+                    Text(tr("Continue with Google"), style = MaterialTheme.typography.titleMedium)
                 }
             }
             OutlinedButton(
@@ -102,21 +104,21 @@ fun WelcomeScreen(
                 border = BorderStroke(1.dp, Brand.Line),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
-                Text("Continue without an account", style = MaterialTheme.typography.titleMedium, color = Brand.Ink)
+                Text(tr("Continue without an account"), style = MaterialTheme.typography.titleMedium, color = Brand.Ink)
             }
             Text(
-                "Sign in to link your workouts to your Google account, ready for backup and sync. Without an account, everything stays on this phone.",
+                tr("Sign in to link your workouts to your Google account, ready for backup and sync. Without an account, everything stays on this phone."),
                 style = MaterialTheme.typography.bodySmall,
                 color = Brand.Muted,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("By continuing you agree to the", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { legalDoc = "Terms of Use" to LegalText.terms }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("Terms", style = MaterialTheme.typography.bodySmall)
+                Text(tr("By continuing you agree to the"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                TextButton(onClick = { legalDoc = tr("Terms of Use") to LegalText.terms }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text(tr("Terms"), style = MaterialTheme.typography.bodySmall)
                 }
                 Text("and", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { legalDoc = "Privacy Policy" to LegalText.privacy }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("Privacy Policy", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { legalDoc = tr("Privacy Policy") to LegalText.privacy }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text(tr("Privacy Policy"), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

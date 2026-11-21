@@ -33,11 +33,20 @@ object Units {
     /** "62.5" / "135" — number only. */
     fun num(kg: Double): String {
         val v = toDisplay(kg)
-        return if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
+        val s = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
+        return if (I18n.decimalComma) s.replace('.', ',') else s
     }
 
     /** Large totals (volume): "12,340 kg". */
-    fun whole(kg: Double): String = String.format(Locale.US, "%,d %s", Math.round(if (lbs) kg * LB_PER_KG else kg), label)
+    fun whole(kg: Double): String {
+        val s = String.format(Locale.US, "%,d", Math.round(if (lbs) kg * LB_PER_KG else kg))
+        val grouped = when (I18n.lang) {
+            "fr" -> s.replace(',', '\u202F')
+            "es" -> s.replace(',', '.')
+            else -> s
+        }
+        return "$grouped $label"
+    }
 
     /** "62.5 kg" / "135 lb". */
     fun w(kg: Double): String = "${num(kg)} $label"

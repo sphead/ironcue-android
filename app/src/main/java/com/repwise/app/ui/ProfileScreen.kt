@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -75,15 +77,15 @@ fun ProfileScreen(
 
     Column(modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(if (onboarding) "Your details" else "Training settings") },
+            title = { Text(if (onboarding) tr("Your details") else tr("Training settings")) },
             navigationIcon = {
                 if (onBack != null) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
                 }
             },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
-        if (onboarding) StepHeader(step = 4, title = "Your details", modifier = Modifier.padding(horizontal = 16.dp))
+        if (onboarding) StepHeader(step = 4, title = tr("Your details"), modifier = Modifier.padding(horizontal = 16.dp))
         Column(
             Modifier
                 .weight(1f)
@@ -93,28 +95,28 @@ fun ProfileScreen(
         ) {
             if (onboarding) {
                 Text(
-                    (suggestedName?.substringBefore(' ')?.takeIf { it.isNotBlank() }?.let { "Hi $it! " } ?: "") +
-                        "Last step. Tell your coach a little about you and your training so it can build today's workout.",
+                    (suggestedName?.substringBefore(' ')?.takeIf { it.isNotBlank() }?.let { tr("Hi {0}! ", it) } ?: "") +
+                        tr("Last step. Tell your coach a little about you and your training so it can build today's workout."),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Section("Your name") {
+            Section(tr("Your name")) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { if (it.length <= 40) name = it; error = null },
-                    placeholder = { Text("Alex") },
+                    placeholder = { Text(tr("Alex")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Section("Main goal") {
+            Section(tr("Main goal")) {
                 Goal.entries.forEach { g -> ChoiceRow(goal == g, g.label, g.blurb) { goal = g } }
             }
-            Section("Experience") {
+            Section(tr("Experience")) {
                 Experience.entries.forEach { e -> ChoiceRow(experience == e, e.label, e.blurb) { experience = e } }
             }
-            Section("Training days per week: $days") {
+            Section(tr("Training days per week: {0}", days)) {
                 Slider(
                     value = days.toFloat(),
                     onValueChange = { days = it.roundToInt() },
@@ -123,22 +125,22 @@ fun ProfileScreen(
                 )
                 Text(
                     when {
-                        days <= 3 -> "Full-body sessions"
-                        days == 4 -> "Upper / lower split"
-                        else -> "Push / pull / legs split"
+                        days <= 3 -> tr("Full-body sessions")
+                        days == 4 -> tr("Upper / lower split")
+                        else -> tr("Push / pull / legs split")
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Section("Equipment") {
+            Section(tr("Equipment")) {
                 Equipment.entries.forEach { e -> ChoiceRow(equipment == e, e.label, e.blurb) { equipment = e } }
             }
-            Section("Weight units") {
+            Section(tr("Weight units")) {
                 UnitSwitch(useLbs = lbs, onToggle = { lbs = !lbs }, dark = false)
             }
-            Section("About you (optional)") {
+            Section(tr("About you (optional)")) {
                 Text(
-                    "Lets the coach suggest your first weights instead of asking you to guess. Stays on this phone.",
+                    tr("Lets the coach suggest your first weights instead of asking you to guess. Stays on this phone."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -155,7 +157,7 @@ fun ProfileScreen(
                 OutlinedTextField(
                     value = age,
                     onValueChange = { v -> if (v.length <= 2 && v.all { it.isDigit() }) age = v; error = null },
-                    label = { Text("Age") },
+                    label = { Text(tr("Age")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
@@ -163,7 +165,7 @@ fun ProfileScreen(
                 OutlinedTextField(
                     value = bodyweight,
                     onValueChange = { v -> if (v.all { it.isDigit() || it == '.' || it == ',' }) bodyweight = v },
-                    label = { Text("Bodyweight") },
+                    label = { Text(tr("Bodyweight")) },
                     suffix = { Text(if (lbs) "lb" else "kg") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -177,9 +179,9 @@ fun ProfileScreen(
                 onClick = {
                     val ageValue = age.toIntOrNull()
                     when {
-                        name.isBlank() -> error = "Please enter your name."
+                        name.isBlank() -> error = tr("Please enter your name.")
                         age.isNotBlank() && (ageValue == null || ageValue !in 18..99) ->
-                            error = "RepWise is for adults 18 and over. Enter an age from 18 to 99, or leave it blank."
+                            error = tr("RepWise is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
                         else -> onSave(
                             ProfileEntity(
                                 goal = goal,
@@ -199,7 +201,7 @@ fun ProfileScreen(
                 },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text(if (onboarding) "Build my first plan" else "Save", style = MaterialTheme.typography.titleMedium) }
+            ) { Text(if (onboarding) tr("Build my first plan") else tr("Save"), style = MaterialTheme.typography.titleMedium) }
         }
     }
 }

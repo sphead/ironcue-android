@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import com.repwise.app.engine.Units
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,10 +44,10 @@ fun HistoryScreen(vm: MainViewModel, onOpenWorkout: (Long) -> Unit = {}) {
     var toDelete by remember { mutableStateOf<HistoryItem?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Your history") }, windowInsets = WindowInsets(0, 0, 0, 0))
+        TopAppBar(title = { Text(tr("Your history")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("Finished workouts will show up here.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Finished workouts will show up here."), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyColumn(
@@ -64,15 +66,15 @@ fun HistoryScreen(vm: MainViewModel, onOpenWorkout: (Long) -> Unit = {}) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                IconButton(onClick = { toDelete = item }) { Icon(Icons.Filled.Delete, "Delete workout") }
+                                IconButton(onClick = { toDelete = item }) { Icon(Icons.Filled.Delete, tr("Delete workout")) }
                             }
                             Text(
-                                "${item.durationMin} min · ${item.setCount} sets · ${Units.whole(item.volumeKg)} volume",
+                                tr("{0} min · {1} sets · {2} volume", item.durationMin, item.setCount, Units.whole(item.volumeKg)),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             item.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                            Text("Tap to edit or share", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(tr("Tap to edit or share"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -83,15 +85,15 @@ fun HistoryScreen(vm: MainViewModel, onOpenWorkout: (Long) -> Unit = {}) {
     toDelete?.let { item ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
-            title = { Text("Delete workout?") },
-            text = { Text("This also removes it from your stats and the coach's history.") },
+            title = { Text(tr("Delete workout?")) },
+            text = { Text(tr("This also removes it from your stats and the coach's history.")) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteWorkout(item.workout.id)
                     toDelete = null
-                }) { Text("Delete") }
+                }) { Text(tr("Delete")) }
             },
-            dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { toDelete = null }) { Text(tr("Cancel")) } },
         )
     }
 }

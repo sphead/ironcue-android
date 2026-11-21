@@ -1,5 +1,7 @@
 package com.repwise.app
 
+import com.repwise.app.engine.tr
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.repwise.app.auth.Account
@@ -79,6 +81,8 @@ data class SessionChoices(
     val avoid: Set<Joint> = emptySet(),
     val swaps: Map<Long, Long> = emptyMap(),
     val loadAdjust: Map<Long, Int> = emptyMap(),
+    /** Bumped when the phone's language changes so the plan is rebuilt in the new language. */
+    val language: String = "",
 )
 
 data class SwapChoice(val exercise: ExerciseInfo, val preview: String)
@@ -175,7 +179,12 @@ class MainViewModel(
         .map { (it?.useLbs == true).also { lbs -> Units.lbs = lbs } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val exercises = repo.exercises.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val language = MutableStateFlow(com.repwise.app.engine.I18n.lang)
+
+    /** Exercises with names in the phone's language (the database keeps the English name). */
+    private val localizedExercises = combine(repo.exercises, language) { list, _ -> list.map { it.localized() } }
+
+    val exercises = localizedExercises.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _plan = MutableStateFlow<WorkoutPlan?>(null)
     val plan: StateFlow<WorkoutPlan?> = _plan.asStateFlow()
@@ -196,7 +205,7 @@ class MainViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val history: StateFlow<List<HistoryItem>> = combine(
-        repo.finishedWorkouts, repo.completedSets, repo.exercises,
+        repo.finishedWorkouts, repo.completedSets, localizedExercises,
     ) { workouts, sets, exercises ->
         val names = exercises.associate { it.id to it.name }
         val byWorkout = sets.groupBy { it.set.workoutId }
@@ -205,7 +214,7 @@ class MainViewModel(
             val lines = ss.groupBy { it.exerciseOrder }.toSortedMap().values.map { group ->
                 val best = group.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
                 val bestTxt = if (best.weightKg > 0) "${Units.w(best.weightKg)} × ${best.reps}" else "${best.reps} reps"
-                "${names[group.first().exerciseId] ?: "Exercise"}: ${group.size} sets · best $bestTxt"
+                tr("{0}: {1} sets · best {2}", names[group.first().exerciseId] ?: tr("Exercise"), group.size, bestTxt)
             }
             HistoryItem(
                 workout = w,
@@ -218,7 +227,7 @@ class MainViewModel(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val stats: StateFlow<StatsState> = combine(
-        repo.completedSets, repo.exercises, repo.finishedWorkouts, repo.profile,
+        repo.completedSets, localizedExercises, repo.finishedWorkouts, repo.profile,
     ) { sets, exercises, workouts, profile ->
         Units.lbs = profile?.useLbs == true
         StatsCalculator.compute(sets, exercises, workouts, profile)
@@ -303,12 +312,12 @@ class MainViewModel(
         val converted = SessionPlanner.convertLoad(from, to, weight)
         val equip = to.equipType.name.lowercase().replaceFirstChar { it.uppercase() }
         val load = when {
-            converted == null -> "you pick the weight"
-            converted == 0.0 -> "bodyweight"
-            to.equipType == EquipType.DUMBBELL -> "≈ ${Units.w(converted)} per dumbbell"
+            converted == null -> tr("you pick the weight")
+            converted == 0.0 -> tr("bodyweight")
+            to.equipType == EquipType.DUMBBELL -> tr("≈ {0} per dumbbell", Units.w(converted))
             else -> "≈ ${Units.w(converted)}"
         }
-        val match = if (to.pattern == from.pattern) "same movement" else "same muscle"
+        val match = if (to.pattern == from.pattern) tr("same movement") else tr("same muscle")
         return "$equip · $match · $load"
     }
 
@@ -404,12 +413,12 @@ class MainViewModel(
                 val lines = done.groupBy { it.exerciseOrder }.toSortedMap().values.map { g ->
                     val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
                     val bt = if (best.weightKg > 0) "${Units.w(best.weightKg)} × ${best.reps}" else "${best.reps} reps"
-                    "${names[g.first().exerciseId] ?: "Exercise"} · ${g.size} sets · $bt"
+                    tr("{0} · {1} sets · {2}", names[g.first().exerciseId] ?: tr("Exercise"), g.size, bt)
                 }
                 val volume = done.sumOf { it.weightKg * it.reps }
                 _celebration.value = Celebration(
                     records,
-                    ShareSummary(w.title, "$minutes min · ${done.size} sets · ${Units.whole(volume)}", lines.take(6), records.map { it.text }),
+                    ShareSummary(w.title, tr("{0} min · {1} sets · {2}", minutes, done.size, Units.whole(volume)), lines.take(6), records.map { it.text }),
                 )
             }
         }
@@ -431,11 +440,11 @@ class MainViewModel(
     fun endBlock() { training?.endBlock() }
 
     val goals: StateFlow<List<GoalView>> = combine(
-        training?.goals ?: MutableStateFlow(emptyList<StrengthGoal>()), repo.completedSets, repo.exercises, useLbs,
+        training?.goals ?: MutableStateFlow(emptyList<StrengthGoal>()), repo.completedSets, localizedExercises, useLbs,
     ) { goals, rows, exs, _ ->
         val now = System.currentTimeMillis()
         goals.map { g ->
-            val name = exs.firstOrNull { it.id == g.exerciseId }?.name ?: "Exercise"
+            val name = exs.firstOrNull { it.id == g.exerciseId }?.name ?: tr("Exercise")
             val pts = rows.filter { it.set.exerciseId == g.exerciseId }.groupBy { it.set.workoutId }.map { (_, r) ->
                 E1rmPoint(r.first().startedAt, r.maxOf { ProgressionEngine.e1rm(it.set.weightKg, it.set.reps, it.set.rir) })
             }.filter { it.value > 0 }
@@ -454,7 +463,7 @@ class MainViewModel(
         if (ws.isEmpty()) null else Streaks.compute(ws.map { it.startedAt }, p?.daysPerWeek ?: 3, System.currentTimeMillis())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val recap: StateFlow<MonthlyRecap?> = combine(repo.completedSets, repo.exercises, useLbs) { rows, exs, _ ->
+    val recap: StateFlow<MonthlyRecap?> = combine(repo.completedSets, localizedExercises, useLbs) { rows, exs, _ ->
         if (rows.isEmpty()) return@combine null
         val zone = ZoneId.systemDefault()
         val first = LocalDate.now(zone).withDayOfMonth(1)
@@ -484,6 +493,19 @@ class MainViewModel(
         _chatSuggestions.value = a.suggestions.ifEmpty { CoachQA.starters.filter { it != q }.take(3) }
     }
 
+    private var planLanguage = com.repwise.app.engine.I18n.lang
+
+    /** Rebuilds texts made by the coach (plan, notes) after the phone's language changes. */
+    fun onLanguageMaybeChanged() {
+        val now = com.repwise.app.engine.I18n.lang
+        if (now == planLanguage) return
+        planLanguage = now
+        language.value = now
+        _choices.update { it.copy(language = now) }
+        _chat.value = emptyList()
+        _chatSuggestions.value = CoachQA.starters
+    }
+
     fun clearChat() { _chat.value = emptyList(); _chatSuggestions.value = CoachQA.starters }
 
     // ---- custom exercises
@@ -510,7 +532,7 @@ class MainViewModel(
     fun renameWorkout(id: Long, title: String) = viewModelScope.launch { repo.renameWorkout(id, title) }
 
     fun shareSummaryFor(item: HistoryItem): ShareSummary =
-        ShareSummary(item.workout.title, "${item.durationMin} min · ${item.setCount} sets · ${Units.whole(item.volumeKg)}", item.lines.take(6), emptyList())
+        ShareSummary(item.workout.title, tr("{0} min · {1} sets · {2}", item.durationMin, item.setCount, Units.whole(item.volumeKg)), item.lines.take(6), emptyList())
 
     // ---- export
 

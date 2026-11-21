@@ -93,7 +93,7 @@ data class PlannedExercise(
     val deltaKg: Double? = null,
 )
 
-enum class DayType(val label: String, val muscles: List<Muscle>, val doubled: Set<Muscle>) {
+enum class DayType(private val labelEn: String, val muscles: List<Muscle>, val doubled: Set<Muscle>) {
     FULL_BODY(
         "Full body",
         listOf(Muscle.QUADS, Muscle.CHEST, Muscle.BACK, Muscle.HAMSTRINGS, Muscle.SHOULDERS, Muscle.CORE),
@@ -123,7 +123,9 @@ enum class DayType(val label: String, val muscles: List<Muscle>, val doubled: Se
         "Legs",
         listOf(Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES, Muscle.CORE),
         setOf(Muscle.QUADS, Muscle.HAMSTRINGS),
-    ),
+    );
+
+    val label: String get() = tr(labelEn)
 }
 
 data class WorkoutPlan(

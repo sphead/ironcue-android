@@ -137,7 +137,7 @@ object ProgressionEngine {
                 swappedPrescription(swappedFrom, ex, profile, history, personal, options.starting)
             } else {
                 val p = prescribe(ex, sch, history[ex.id].orEmpty(), personal[ex.id], options.starting)
-                if (swappedFrom != null) p.copy(reason = "Swapped in for ${swappedFrom.name}. ${p.reason}") else p
+                if (swappedFrom != null) p.copy(reason = tr("Swapped in for {0}. {1}", swappedFrom.name, p.reason)) else p
             }
             planned = planned.copy(primary = primary, details = explain(ex, sch, history[ex.id].orEmpty(), personal[ex.id]))
 
@@ -147,7 +147,7 @@ object ProgressionEngine {
                 planned = planned.copy(
                     sets = planned.sets + planned.sets.last(),
                     reason = planned.reason +
-                        " ${ex.muscle.label} volume is low this week ($done hard sets vs ~$target) → +1 set.",
+                        tr(" {0} volume is low this week ({1} hard sets vs ~{2}) → +1 set.", ex.muscle.label, done, target),
                 )
             }
             planned
@@ -163,12 +163,12 @@ object ProgressionEngine {
                 sets = p.sets.map { s ->
                     s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) max(step, roundTo(w * f, step)) else w })
                 },
-                reason = p.reason + " Back after ${days / 7} weeks off this lift: ${((1 - f) * 100).roundToInt()}% lighter today to ease back in.",
+                reason = p.reason + tr(" Back after {0} weeks off this lift: {1}% lighter today to ease back in.", days / 7, ((1 - f) * 100).roundToInt()),
             )
         }
         val sinceAny = history.values.flatten().maxOfOrNull { it.timestamp }?.let { (now - it) / (24 * HOUR_MS) }
         if (sinceAny != null && sinceAny >= 14) {
-            notes += "Welcome back! It's been ${sinceAny / 7} weeks, so weights start lighter today and return to normal next session."
+            notes += tr("Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session.", sinceAny / 7)
         }
 
         // ---- "too heavy" / "too light" taps for today
@@ -179,7 +179,7 @@ object ProgressionEngine {
                 val delta = steps * step
                 p.copy(
                     sets = p.sets.map { s -> s.weightKg?.takeIf { it > 0 }?.let { s.copy(weightKg = max(step, it + delta)) } ?: s },
-                    reason = p.reason + " Adjusted ${if (delta < 0) "−" else "+"}${Units.w(kotlin.math.abs(delta))} from your feedback.",
+                    reason = p.reason + tr(" Adjusted {0}{1} from your feedback.", if (delta < 0) "−" else "+", Units.w(kotlin.math.abs(delta))),
                 )
             }
         }
@@ -197,7 +197,7 @@ object ProgressionEngine {
                     },
                 )
             }
-            notes += "Feeling off: loads −10%, one set fewer, stopping 1 rep further from failure. Showing up still counts."
+            notes += tr("Feeling off: loads −10%, one set fewer, stopping 1 rep further from failure. Showing up still counts.")
         }
 
         // ---- program block: lighter week / test week
@@ -216,7 +216,7 @@ object ProgressionEngine {
                     val top = Programs.topSetKg(p.exercise, history[p.exercise.id].orEmpty()) ?: return@map p
                     p.copy(
                         sets = listOf(PlannedSet(top, 3, 1)) + p.sets.drop(1),
-                        reason = p.reason + " Test week: first set is a heavy 3 at ${Units.w(top)} (stop with 1 rep left), then your normal sets.",
+                        reason = p.reason + tr(" Test week: first set is a heavy 3 at {0} (stop with 1 rep left), then your normal sets.", Units.w(top)),
                     )
                 }
             }
@@ -225,9 +225,9 @@ object ProgressionEngine {
 
         // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional
         if (avoid.isNotEmpty()) {
-            val areas = avoid.joinToString(" and ") { it.label.lowercase() }
-            notes += "Avoiding your $areas today: exercises that load it are left out. " +
-                "Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional."
+            val areas = avoid.joinToString(tr(" and ")) { it.label.lowercase() }
+            notes += tr("Avoiding your {0} today: exercises that load it are left out. ", areas) +
+                tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")
         }
 
         // ---- change vs last session (shown as "↑ 2.5 kg" in the UI)
@@ -241,7 +241,7 @@ object ProgressionEngine {
         options.minutes?.let { budget ->
             val (fitted, timeNotes) = SessionPlanner.fitToTime(items, budget)
             items = fitted
-            if (timeNotes.isNotEmpty()) notes += "Your $budget min: ${timeNotes.joinToString("; ")}."
+            if (timeNotes.isNotEmpty()) notes += tr("Your {0} min: {1}.", budget, timeNotes.joinToString("; "))
         }
 
         val minutes = SessionPlanner.estimateMinutes(items).roundToInt()
@@ -249,16 +249,16 @@ object ProgressionEngine {
             0,
             if (!hasAnyHistory) {
                 if (options.starting != null) {
-                    "First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."
+                    tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log.")
                 } else {
-                    "First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."
+                    tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log.")
                 }
             } else {
-                "${day.label} day picked because those muscles are the most recovered ($readiness% fresh)."
+                tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
             },
         )
-        if (hasAnyHistory && readiness < 60) notes += "Recovery is still low. Consider a lighter session or a rest day."
-        if (items.isEmpty()) notes += "No exercises fit your equipment and the areas you're avoiding today. Consider a rest day."
+        if (hasAnyHistory && readiness < 60) notes += tr("Recovery is still low. Consider a lighter session or a rest day.")
+        if (items.isEmpty()) notes += tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")
         return WorkoutPlan(day, readiness, items, notes, minutes)
     }
 
@@ -279,7 +279,7 @@ object ProgressionEngine {
             if (est != null) {
                 return PlannedExercise(
                     to, List(toScheme.sets) { PlannedSet(est, toScheme.repMax, toScheme.targetRir) },
-                    "Swapped in for ${from.name}. First time: about ${Units.w(est)}, estimated on the light side. RepWise calibrates after this session.",
+                    tr("Swapped in for {0}. First time: about {1}, estimated on the light side. RepWise calibrates after this session.", from.name, Units.w(est)),
                 )
             }
         }
@@ -289,12 +289,12 @@ object ProgressionEngine {
         val reps = if (to.isCompound == from.isCompound) base.sets.first().reps else toScheme.repMax
         val sets = List(toScheme.sets) { PlannedSet(converted, reps, toScheme.targetRir) }
         val reason = when {
-            converted == null -> "Swapped in for ${from.name}. New exercise, so pick a weight for $reps reps " +
-                "with ~${toScheme.targetRir} left in the tank."
-            converted == 0.0 -> "Swapped in for ${from.name}. Bodyweight: aim for $reps clean reps."
-            else -> "Swapped in for ${from.name}: ${Units.w(baseWeight ?: 0.0)} converts to about ${Units.w(converted)}" +
-                (if (to.equipType == EquipType.DUMBBELL) " per dumbbell" else "") +
-                ". Rounded down to be safe; the coach recalibrates after this session."
+            converted == null -> tr("Swapped in for {0}. New exercise, so pick a weight for {1} reps ", from.name, reps) +
+                tr("with ~{0} left in the tank.", toScheme.targetRir)
+            converted == 0.0 -> tr("Swapped in for {0}. Bodyweight: aim for {1} clean reps.", from.name, reps)
+            else -> tr("Swapped in for {0}: {1} converts to about {2}", from.name, Units.w(baseWeight ?: 0.0), Units.w(converted)) +
+                (if (to.equipType == EquipType.DUMBBELL) tr(" per dumbbell") else "") +
+                tr(". Rounded down to be safe; the coach recalibrates after this session.")
         }
         return PlannedExercise(to, sets, reason)
     }
@@ -312,18 +312,18 @@ object ProgressionEngine {
 
     fun explain(ex: ExerciseInfo, sch: Scheme, sessions: List<ExerciseSession>, personal: PersonalStats?): List<String> {
         val lines = mutableListOf<String>()
-        lines += "Target: ${sch.repMin}–${sch.repMax} reps, ${sch.sets} sets, stop ~${sch.targetRir} reps before failure."
+        lines += tr("Target: {0}–{1} reps, {2} sets, stop ~{3} reps before failure.", sch.repMin, sch.repMax, sch.sets, sch.targetRir)
         val last = sessions.filter { it.sets.isNotEmpty() }.maxByOrNull { it.timestamp }
         if (last != null) {
             val setsTxt = last.sets.joinToString(", ") { s ->
                 (if (s.weightKg > 0) "${Units.num(s.weightKg)}×${s.reps}" else "${s.reps}") + (s.rir?.let { " @$it" } ?: "")
             }
-            lines += "Last time: $setsTxt"
+            lines += tr("Last time: {0}", setsTxt)
             val best = sessions.maxOf { bestE1rm(it) }
-            if (best > 0) lines += "Best estimated 1RM: ${Units.w(best)}"
+            if (best > 0) lines += tr("Best estimated 1RM: {0}", Units.w(best))
         }
-        lines += personal?.summary ?: "Still learning how you respond to this lift."
-        lines += "Progression: hit ${sch.repMax} reps on every set → weight goes up; miss ${sch.repMin} twice → weight comes down."
+        lines += personal?.summary ?: tr("Still learning how you respond to this lift.")
+        lines += tr("Progression: hit {0} reps on every set → weight goes up; miss {1} twice → weight comes down.", sch.repMax, sch.repMin)
         return lines
     }
 
@@ -360,22 +360,22 @@ object ProgressionEngine {
             return if (bodyweight) {
                 PlannedExercise(
                     ex, sets(0.0, sch.repMin),
-                    "New exercise: do clean reps up to ${sch.repMax}, stopping ~${sch.targetRir} reps short of failure.",
+                    tr("New exercise: do clean reps up to {0}, stopping ~{1} reps short of failure.", sch.repMax, sch.targetRir),
                 )
             } else {
                 val est = StartingWeights.forExercise(ex, starting, sch.repMax, sch.targetRir)
                 if (est != null) {
                     return PlannedExercise(
                         ex, sets(est, sch.repMax),
-                        "First time: about ${Units.w(est)}" + (if (ex.equipType == EquipType.DUMBBELL) " per dumbbell" else "") +
-                            ", estimated from people with your build and experience, and set on the light side on purpose. " +
-                            "If ${sch.repMax} reps feel easy, go up a step. RepWise calibrates after this session.",
+                        tr("First time: about {0}", Units.w(est)) + (if (ex.equipType == EquipType.DUMBBELL) tr(" per dumbbell") else "") +
+                            tr(", estimated from people with your build and experience, and set on the light side on purpose. ") +
+                            tr("If {0} reps feel easy, go up a step. RepWise calibrates after this session.", sch.repMax),
                     )
                 }
                 PlannedExercise(
                     ex, sets(null, sch.repMax),
-                    "New exercise: pick a weight you can lift for ${sch.repMax} reps with ~${sch.targetRir} left in the tank. " +
-                        "Next time RepWise sets the weight for you.",
+                    tr("New exercise: pick a weight you can lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
+                        tr("Next time RepWise sets the weight for you."),
                 )
             }
         }
@@ -385,7 +385,7 @@ object ProgressionEngine {
         val minReps = topSets.minOf { it.reps }
         val rirs = last.sets.mapNotNull { it.rir }
         val avgRir = if (rirs.isEmpty()) sch.targetRir.toDouble() else rirs.average()
-        val rirTxt = if (rirs.isEmpty()) "" else " at ~${fmt1(avgRir)} RIR"
+        val rirTxt = if (rirs.isEmpty()) "" else tr(" at ~{0} RIR", fmt1(avgRir))
         val step = stepOf(ex)
 
         // ---- pure bodyweight: progress reps
@@ -393,12 +393,12 @@ object ProgressionEngine {
             val tooHard = rirs.isNotEmpty() && avgRir < sch.targetRir - 1
             val reps = if (tooHard) minReps else minReps + 1
             var reason = if (tooHard) {
-                "Last time was a grind ($minReps reps$rirTxt). Match it today with better form."
+                tr("Last time was a grind ({0} reps{1}). Match it today with better form.", minReps, rirTxt)
             } else {
-                "Last time your weakest set was $minReps reps$rirTxt → aim for $reps on every set."
+                tr("Last time your weakest set was {0} reps{1} → aim for {2} on every set.", minReps, rirTxt, reps)
             }
             if (minReps >= sch.repMax + 5) {
-                reason += " You're past ${sch.repMax + 5} reps; move to a harder variation or add weight."
+                reason += tr(" You're past {0} reps; move to a harder variation or add weight.", sch.repMax + 5)
             }
             return PlannedExercise(ex, sets(0.0, reps), reason)
         }
@@ -408,7 +408,7 @@ object ProgressionEngine {
         if (prevTop != null && top < prevTop * 0.93) {
             return PlannedExercise(
                 ex, sets(prevTop, sch.repMin),
-                "Deload done. Back to ${Units.w(prevTop)} for ${sch.repMin} reps; you should feel fresher.",
+                tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin),
             )
         }
 
@@ -423,8 +423,8 @@ object ProgressionEngine {
                 val w = lower(roundTo(top * 0.9, step), top, step)
                 return PlannedExercise(
                     ex, sets(w, sch.repMin + 1),
-                    "Estimated 1RM hasn't improved in 3 sessions (${Units.num(before)} → ${Units.w(recent)}). " +
-                        "Deload ~10% to ${Units.w(w)} this session, then build back up.",
+                    tr("Estimated 1RM hasn't improved in 3 sessions ({0} → {1}). ", Units.num(before), Units.w(recent)) +
+                        tr("Deload ~10% to {0} this session, then build back up.", Units.w(w)),
                 )
             }
         }
@@ -439,12 +439,12 @@ object ProgressionEngine {
                 val w = lower(roundTo(top * 0.95, step), top, step)
                 PlannedExercise(
                     ex, sets(w, sch.repMin),
-                    "Missed ${sch.repMin} reps at ${Units.w(top)} two sessions in a row → drop to ${Units.w(w)} and rebuild.",
+                    tr("Missed {0} reps at {1} two sessions in a row → drop to {2} and rebuild.", sch.repMin, Units.w(top), Units.w(w)),
                 )
             } else {
                 PlannedExercise(
                     ex, sets(top, sch.repMin),
-                    "Fell short of ${sch.repMin} reps last time ($minReps). Same weight; aim for ${sch.repMin} clean reps per set.",
+                    tr("Fell short of {0} reps last time ({1}). Same weight; aim for {2} clean reps per set.", sch.repMin, minReps, sch.repMin),
                 )
             }
         }
@@ -459,8 +459,8 @@ object ProgressionEngine {
                 if (!prevAlsoTop) {
                     return PlannedExercise(
                         ex, sets(top, sch.repMax),
-                        "Hit ${sch.repMax} reps at ${Units.w(top)}. Jumps have been tough on this lift, " +
-                            "so confirm it once more before the weight goes up.",
+                        tr("Hit {0} reps at {1}. Jumps have been tough on this lift, ", sch.repMax, Units.w(top)) +
+                            tr("so confirm it once more before the weight goes up."),
                     )
                 }
             }
@@ -469,13 +469,13 @@ object ProgressionEngine {
             val multiplier = max(learned, if (easy) 2 else 1)
             val inc = step * multiplier
             val why = when {
-                learned >= 2 -> " (bigger jump: you progress fast on this lift)"
-                easy -> " (double jump: it looked easy)"
+                learned >= 2 -> tr(" (bigger jump: you progress fast on this lift)")
+                easy -> tr(" (double jump: it looked easy)")
                 else -> ""
             }
             return PlannedExercise(
                 ex, sets(top + inc, sch.repMin),
-                "Hit ${sch.repMax}+ reps on every set at ${Units.w(top)}$rirTxt → +${Units.w(inc)}$why. Reps reset to ${sch.repMin}.",
+                tr("Hit {0}+ reps on every set at {1}{2} → +{3}{4}. Reps reset to {5}.", sch.repMax, Units.w(top), rirTxt, Units.w(inc), why, sch.repMin),
             )
         }
 
@@ -483,10 +483,10 @@ object ProgressionEngine {
         val tooHard = rirs.isNotEmpty() && avgRir < sch.targetRir - 1
         val reps = if (tooHard) minReps else (minReps + 1).coerceAtMost(sch.repMax)
         val reason = if (tooHard) {
-            "Last session was a grind$rirTxt. Same weight and reps; own them before adding more."
+            tr("Last session was a grind{0}. Same weight and reps; own them before adding more.", rirTxt)
         } else {
-            "${Units.w(top)} × $minReps last time$rirTxt → aim for $reps reps. " +
-                "Weight goes up once you hit ${sch.repMax} on all sets."
+            tr("{0} × {1} last time{2} → aim for {3} reps. ", Units.w(top), minReps, rirTxt, reps) +
+                tr("Weight goes up once you hit {0} on all sets.", sch.repMax)
         }
         return PlannedExercise(ex, sets(top, reps), reason)
     }
@@ -504,5 +504,5 @@ object ProgressionEngine {
     fun fmt(v: Double): String =
         if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
 
-    private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v)
+    private fun fmt1(v: Double): String = String.format(Locale.US, "%.1f", v).let { if (I18n.decimalComma) it.replace('.', ',') else it }
 }

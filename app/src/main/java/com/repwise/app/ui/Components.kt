@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +48,7 @@ fun UnitSwitch(useLbs: Boolean, onToggle: () -> Unit, dark: Boolean, modifier: M
             .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .toggleable(value = useLbs, role = Role.Switch, onValueChange = { onToggle() })
-            .semantics { contentDescription = if (useLbs) "Units: pounds. Tap for kilograms" else "Units: kilograms. Tap for pounds" },
+            .semantics { contentDescription = if (useLbs) tr("Units: pounds. Tap for kilograms") else tr("Units: kilograms. Tap for pounds") },
     ) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(false to "kg", true to "lb").forEach { (isLb, label) ->
@@ -82,10 +84,10 @@ fun StepHeader(step: Int, title: String, modifier: Modifier = Modifier, onDark: 
         modifier
             .fillMaxWidth()
             .padding(vertical = 10.dp)
-            .semantics { contentDescription = "Step $step of $ONBOARDING_STEPS: $title" },
+            .semantics { contentDescription = tr("Step {0} of {1}: {2}", step, ONBOARDING_STEPS, title) },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Step $step of $ONBOARDING_STEPS · $title", color = label, style = MaterialTheme.typography.labelMedium)
+        Text(tr("Step {0} of {1} · {2}", step, ONBOARDING_STEPS, title), color = label, style = MaterialTheme.typography.labelMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(ONBOARDING_STEPS) { i ->
                 Box(

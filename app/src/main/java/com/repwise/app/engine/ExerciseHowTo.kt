@@ -57,5 +57,9 @@ object ExerciseHowTo {
         "Dead Bug" to HowTo("Lie on your back, arms up, knees bent at 90°.", listOf("Press your lower back into the floor", "Extend the opposite arm and leg slowly", "Alternate sides"), "Lower back lifting off the floor."),
     )
 
-    fun forName(name: String): HowTo? = byName[name]
+    /** Accepts the English or the translated name; returns the how-to in the phone's language. */
+    fun forName(name: String): HowTo? {
+        val h = byName[name] ?: byName[I18n.english(name)] ?: return null
+        return HowTo(tr(h.setup), h.cues.map { tr(it) }, tr(h.mistake))
+    }
 }

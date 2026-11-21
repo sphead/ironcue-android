@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,8 +78,8 @@ fun AccountScreen(
             onExportCsv { csv ->
                 exportMessage = runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(csv.toByteArray()) }
-                    "Saved. Open it in Sheets, Excel or Numbers."
-                }.getOrElse { "Couldn't save the file. Try another folder." }
+                    tr("Saved. Open it in Sheets, Excel or Numbers.")
+                }.getOrElse { tr("Couldn't save the file. Try another folder.") }
             }
         }
     }
@@ -85,15 +87,15 @@ fun AccountScreen(
     var showSafety by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    val name = profile.displayName?.takeIf { it.isNotBlank() } ?: account?.name ?: "Lifter"
+    val name = profile.displayName?.takeIf { it.isNotBlank() } ?: account?.name ?: tr("Lifter")
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
-            title = { Text("Account") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            title = { Text(tr("Account")) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         Column(
@@ -112,14 +114,14 @@ fun AccountScreen(
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                         Text(name, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            account?.email ?: "Not signed in · data on this phone only",
+                            account?.email ?: tr("Not signed in · data on this phone only"),
                             style = MaterialTheme.typography.bodySmall,
                             color = Brand.Muted,
                         )
                         Text(
                             buildString {
-                                append(if (account != null) "Signed in with Google" else "Local account")
-                                profile.createdAt?.let { append(" · Member since ${memberSince(it)}") }
+                                append(if (account != null) tr("Signed in with Google") else tr("Local account"))
+                                profile.createdAt?.let { append(tr(" · Member since {0}", memberSince(it))) }
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = Brand.Blue,
@@ -130,56 +132,56 @@ fun AccountScreen(
             }
             authMessage?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
 
-            Group("Training") {
+            Group(tr("Training")) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Weight units", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(tr("Weight units"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     UnitSwitch(useLbs = useLbs, onToggle = onToggleUnits, dark = false)
                 }
                 HorizontalDivider(color = Brand.Divider)
-                NavRow("Training settings", "Goal, experience, days, equipment, about you", onTrainingSettings)
+                NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
                 HorizontalDivider(color = Brand.Divider)
-                NavRow("RepWise Pro", "Programs, goals, ask the coach, forecasts", onOpenPro)
+                NavRow(tr("RepWise Pro"), tr("Programs, goals, ask the coach, forecasts"), onOpenPro)
             }
 
-            Group("Your data") {
-                NavRow("Export my workouts (CSV)", "Every set you've logged, for Sheets or Excel", {
+            Group(tr("Your data")) {
+                NavRow(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets or Excel"), {
                     saveCsv.launch("repwise-workouts-${java.time.LocalDate.now()}.csv")
                 })
                 exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
 
-            Group("Sign-in") {
+            Group(tr("Sign-in")) {
                 if (account != null) {
-                    NavRow("Sign out", "Your workouts stay on this phone", { confirmSignOut = true })
+                    NavRow(tr("Sign out"), tr("Your workouts stay on this phone"), { confirmSignOut = true })
                 } else {
-                    NavRow("Sign in with Google", "Link your workouts to your Google account", onSignIn)
+                    NavRow(tr("Sign in with Google"), tr("Link your workouts to your Google account"), onSignIn)
                 }
             }
 
-            Group("Safety and legal") {
-                NavRow("When to stop", "Warning signs during exercise", { showSafety = true })
+            Group(tr("Safety and legal")) {
+                NavRow(tr("When to stop"), tr("Warning signs during exercise"), { showSafety = true })
                 HorizontalDivider(color = Brand.Divider)
-                NavRow("Retake health check", "Update your answers if your health has changed", onRetakeHealthCheck)
+                NavRow(tr("Retake health check"), tr("Update your answers if your health has changed"), onRetakeHealthCheck)
                 HorizontalDivider(color = Brand.Divider)
-                NavRow("Terms of Use", null, { legalDoc = "Terms of Use" to LegalText.terms })
+                NavRow(tr("Terms of Use"), null, { legalDoc = tr("Terms of Use") to LegalText.terms })
                 HorizontalDivider(color = Brand.Divider)
-                NavRow("Privacy Policy", null, { legalDoc = "Privacy Policy" to LegalText.privacy })
+                NavRow(tr("Privacy Policy"), null, { legalDoc = tr("Privacy Policy") to LegalText.privacy })
             }
 
-            Group("Danger zone") {
+            Group(tr("Danger zone")) {
                 NavRow(
-                    "Delete account and all data",
-                    "Permanently erases everything RepWise stores and signs you out",
+                    tr("Delete account and all data"),
+                    tr("Permanently erases everything RepWise stores and signs you out"),
                     { confirmDelete = true },
                     danger = true,
                 )
             }
 
             Text(
-                "RepWise $version · Not medical advice",
+                tr("RepWise {0} · Not medical advice", version),
                 style = MaterialTheme.typography.labelSmall,
                 color = Brand.Muted,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -192,28 +194,28 @@ fun AccountScreen(
     if (confirmSignOut) {
         AlertDialog(
             onDismissRequest = { confirmSignOut = false },
-            title = { Text("Sign out?") },
-            text = { Text("Your workouts stay on this phone. You'll go back to the sign-in screen.") },
-            confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Sign out") } },
-            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } },
+            title = { Text(tr("Sign out?")) },
+            text = { Text(tr("Your workouts stay on this phone. You'll go back to the sign-in screen.")) },
+            confirmButton = { TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text(tr("Sign out")) } },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(tr("Cancel")) } },
         )
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete your account and all data?") },
+            title = { Text(tr("Delete your account and all data?")) },
             text = {
                 Text(
-                    "This permanently deletes your profile, workouts and feedback from this phone, " +
-                        "removes your consents and signs you out. It can't be undone.",
+                    tr("This permanently deletes your profile, workouts and feedback from this phone, ") +
+                        tr("removes your consents and signs you out. It can't be undone."),
                 )
             },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onDeleteAll() }) {
-                    Text("Delete everything", color = MaterialTheme.colorScheme.error)
+                    Text(tr("Delete everything"), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
         )
     }
 }

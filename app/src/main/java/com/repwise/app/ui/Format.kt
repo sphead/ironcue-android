@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import com.repwise.app.engine.Units
 import com.repwise.app.engine.PlannedSet
 import java.time.Instant
@@ -27,11 +29,11 @@ fun fmtDuration(ms: Long): String {
 
 fun describeSet(s: PlannedSet): String {
     val load = when {
-        s.weightKg == null -> "your pick"
-        s.weightKg == 0.0 -> "bodyweight"
+        s.weightKg == null -> tr("your pick")
+        s.weightKg == 0.0 -> tr("bodyweight")
         else -> Units.w(s.weightKg)
     }
-    return "${s.reps} reps · $load · RIR ${s.rir}"
+    return tr("{0} reps · {1} · RIR {2}", s.reps, load, s.rir)
 }
 
 /** "3 × 8 @ 60 kg · RIR 2" when all sets match, otherwise one line per set. */
@@ -39,11 +41,11 @@ fun describeSets(sets: List<PlannedSet>): List<String> =
     if (sets.isNotEmpty() && sets.all { it == sets.first() }) {
         val s = sets.first()
         val load = when {
-            s.weightKg == null -> "your pick"
-            s.weightKg == 0.0 -> "bodyweight"
+            s.weightKg == null -> tr("your pick")
+            s.weightKg == 0.0 -> tr("bodyweight")
             else -> Units.w(s.weightKg)
         }
-        listOf("${sets.size} × ${s.reps} @ $load · RIR ${s.rir}")
+        listOf(tr("{0} × {1} @ {2} · RIR {3}", sets.size, s.reps, load, s.rir))
     } else {
-        sets.mapIndexed { i, s -> "Set ${i + 1}: ${describeSet(s)}" }
+        sets.mapIndexed { i, s -> tr("Set {0}: {1}", i + 1, describeSet(s)) }
     }

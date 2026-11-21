@@ -146,7 +146,7 @@ object StatsCalculator {
         val changes = thisWeek.groupBy { it.set.exerciseId }.mapNotNull { (id, rows) ->
             val prior = best(before.filter { it.set.exerciseId == id })
             val now1 = best(rows)
-            if (prior > 0 && now1 > 0) LiftChange(id, byId[id]?.name ?: "Exercise", prior, now1) else null
+            if (prior > 0 && now1 > 0) LiftChange(id, byId[id]?.name ?: tr("Exercise"), prior, now1) else null
         }.sortedByDescending { abs(it.pct) }.take(4)
 
         val target = ProgressionEngine.weeklyTarget(profile?.goal)
@@ -163,15 +163,15 @@ object StatsCalculator {
 
         val focus = buildList {
             if (weekWorkouts.size < targetSessions) {
-                add("Aim for $targetSessions sessions next week (you did ${weekWorkouts.size}).")
+                add(tr("Aim for {0} sessions next week (you did {1}).", targetSessions, weekWorkouts.size))
             }
             if (undertrained.isNotEmpty()) {
-                add("Bring up ${undertrained.joinToString { it.label.lowercase() }}: the coach will add sets there.")
+                add(tr("Bring up {0}: the coach will add sets there.", undertrained.joinToString { it.label.lowercase() }))
             }
             changes.firstOrNull { it.pct < -3 }?.let {
-                add("${it.name} dipped. Check sleep and recovery; if something hurts, rest it and get it checked.")
+                add(tr("{0} dipped. Check sleep and recovery; if something hurts, rest it and get it checked.", it.name))
             }
-            if (isEmpty()) add("Solid week. Keep the plan as is.")
+            if (isEmpty()) add(tr("Solid week. Keep the plan as is."))
         }.take(2)
 
         return WeeklyReview(

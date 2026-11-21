@@ -27,6 +27,10 @@ class MainActivity : ComponentActivity() {
         // so the app opens straight onto the right screen (no flicker).
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Follow the phone's (or per-app) language: English, French or Spanish. A language change recreates
+        // the activity, so this runs again; the view model then rebuilds today's plan in the new language.
+        com.repwise.app.engine.I18n.setLanguage(resources.configuration.locales[0].language)
+        vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
         enableEdgeToEdge()
         setContent {

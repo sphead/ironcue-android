@@ -55,24 +55,24 @@ object PersonalModel {
 
         val summary = buildString {
             if (n == 0 && tooHeavy == 0 && tooLight == 0) {
-                append("Still learning how you respond to this lift.")
+                append(tr("Still learning how you respond to this lift."))
                 return@buildString
             }
             if (hitRate != null) {
-                append("You hit your targets ${(hitRate * 100).roundToInt()}% of the time here (last $n coached sessions)")
+                append(tr("You hit your targets {0}% of the time here (last {1} coached sessions)", (hitRate * 100).roundToInt(), n))
                 if (surplus != null) {
                     val s = String.format(java.util.Locale.US, "%+.1f", surplus)
-                    append(", with $s reps in reserve vs target")
+                    append(tr(", with {0} reps in reserve vs target", s))
                 }
                 append(". ")
             }
             if (tooHeavy > 0 || tooLight > 0) {
-                append("Feedback (30 days): $tooHeavy× too heavy, $tooLight× too light. ")
+                append(tr("Feedback (30 days): {0}× too heavy, {1}× too light. ", tooHeavy, tooLight))
             }
             when {
-                steps == 2 -> append("You progress fast on this lift, so weight jumps are doubled.")
-                confirm == 2 -> append("Jumps have been tough, so the coach confirms the top of the range twice before adding weight.")
-                else -> append("Progressing at the standard rate.")
+                steps == 2 -> append(tr("You progress fast on this lift, so weight jumps are doubled."))
+                confirm == 2 -> append(tr("Jumps have been tough, so the coach confirms the top of the range twice before adding weight."))
+                else -> append(tr("Progressing at the standard rate."))
             }
         }.trim()
 

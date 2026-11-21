@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -46,10 +48,10 @@ import com.repwise.app.ui.theme.Brand
 import com.repwise.app.ui.theme.Focus
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    COACH("coach", "Coach", Icons.Filled.ChatBubbleOutline),
-    WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
-    HISTORY("history", "History", Icons.Filled.History),
-    STATS("stats", "Progress", Icons.Filled.Insights),
+    COACH("coach", tr("Coach"), Icons.Filled.ChatBubbleOutline),
+    WORKOUT("workout", tr("Workout"), Icons.Filled.FitnessCenter),
+    HISTORY("history", tr("History"), Icons.Filled.History),
+    STATS("stats", tr("Progress"), Icons.Filled.Insights),
 }
 
 private const val ROUTE_ACCOUNT = "account"

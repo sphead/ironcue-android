@@ -102,9 +102,9 @@ object Programs {
     }
 
     fun note(s: BlockStatus): String = when (s.phase) {
-        BlockPhase.BUILD -> "Program week ${s.week} of ${s.weeks}: building. Lighter week in week ${s.weeks - 1}, test week in week ${s.weeks}."
-        BlockPhase.LIGHTER -> "Program week ${s.week} of ${s.weeks}: lighter week. Loads −10% and one set fewer so you recover and come back stronger."
-        BlockPhase.TEST -> "Program week ${s.week} of ${s.weeks}: test week. Main lifts start with a heavy top set of 3, stopping with 1 rep left. Only go heavy if it feels right; skip it if anything hurts."
+        BlockPhase.BUILD -> tr("Program week {0} of {1}: building. Lighter week in week {2}, test week in week {3}.", s.week, s.weeks, s.weeks - 1, s.weeks)
+        BlockPhase.LIGHTER -> tr("Program week {0} of {1}: lighter week. Loads −10% and one set fewer so you recover and come back stronger.", s.week, s.weeks)
+        BlockPhase.TEST -> tr("Program week {0} of {1}: test week. Main lifts start with a heavy top set of 3, stopping with 1 rep left. Only go heavy if it feels right; skip it if anything hurts.", s.week, s.weeks)
     }
 
     /** Heavy single set for test week: about 3 reps with 1 left, from your best recent estimated max. */
@@ -142,28 +142,28 @@ object Goals {
         val target = Units.w(goal.targetKg)
         if (current != null && current >= goal.targetKg) {
             return GoalStatus(GoalState.ACHIEVED, current, current, 0.0, null, weeksLeft,
-                "Goal reached: your estimated max on $name is ${Units.w(current)}, at or above $target. Set a new one!")
+                tr("Goal reached: your estimated max on {0} is {1}, at or above {2}. Set a new one!", name, Units.w(current), target))
         }
         if (now >= goal.deadline) {
             return GoalStatus(GoalState.MISSED, current, current, null, null, 0.0,
-                "The deadline for $target on $name has passed" +
-                    (current?.let { " (you're at ${Units.w(it)})" } ?: "") + ". Progress still counts: set a new date and keep going.")
+                tr("The deadline for {0} on {1} has passed", target, name) +
+                    (current?.let { tr(" (you're at {0})", Units.w(it)) } ?: "") + tr(". Progress still counts: set a new date and keep going."))
         }
         val f = StatsCalculator.forecast(points, now)
         if (current == null || f == null) {
             return GoalStatus(GoalState.NEED_DATA, current, null, null, null, weeksLeft,
-                "Log $name a few more times over at least a week and I'll tell you if $target is on track.")
+                tr("Log {0} a few more times over at least a week and I'll tell you if {1} is on track.", name, target))
         }
         val needed = (goal.targetKg - current) / max(weeksLeft, 0.1)
         val rate = f.kgPerWeek
         val projected = current + rate * weeksLeft
         return if (projected >= goal.targetKg) {
             GoalStatus(GoalState.ON_TRACK, current, projected, needed, rate, weeksLeft,
-                "On track: at your pace (${signed(rate)}/week) you'd reach about ${Units.w(projected)} by the deadline. You need ${signed(needed)}/week.")
+                tr("On track: at your pace ({0}/week) you'd reach about {1} by the deadline. You need {2}/week.", signed(rate), Units.w(projected), signed(needed)))
         } else {
             GoalStatus(GoalState.BEHIND, current, projected, needed, rate, weeksLeft,
-                "Behind: you need ${signed(needed)}/week but you're gaining ${signed(rate)}/week (about ${Units.w(projected)} by the deadline). " +
-                    "Consistent sessions and a program block help; or give yourself more time.")
+                tr("Behind: you need {0}/week but you're gaining {1}/week (about {2} by the deadline). ", signed(needed), signed(rate), Units.w(projected)) +
+                    tr("Consistent sessions and a program block help; or give yourself more time."))
         }
     }
 

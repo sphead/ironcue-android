@@ -91,7 +91,7 @@ object SessionPlanner {
             list = list.map { p ->
                 if (!p.primary && p.sets.size > 2) { trimmed = true; p.copy(sets = p.sets.take(2)) } else p
             }
-            if (trimmed) notes += "accessories trimmed to 2 sets"
+            if (trimmed) notes += tr("accessories trimmed to 2 sets")
         }
 
         // 3. drop accessories from the end
@@ -106,7 +106,7 @@ object SessionPlanner {
         if (!fits()) {
             var trimmed = false
             list = list.map { p -> if (p.primary && p.sets.size > 2) { trimmed = true; p.copy(sets = p.sets.dropLast(1)) } else p }
-            if (trimmed) notes += "main lifts trimmed by 1 set"
+            if (trimmed) notes += tr("main lifts trimmed by 1 set")
         }
 
         // 5. drop main lifts from the end, keeping at least 2 exercises
@@ -120,9 +120,9 @@ object SessionPlanner {
         // 6. everything down to 2 sets
         if (!fits()) {
             list = list.map { p -> if (p.sets.size > 2) p.copy(sets = p.sets.take(2)) else p }
-            notes += "every exercise at 2 sets"
+            notes += tr("every exercise at 2 sets")
         }
-        if (!fits()) notes += "the shortest safe version still takes about ${estimateMinutes(list).roundToInt()} min"
+        if (!fits()) notes += tr("the shortest safe version still takes about {0} min", estimateMinutes(list).roundToInt())
 
         val supersetNotes = list.filter { it.supersetGroup != null }
             .groupBy { it.supersetGroup }
@@ -153,7 +153,7 @@ object SessionPlanner {
             }
         }
         if (added == 0) return items to emptyList()
-        return list to listOf("+$added sets to use your time (main lifts first)")
+        return list to listOf(tr("+{0} sets to use your time (main lifts first)", added))
     }
 
     /** Puts superset partners next to each other, keeping overall order. */

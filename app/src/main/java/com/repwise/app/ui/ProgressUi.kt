@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,17 +100,17 @@ fun StreakCard(s: Streak) {
             Text("🔥", style = MaterialTheme.typography.headlineMedium)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
-                    if (s.weeks == 0) "Start a streak this week" else "${s.weeks}-week streak",
+                    if (s.weeks == 0) tr("Start a streak this week") else tr("{0}-week streak", s.weeks),
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    "This week ${s.thisWeek}/${s.target} sessions" +
-                        (if (s.thisWeekDone) " ✓" else "") + " · Best ${s.best} weeks",
+                    tr("This week {0}/{1} sessions", s.thisWeek, s.target) +
+                        (if (s.thisWeekDone) " ✓" else "") + tr(" · Best {0} weeks", s.best),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
                 Text(
-                    "Weeks count, not days: hit your ${s.target} sessions any time this week.",
+                    tr("Weeks count, not days: hit your {0} sessions any time this week.", s.target),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
@@ -138,11 +140,11 @@ fun RecapCard(r: MonthlyRecap) {
     val month = LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("$month so far", style = MaterialTheme.typography.titleMedium)
+            Text(tr("{0} so far", month), style = MaterialTheme.typography.titleMedium)
             Text(r.headline(), style = MaterialTheme.typography.bodyMedium)
-            if (r.records > 0) Text("★ ${r.records} personal ${if (r.records == 1) "record" else "records"}", style = MaterialTheme.typography.bodyMedium, color = Brand.Up)
-            r.bestLift?.let { Text("Biggest gain: ${it.name}, +${it.pct.roundToInt()}% estimated max", style = MaterialTheme.typography.bodySmall) }
-            r.topMuscle?.let { Text("Most trained: ${it.label.lowercase()}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
+            if (r.records > 0) Text(tr("★ {0} personal {1}", r.records, if (r.records == 1) tr("record") else tr("records")), style = MaterialTheme.typography.bodyMedium, color = Brand.Up)
+            r.bestLift?.let { Text(tr("Biggest gain: {0}, +{1}% estimated max", it.name, it.pct.roundToInt()), style = MaterialTheme.typography.bodySmall) }
+            r.topMuscle?.let { Text(tr("Most trained: {0}", it.label.lowercase()), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
         }
     }
 }
@@ -153,19 +155,19 @@ fun ProgramCard(status: BlockStatus?, onStart: (Int) -> Unit, onEnd: () -> Unit)
     var confirmEnd by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Program", style = MaterialTheme.typography.titleMedium)
+            Text(tr("Program"), style = MaterialTheme.typography.titleMedium)
             if (status == null) {
                 Text(
-                    "Run a 4–8 week block: build weeks, a planned lighter week to recover, then a test week to set new bests.",
+                    tr("Run a 4–8 week block: build weeks, a planned lighter week to recover, then a test week to set new bests."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
-                Button(onClick = { choose = true }) { Text("Start a program") }
+                Button(onClick = { choose = true }) { Text(tr("Start a program")) }
             } else {
-                Text("Week ${status.week} of ${status.weeks} · " + when (status.phase) {
-                    BlockPhase.BUILD -> "building"
-                    BlockPhase.LIGHTER -> "lighter week"
-                    BlockPhase.TEST -> "test week"
+                Text(tr("Week {0} of {1} · ", status.week, status.weeks) + when (status.phase) {
+                    BlockPhase.BUILD -> tr("building")
+                    BlockPhase.LIGHTER -> tr("lighter week")
+                    BlockPhase.TEST -> tr("test week")
                 }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     (1..status.weeks).forEach { w ->
@@ -177,33 +179,33 @@ fun ProgramCard(status: BlockStatus?, onStart: (Int) -> Unit, onEnd: () -> Unit)
                         Box(Modifier.weight(1f).height(8.dp).background(color, RoundedCornerShape(4.dp)))
                     }
                 }
-                Text("Your coach adjusts each session to the week you're in.", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { confirmEnd = true }) { Text("End program") }
+                Text(tr("Your coach adjusts each session to the week you're in."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                TextButton(onClick = { confirmEnd = true }) { Text(tr("End program")) }
             }
         }
     }
     if (choose) {
         AlertDialog(
             onDismissRequest = { choose = false },
-            title = { Text("How long?") },
+            title = { Text(tr("How long?")) },
             text = {
                 Column {
-                    listOf(4 to "4 weeks · 2 build, lighter, test", 6 to "6 weeks · recommended", 8 to "8 weeks · longest build").forEach { (w, l) ->
+                    listOf(4 to tr("4 weeks · 2 build, lighter, test"), 6 to tr("6 weeks · recommended"), 8 to tr("8 weeks · longest build")).forEach { (w, l) ->
                         TextButton(onClick = { onStart(w); choose = false }, modifier = Modifier.fillMaxWidth()) { Text(l) }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { choose = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { choose = false }) { Text(tr("Cancel")) } },
         )
     }
     if (confirmEnd) {
         AlertDialog(
             onDismissRequest = { confirmEnd = false },
-            title = { Text("End this program?") },
-            text = { Text("Your workouts are kept. The coach goes back to normal week-to-week planning.") },
-            confirmButton = { TextButton(onClick = { onEnd(); confirmEnd = false }) { Text("End program") } },
-            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Keep going") } },
+            title = { Text(tr("End this program?")) },
+            text = { Text(tr("Your workouts are kept. The coach goes back to normal week-to-week planning.")) },
+            confirmButton = { TextButton(onClick = { onEnd(); confirmEnd = false }) { Text(tr("End program")) } },
+            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text(tr("Keep going")) } },
         )
     }
 }
@@ -213,11 +215,11 @@ fun GoalsCard(goals: List<GoalView>, onAdd: () -> Unit, onRemove: (Long) -> Unit
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Goals", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onAdd) { Text("+ Add goal") }
+                Text(tr("Goals"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAdd) { Text(tr("+ Add goal")) }
             }
             if (goals.isEmpty()) {
-                Text("Set a target like \"Bench 100 kg by June\" and I'll tell you each week if you're on track.",
+                Text(tr("Set a target like \"Bench 100 kg by June\" and I'll tell you each week if you're on track."),
                     style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             goals.forEach { g ->
@@ -232,7 +234,7 @@ fun GoalsCard(goals: List<GoalView>, onAdd: () -> Unit, onRemove: (Long) -> Unit
                             Text("${g.name} ${Units.w(g.goal.targetKg)}", style = MaterialTheme.typography.titleSmall)
                             Text("by ${fmtDay(g.goal.deadline)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                         }
-                        IconButton(onClick = { onRemove(g.goal.exerciseId) }) { Icon(Icons.Filled.Delete, contentDescription = "Remove goal", tint = Brand.Muted) }
+                        IconButton(onClick = { onRemove(g.goal.exerciseId) }) { Icon(Icons.Filled.Delete, contentDescription = tr("Remove goal"), tint = Brand.Muted) }
                     }
                     val cur = g.status.currentKg
                     if (cur != null && g.goal.targetKg > 0) {
@@ -267,12 +269,12 @@ fun AddGoalDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New strength goal") },
+        title = { Text(tr("New strength goal")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box {
                     OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(options.firstOrNull { it.id == exId }?.name ?: "Pick an exercise")
+                        Text(options.firstOrNull { it.id == exId }?.name ?: tr("Pick an exercise"))
                     }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         options.forEach { e -> DropdownMenuItem(text = { Text(e.name) }, onClick = { exId = e.id; menu = false }) }
@@ -281,16 +283,16 @@ fun AddGoalDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 OutlinedTextField(
                     value = target,
                     onValueChange = { v -> if (v.length <= 6 && v.all { it.isDigit() || it == '.' || it == ',' }) target = v },
-                    label = { Text("Target estimated max (${Units.label})") },
+                    label = { Text(tr("Target estimated max ({0})", Units.label)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 exId?.let { id -> stats.e1rmSeries[id] }?.lastOrNull()?.let { pt ->
-                    Text("Your current estimated max: ${Units.w(pt.value)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Text(tr("Your current estimated max: {0}", Units.w(pt.value)), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
-                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) { Text("By ${deadline.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}") }
-                Text("Estimated max is what you could lift once, worked out from your sets. You never need to actually test it.",
+                OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) { Text(tr("By {0}", deadline.format(DateTimeFormatter.ofPattern("MMM d, yyyy")))) }
+                Text(tr("Estimated max is what you could lift once, worked out from your sets. You never need to actually test it."),
                     style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
             }
@@ -300,18 +302,18 @@ fun AddGoalDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 val t: Double = target.replace(',', '.').toDoubleOrNull() ?: 0.0
                 val id: Long? = exId
                 if (id == null) {
-                    error = "Pick an exercise."
+                    error = tr("Pick an exercise.")
                 } else if (t <= 0) {
-                    error = "Enter a target weight."
+                    error = tr("Enter a target weight.")
                 } else if (!deadline.isAfter(LocalDate.now())) {
-                    error = "Pick a date in the future."
+                    error = tr("Pick a date in the future.")
                 } else {
                     vm.addGoal(id, t, deadline.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
                     onDismiss()
                 }
-            }) { Text("Save") }
+            }) { Text(tr("Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
     if (picking) {
         val state = rememberDatePickerState(initialSelectedDateMillis = deadline.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli())
@@ -323,7 +325,7 @@ fun AddGoalDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     picking = false
                 }) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text(tr("Cancel")) } },
         ) { DatePicker(state) }
     }
 }
@@ -339,13 +341,13 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
     val pro by vm.pro.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
-            title = { Text("RepWise Pro") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            title = { Text(tr("RepWise Pro")) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (pro) "You have Pro" else "Train smarter with Pro", style = MaterialTheme.typography.headlineSmall)
-            Text("Free always includes logging, your adaptive coach, warm-ups, plate calculator, history, streaks, records and data export.",
+            Text(if (pro) tr("You have Pro") else tr("Train smarter with Pro"), style = MaterialTheme.typography.headlineSmall)
+            Text(tr("Free always includes logging, your adaptive coach, warm-ups, plate calculator, history, streaks, records and data export."),
                 style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             listOf(
                 "Programs" to "4–8 week blocks with a planned lighter week and a test week.",
@@ -363,11 +365,11 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             Surface(shape = RoundedCornerShape(14.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Subscriptions aren't connected yet", style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
-                    Text("Google Play billing is added before launch. For testing, switch Pro on here. Nothing is charged.",
+                    Text(tr("Subscriptions aren't connected yet"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
+                    Text(tr("Google Play billing is added before launch. For testing, switch Pro on here. Nothing is charged."),
                         style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Pro (testing)", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Text(tr("Pro (testing)"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         Switch(checked = pro, onCheckedChange = { vm.setPro(it) })
                     }
                 }
@@ -391,10 +393,10 @@ fun AskCoachSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Brand.Page) {
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ask the coach", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (chat.isNotEmpty()) TextButton(onClick = { vm.clearChat() }) { Text("Clear") }
+                Text(tr("Ask the coach"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (chat.isNotEmpty()) TextButton(onClick = { vm.clearChat() }) { Text(tr("Clear")) }
             }
-            Text("Answers come from your own logs, on your phone. I can't assess pain or give diet plans.",
+            Text(tr("Answers come from your own logs, on your phone. I can't assess pain or give diet plans."),
                 style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             LazyColumn(state = list, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(chat) { line ->
@@ -418,14 +420,14 @@ fun AskCoachSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(200) },
-                    placeholder = { Text("Ask about your training…") },
+                    placeholder = { Text(tr("Ask about your training…")) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { send(text) }),
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { send(text) }, enabled = text.isNotBlank()) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Brand.Blue)
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Send"), tint = Brand.Blue)
                 }
             }
         }
@@ -449,31 +451,31 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
-            title = { Text(workout?.title ?: "Workout") },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+            title = { Text(workout?.title ?: tr("Workout")) },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             actions = {
                 history.firstOrNull { it.workout.id == workoutId }?.let { item ->
-                    IconButton(onClick = { shareWorkout(context, vm.shareSummaryFor(item)) }) { Icon(Icons.Filled.Share, contentDescription = "Share") }
+                    IconButton(onClick = { shareWorkout(context, vm.shareSummaryFor(item)) }) { Icon(Icons.Filled.Share, contentDescription = tr("Share")) }
                 }
-                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete workout") }
+                IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = tr("Delete workout")) }
             },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         val w = workout
         if (w == null) {
-            Text("This workout was deleted.", modifier = Modifier.padding(20.dp))
+            Text(tr("This workout was deleted."), modifier = Modifier.padding(20.dp))
             return@Column
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Text("${fmtDate(w.startedAt)} · tap a set to fix it", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { renaming = true }) { Text("Rename workout") }
+                Text(tr("{0} · tap a set to fix it", fmtDate(w.startedAt)), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                TextButton(onClick = { renaming = true }) { Text(tr("Rename workout")) }
             }
             sets.groupBy { it.exerciseOrder }.toSortedMap().values.forEach { block ->
                 item(key = block.first().id) {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(names[block.first().exerciseId] ?: "Exercise", style = MaterialTheme.typography.titleSmall)
+                            Text(names[block.first().exerciseId] ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall)
                             block.forEachIndexed { i, s ->
                                 Row(
                                     Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { editing = s },
@@ -482,11 +484,11 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
                                     Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = Brand.Muted, modifier = Modifier.padding(end = 12.dp))
                                     Text(
                                         (if (s.weightKg > 0) "${Units.w(s.weightKg)} × ${s.reps}" else "${s.reps} reps") +
-                                            (s.rir?.let { "  ·  $it left" } ?: ""),
+                                            (s.rir?.let { tr("  ·  {0} left", it) } ?: ""),
                                         style = numberStyle(20, FontWeight.SemiBold),
                                         modifier = Modifier.weight(1f),
                                     )
-                                    Text("Edit", color = Brand.Link, style = MaterialTheme.typography.labelLarge)
+                                    Text(tr("Edit"), color = Brand.Link, style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }
@@ -494,7 +496,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
                 }
             }
             item {
-                Text("Changes update your stats and your coach's next plan.", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                Text(tr("Changes update your stats and your coach's next plan."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
         }
     }
@@ -512,25 +514,25 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
         var title by remember { mutableStateOf(workout?.title ?: "") }
         AlertDialog(
             onDismissRequest = { renaming = false },
-            title = { Text("Rename workout") },
+            title = { Text(tr("Rename workout")) },
             text = { OutlinedTextField(title, { title = it.take(40) }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { vm.renameWorkout(workoutId, title); renaming = false }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { vm.renameWorkout(workoutId, title); renaming = false }) { Text(tr("Save")) } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text(tr("Cancel")) } },
         )
     }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete workout?") },
-            text = { Text("This also removes it from your stats and the coach's history.") },
+            title = { Text(tr("Delete workout?")) },
+            text = { Text(tr("This also removes it from your stats and the coach's history.")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     vm.deleteWorkout(workoutId)
                     onBack()
-                }) { Text("Delete", color = Brand.Down) }
+                }) { Text(tr("Delete"), color = Brand.Down) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
         )
     }
 }
@@ -543,17 +545,17 @@ private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit set") },
+        title = { Text(tr("Edit set")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(weight, { weight = it.take(6) }, label = { Text("Weight (${Units.label})") }, singleLine = true,
+                OutlinedTextField(weight, { weight = it.take(6) }, label = { Text(tr("Weight ({0})", Units.label)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(reps, { reps = it.filter(Char::isDigit).take(3) }, label = { Text("Reps") }, singleLine = true,
+                OutlinedTextField(reps, { reps = it.filter(Char::isDigit).take(3) }, label = { Text(tr("Reps")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(left, { left = it.filter(Char::isDigit).take(1) }, label = { Text("Reps left (optional)") }, singleLine = true,
+                OutlinedTextField(left, { left = it.filter(Char::isDigit).take(1) }, label = { Text(tr("Reps left (optional)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
-                if (canDelete) TextButton(onClick = onDelete) { Text("Delete this set", color = Brand.Down) }
+                if (canDelete) TextButton(onClick = onDelete) { Text(tr("Delete this set"), color = Brand.Down) }
             }
         },
         confirmButton = {
@@ -561,12 +563,12 @@ private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity
                 val w = weight.replace(',', '.').toDoubleOrNull()
                 val r = reps.toIntOrNull()
                 if (w == null || w < 0 || r == null || r <= 0 || r > 200) {
-                    error = "Enter a weight (0 for bodyweight) and at least 1 rep."
+                    error = tr("Enter a weight (0 for bodyweight) and at least 1 rep.")
                 } else {
                     onSave(set.copy(weightKg = Units.fromDisplay(w), reps = r, rir = left.toIntOrNull()))
                 }
-            }) { Text("Save") }
+            }) { Text(tr("Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }

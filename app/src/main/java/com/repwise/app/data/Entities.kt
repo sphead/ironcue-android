@@ -8,6 +8,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.repwise.app.engine.CoachProfile
 import com.repwise.app.engine.ExerciseCatalog
+import com.repwise.app.engine.I18n
+import com.repwise.app.engine.tr
 import com.repwise.app.engine.ExerciseInfo
 import com.repwise.app.engine.Feedback
 import com.repwise.app.model.EquipType
@@ -28,10 +30,17 @@ data class ExerciseEntity(
     /** Created by the user ("Create your own exercise"). */
     @ColumnInfo(defaultValue = "0") val isCustom: Boolean = false,
 ) {
+    /** Name in the phone's language (your own exercises keep the name you gave them). */
+    val displayName: String get() = if (isCustom) name else tr(I18n.english(name))
+
+    /** Same exercise with its name translated, for the UI. */
+    fun localized(): ExerciseEntity = if (isCustom) this else copy(name = displayName)
+
     fun toInfo(): ExerciseInfo {
-        val meta = ExerciseCatalog.lookup(name, muscle)
+        val english = if (isCustom) name else I18n.english(name)
+        val meta = ExerciseCatalog.lookup(english, muscle)
         return ExerciseInfo(
-            id, name, muscle, equipType, isCompound, incrementKg,
+            id, displayName, muscle, equipType, isCompound, incrementKg,
             pattern = meta.pattern,
             loadFactor = meta.loadFactor,
             stress = meta.stress,

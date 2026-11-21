@@ -1,5 +1,7 @@
 package com.repwise.app.auth
 
+import com.repwise.app.engine.tr
+
 import android.content.Context
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -78,8 +80,8 @@ object GoogleAuth {
         val clientId = webClientId(activityContext)
         if (clientId.isEmpty()) {
             return SignInResult.Failed(
-                "Google sign-in isn't connected yet: this build needs its Google client ID (see README, \"Google sign-in setup\"). " +
-                    "You can continue without an account for now and sign in later from Settings.",
+                tr("Google sign-in isn't connected yet: this build needs its Google client ID (see README, \"Google sign-in setup\"). ") +
+                    tr("You can continue without an account for now and sign in later from Settings."),
             )
         }
         val option = GetSignInWithGoogleOption.Builder(clientId).build()
@@ -94,16 +96,16 @@ object GoogleAuth {
                     google.idToken,
                 )
             } else {
-                SignInResult.Failed("Unexpected sign-in response. Please try again.")
+                SignInResult.Failed(tr("Unexpected sign-in response. Please try again."))
             }
         } catch (e: GetCredentialCancellationException) {
             SignInResult.Cancelled
         } catch (e: NoCredentialException) {
-            SignInResult.Failed("No Google account found on this phone. Add one in Settings → Accounts.")
+            SignInResult.Failed(tr("No Google account found on this phone. Add one in Settings → Accounts."))
         } catch (e: GoogleIdTokenParsingException) {
-            SignInResult.Failed("Couldn't read the Google sign-in response. Try again.")
+            SignInResult.Failed(tr("Couldn't read the Google sign-in response. Try again."))
         } catch (e: GetCredentialException) {
-            SignInResult.Failed("Sign-in failed: ${e.message ?: e.type}")
+            SignInResult.Failed(tr("Sign-in failed: {0}", e.message ?: e.type))
         }
     }
 

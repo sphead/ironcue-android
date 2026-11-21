@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import com.repwise.app.engine.Units
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -106,26 +108,26 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (active != null) {
-                item { CoachBubble { Text("You have a workout in progress. Tap below to jump back in.") } }
+                item { CoachBubble { Text(tr("You have a workout in progress. Tap below to jump back in.")) } }
             }
             if (clearanceAdvised) {
                 item {
                     CoachBubble(warning = true) {
                         Text(
-                            "Reminder: your health check suggested talking to a doctor before training hard. " +
-                                "Until you have, keep the effort light and stop if you feel unwell.",
+                            tr("Reminder: your health check suggested talking to a doctor before training hard. ") +
+                                tr("Until you have, keep the effort light and stop if you feel unwell."),
                         )
                     }
                 }
             }
             item { CoachBubble { Text(greeting(p, minutes)) } }
 
-            if (choices.feelingOff) item { UserBubble("I'm feeling off today") }
+            if (choices.feelingOff) item { UserBubble(tr("I'm feeling off today")) }
             if (choices.avoid.isNotEmpty()) {
                 item {
                     UserBubble(
-                        text = "Avoiding my ${choices.avoid.joinToString(" and ") { it.label.lowercase() }} today",
-                        hint = if (editable) "Tap to change" else null,
+                        text = tr("Avoiding my {0} today", choices.avoid.joinToString(tr(" and ")) { it.label.lowercase() }),
+                        hint = if (editable) tr("Tap to change") else null,
                         onClick = if (editable) ({ avoidDialog = true }) else null,
                     )
                 }
@@ -143,13 +145,13 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
 
             // Coach notes (skip the first one; the greeting already says why this day was picked)
             items(p.notes.drop(1)) { note ->
-                val warn = note.contains("physiotherapist") || note.contains("health professional")
+                val warn = note.contains(tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional."))
                 CoachBubble(warning = warn) { Text(note) }
             }
             if (p.items.isNotEmpty()) {
                 item {
                     CoachBubble {
-                        Text("Tap any exercise to see why I picked it, or to tell me it's too heavy or too light.")
+                        Text(tr("Tap any exercise to see why I picked it, or to tell me it's too heavy or too light."))
                     }
                 }
             }
@@ -162,15 +164,15 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                QuickReply(if (minutes == null) "How much time?" else "Time: $minutes min") { timeDialog = true }
-                QuickReply(if (choices.feelingOff) "Feeling better" else "Feeling off", selected = choices.feelingOff) {
+                QuickReply(if (minutes == null) tr("How much time?") else tr("Time: {0} min", minutes)) { timeDialog = true }
+                QuickReply(if (choices.feelingOff) tr("Feeling better") else tr("Feeling off"), selected = choices.feelingOff) {
                     vm.setFeelingOff(!choices.feelingOff)
                 }
                 QuickReply(
-                    if (choices.avoid.isEmpty()) "Avoid an area" else "Avoiding ${choices.avoid.size}",
+                    if (choices.avoid.isEmpty()) tr("Avoid an area") else tr("Avoiding {0}", choices.avoid.size),
                     selected = choices.avoid.isNotEmpty(),
                 ) { avoidDialog = true }
-                QuickReply("Ask the coach") { if (pro) askOpen = true else onOpenPro() }
+                QuickReply(tr("Ask the coach")) { if (pro) askOpen = true else onOpenPro() }
             }
         }
 
@@ -184,7 +186,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                 .height(56.dp),
         ) {
             Text(
-                if (active != null) "Continue workout" else "Start workout · ${p.estimatedMinutes} min",
+                if (active != null) tr("Continue workout") else tr("Start workout · {0} min", p.estimatedMinutes),
                 style = MaterialTheme.typography.titleMedium,
             )
         }
@@ -214,7 +216,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     if (askOpen) AskCoachSheet(vm) { askOpen = false }
     swapFor?.let { item ->
         SwapDialog(
-            title = "Swap ${item.exercise.name}",
+            title = tr("Swap {0}", item.exercise.name),
             options = remember(item) { vm.swapOptionsForPlan(item) },
             onPick = {
                 vm.swapPlanned(item.exercise.id, it.exercise.id)
@@ -228,24 +230,27 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
 private fun greeting(p: WorkoutPlan, minutes: Int?): String {
     val hour = LocalTime.now().hour
     val hello = when {
-        hour < 12 -> "Morning!"
-        hour < 18 -> "Hi!"
-        else -> "Evening!"
+        hour < 12 -> tr("Morning!")
+        hour < 18 -> tr("Hi!")
+        else -> tr("Evening!")
     }
-    val muscles = p.day.muscles.take(2).joinToString(" and ") { it.label.lowercase() }
+    val muscles = p.day.muscles.take(2).joinToString(tr(" and ")) { it.label.lowercase() }
     val time = when {
-        minutes == null -> "It takes about ${p.estimatedMinutes} minutes."
-        p.estimatedMinutes <= minutes -> "I've fitted it to your $minutes minutes (about ${p.estimatedMinutes})."
-        else -> "The shortest safe version takes about ${p.estimatedMinutes} minutes, a bit over your $minutes."
+        minutes == null -> tr("It takes about {0} minutes.", p.estimatedMinutes)
+        p.estimatedMinutes <= minutes -> tr("I've fitted it to your {0} minutes (about {1}).", minutes, p.estimatedMinutes)
+        else -> tr("The shortest safe version takes about {0} minutes, a bit over your {1}.", p.estimatedMinutes, minutes)
     }
-    return if (p.notes.firstOrNull()?.startsWith("First session") == true) {
+    return if (p.notes.firstOrNull() in setOf(
+            tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."),
+            tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."),
+        )) {
         if (p.items.any { it.sets.firstOrNull()?.weightKg != null && it.sets.first().weightKg!! > 0 }) {
-            "$hello Here's your first ${p.day.label.lowercase()} day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. $time"
+            tr("{0} Here's your first {1} day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. {2}", hello, p.day.label.lowercase(), time)
         } else {
-            "$hello Here's your first ${p.day.label.lowercase()} day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. $time"
+            tr("{0} Here's your first {1} day. Pick weights that feel challenging but leave 2–3 reps in the tank. I'll set the weights for you from next time. {2}", hello, p.day.label.lowercase(), time)
         }
     } else {
-        "$hello Your $muscles are ${p.readinessPct}% recovered, so today is ${p.day.label.lowercase()} day. $time"
+        tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, p.day.label.lowercase(), time)
     }
 }
 
@@ -270,8 +275,8 @@ private fun CoachHeader(useLbs: Boolean, onToggleUnits: () -> Unit, onOpenAccoun
                     contentAlignment = Alignment.Center,
                 ) { Text("R", color = Color.White, style = MaterialTheme.typography.titleLarge) }
                 Column(Modifier.weight(1f)) {
-                    Text("Your coach", style = MaterialTheme.typography.titleLarge)
-                    Text("Plans adapt to how you lift", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Text(tr("Your coach"), style = MaterialTheme.typography.titleLarge)
+                    Text(tr("Plans adapt to how you lift"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
                 UnitSwitch(useLbs = useLbs, onToggle = onToggleUnits, dark = false)
                 OutlinedButton(
@@ -280,7 +285,7 @@ private fun CoachHeader(useLbs: Boolean, onToggleUnits: () -> Unit, onOpenAccoun
                     contentPadding = PaddingValues(0.dp),
                     border = BorderStroke(1.dp, Brand.Line),
                     modifier = Modifier.size(44.dp),
-                ) { Icon(Icons.Filled.AccountCircle, contentDescription = "Your account", tint = Brand.Ink) }
+                ) { Icon(Icons.Filled.AccountCircle, contentDescription = tr("Your account"), tint = Brand.Ink) }
             }
             HorizontalDivider(color = Brand.Line)
         }
@@ -379,13 +384,13 @@ private fun PlanRow(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clickable(onClickLabel = if (open) "Hide details" else "Show why") { open = !open }
+                .clickable(onClickLabel = if (open) tr("Hide details") else tr("Show why")) { open = !open }
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 item.supersetGroup?.let {
-                    Text("BACK TO BACK · PAIR ${'A' + (it - 1)}", style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                    Text(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
                 }
                 Text(item.exercise.name, style = MaterialTheme.typography.titleSmall)
                 Text(setsSummary(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -419,7 +424,7 @@ private fun PlanRow(
             ) {
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Why: ") }
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(tr("Why: ")) }
                         append(plainLanguage(item.reason))
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -427,13 +432,13 @@ private fun PlanRow(
                 item.details.forEach { Text("• ${plainLanguage(it)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
                 if (editable) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        SmallAction("Too heavy") { onFeedback(FeedbackKind.TOO_HEAVY) }
-                        SmallAction("Too light") { onFeedback(FeedbackKind.TOO_LIGHT) }
-                        SmallAction("Swap", icon = true) { onSwap() }
+                        SmallAction(tr("Too heavy")) { onFeedback(FeedbackKind.TOO_HEAVY) }
+                        SmallAction(tr("Too light")) { onFeedback(FeedbackKind.TOO_LIGHT) }
+                        SmallAction(tr("Swap"), icon = true) { onSwap() }
                     }
                     if (adjusted != 0) {
                         Text(
-                            "Got it: weight ${if (adjusted < 0) "lowered" else "raised"} for today. I'll remember this next time.",
+                            tr("Got it: weight {0} for today. I'll remember this next time.", if (adjusted < 0) tr("lowered") else tr("raised")),
                             style = MaterialTheme.typography.bodySmall,
                             color = Brand.Up,
                         )
@@ -462,25 +467,25 @@ private fun SmallAction(label: String, icon: Boolean = false, onClick: () -> Uni
 private fun setsSummary(item: PlannedExercise): String {
     val s = item.sets
     if (s.isEmpty()) return ""
-    return if (s.all { it.reps == s.first().reps }) "${s.size} sets of ${s.first().reps}" else "${s.size} sets"
+    return if (s.all { it.reps == s.first().reps }) tr("{0} sets of {1}", s.size, s.first().reps) else "${s.size} sets"
 }
 
 private fun loadText(w: Double?, perHand: Boolean): String = when {
-    w == null -> "Your pick"
-    w == 0.0 -> "Bodyweight"
+    w == null -> tr("Your pick")
+    w == 0.0 -> tr("Bodyweight")
     perHand -> "${Units.w(w)} each"
     else -> Units.w(w)
 }
 
 /** Swaps coaching jargon for everyday words in coach messages. */
 fun plainLanguage(s: String): String = s
-    .replace(Regex("""at ~(\d+(\.\d)?) RIR"""), "with ~$1 reps left")
-    .replace("RIR", "reps left")
-    .replace("estimated 1RM", "estimated max")
-    .replace("Estimated 1RM", "Estimated max")
-    .replace("e1RM", "estimated max")
-    .replace("Deload", "Lighter week")
-    .replace("deload", "lighter session")
+    .replace(Regex("""at ~(\d+(\.\d)?) RIR"""), tr("with ~$1 reps left"))
+    .replace("RIR", tr("reps left"))
+    .replace("estimated 1RM", tr("estimated max"))
+    .replace("Estimated 1RM", tr("Estimated max"))
+    .replace("e1RM", tr("estimated max"))
+    .replace("Deload", tr("Lighter week"))
+    .replace("deload", tr("lighter session"))
 
 // ------------------------------------------------------------------ dialogs
 
@@ -488,11 +493,11 @@ fun plainLanguage(s: String): String = s
 private fun TimeDialog(current: Int?, onPick: (Int?) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("How much time do you have?") },
+        title = { Text(tr("How much time do you have?")) },
         text = {
             Column {
                 Text(
-                    "I'll fit the workout in: pairing exercises back to back first, then trimming extras. Main lifts stay.",
+                    tr("I'll fit the workout in: pairing exercises back to back first, then trimming extras. Main lifts stay."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
@@ -505,13 +510,13 @@ private fun TimeDialog(current: Int?, onPick: (Int?) -> Unit, onDismiss: () -> U
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = current == m, onClick = null)
-                        Text(if (m == null) "No limit" else "$m minutes", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+                        Text(if (m == null) tr("No limit") else "$m minutes", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -524,11 +529,11 @@ private fun AvoidAreaDialog(initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, o
     var selected by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Avoid an area today") },
+        title = { Text(tr("Avoid an area today")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "I'll leave out exercises that load these areas for today's session only. Nothing is saved.",
+                    tr("I'll leave out exercises that load these areas for today's session only. Nothing is saved."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
@@ -545,9 +550,9 @@ private fun AvoidAreaDialog(initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, o
                 }
                 Surface(color = Brand.PainBg, shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        "RepWise can't assess pain or injuries. Pain that is sharp, sudden, spreading or doesn't go away " +
-                            "should be checked by a health professional. Chest pain, or pain with dizziness or shortness " +
-                            "of breath: stop and call your local emergency number.",
+                        tr("RepWise can't assess pain or injuries. Pain that is sharp, sudden, spreading or doesn't go away ") +
+                            tr("should be checked by a health professional. Chest pain, or pain with dizziness or shortness ") +
+                            tr("of breath: stop and call your local emergency number."),
                         style = MaterialTheme.typography.bodySmall,
                         color = Brand.PainInk,
                         modifier = Modifier.padding(10.dp),
@@ -555,8 +560,8 @@ private fun AvoidAreaDialog(initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, o
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(selected) }) { Text(if (selected.isEmpty()) "Clear" else "Apply") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onSave(selected) }) { Text(if (selected.isEmpty()) tr("Clear") else tr("Apply")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 
@@ -569,12 +574,12 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
         text = {
             Column {
                 Text(
-                    "Machine taken or not feeling it? Closest matches first. I've converted the weight for you.",
+                    tr("Machine taken or not feeling it? Closest matches first. I've converted the weight for you."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
                 if (options.isEmpty()) {
-                    Text("Nothing else fits your equipment and the areas you're avoiding.", Modifier.padding(top = 12.dp))
+                    Text(tr("Nothing else fits your equipment and the areas you're avoiding."), Modifier.padding(top = 12.dp))
                 }
                 Box(Modifier.heightIn(max = 380.dp)) {
                     LazyColumn {
@@ -595,7 +600,7 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
 

@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.tr
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -60,9 +62,9 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StepHeader(step = 2, title = "Health and safety")
-            Text("Before you start", style = MaterialTheme.typography.headlineMedium)
-            Text("Please read this health and safety notice. It matters.", style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+            StepHeader(step = 2, title = tr("Health and safety"))
+            Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium)
+            Text(tr("Please read this health and safety notice. It matters."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             LegalText.healthSafetySummary.forEach { (title, body) ->
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -72,31 +74,31 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { showDoc = "Terms of Use" to LegalText.terms }) {
-                    Text("Read the Terms of Use", textDecoration = TextDecoration.Underline)
+                TextButton(onClick = { showDoc = tr("Terms of Use") to LegalText.terms }) {
+                    Text(tr("Read the Terms of Use"), textDecoration = TextDecoration.Underline)
                 }
-                TextButton(onClick = { showDoc = "Privacy Policy" to LegalText.privacy }) {
-                    Text("Privacy Policy", textDecoration = TextDecoration.Underline)
+                TextButton(onClick = { showDoc = tr("Privacy Policy") to LegalText.privacy }) {
+                    Text(tr("Privacy Policy"), textDecoration = TextDecoration.Underline)
                 }
             }
         }
 
         Surface(color = Brand.Card) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                CheckRow(readSafety, { readSafety = it; error = null }, "I've read the health and safety notice and understand that exercise carries risk.")
-                CheckRow(agreeTerms, { agreeTerms = it; error = null }, "I agree to the Terms of Use and Privacy Policy.")
-                CheckRow(adult, { adult = it; error = null }, "I am ${LegalText.MIN_AGE} or older.")
+                CheckRow(readSafety, { readSafety = it; error = null }, tr("I've read the health and safety notice and understand that exercise carries risk."))
+                CheckRow(agreeTerms, { agreeTerms = it; error = null }, tr("I agree to the Terms of Use and Privacy Policy."))
+                CheckRow(adult, { adult = it; error = null }, tr("I am {0} or older.", LegalText.MIN_AGE))
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp)) }
                 Button(
                     onClick = {
                         if (readSafety && agreeTerms && adult) onAccept()
-                        else error = "Please tick all three boxes to continue."
+                        else error = tr("Please tick all three boxes to continue.")
                     },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 4.dp),
-                ) { Text("Agree and continue", style = MaterialTheme.typography.titleMedium) }
+                ) { Text(tr("Agree and continue"), style = MaterialTheme.typography.titleMedium) }
                 if (onBack != null) {
-                    TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Back to sign-in") }
+                    TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Back to sign-in")) }
                 }
             }
         }
@@ -121,10 +123,10 @@ fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Mod
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StepHeader(step = 3, title = "Health check")
-            Text("Quick health check", style = MaterialTheme.typography.headlineMedium)
+            StepHeader(step = 3, title = tr("Health check"))
+            Text(tr("Quick health check"), style = MaterialTheme.typography.headlineMedium)
             Text(
-                "Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor.",
+                tr("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor."),
                 style = MaterialTheme.typography.bodySmall,
                 color = Brand.Muted,
             )
@@ -133,8 +135,8 @@ fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Mod
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(q, style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            YesNo("No", answers[i] == false) { answers[i] = false; error = null }
-                            YesNo("Yes", answers[i] == true) { answers[i] = true; error = null }
+                            YesNo(tr("No"), answers[i] == false) { answers[i] = false; error = null }
+                            YesNo(tr("Yes"), answers[i] == true) { answers[i] = true; error = null }
                         }
                     }
                 }
@@ -144,15 +146,15 @@ fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Mod
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Filled.Warning, contentDescription = null, tint = Brand.PainInk)
-                            Text("Please talk to a doctor first", style = MaterialTheme.typography.titleSmall, color = Brand.PainInk)
+                            Text(tr("Please talk to a doctor first"), style = MaterialTheme.typography.titleSmall, color = Brand.PainInk)
                         }
                         Text(
-                            "Based on your answers, get medical clearance before starting a strength program or training hard. " +
-                                "Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell.",
+                            tr("Based on your answers, get medical clearance before starting a strength program or training hard. ") +
+                                tr("Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell."),
                             style = MaterialTheme.typography.bodySmall,
                             color = Brand.PainInk,
                         )
-                        CheckRow(acknowledged, { acknowledged = it; error = null }, "I understand and will talk to a doctor before training hard.")
+                        CheckRow(acknowledged, { acknowledged = it; error = null }, tr("I understand and will talk to a doctor before training hard."))
                     }
                 }
             }
@@ -163,14 +165,14 @@ fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Mod
                 Button(
                     onClick = {
                         when {
-                            answers.any { it == null } -> error = "Please answer every question."
-                            anyYes && !acknowledged -> error = "Please confirm you'll talk to a doctor."
+                            answers.any { it == null } -> error = tr("Please answer every question.")
+                            anyYes && !acknowledged -> error = tr("Please confirm you'll talk to a doctor.")
                             else -> onDone(anyYes)
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(56.dp),
-                ) { Text("Continue", style = MaterialTheme.typography.titleMedium) }
+                ) { Text(tr("Continue"), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }
@@ -216,7 +218,7 @@ fun LegalDocDialog(title: String, body: String, onDismiss: () -> Unit) {
                 Text(body, style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close")) } },
     )
 }
 
@@ -226,18 +228,18 @@ fun SafetyDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(28.dp)) },
-        title = { Text("When to stop") },
+        title = { Text(tr("When to stop")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(LegalText.STOP_SIGNS, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Use safety arms, pins or a spotter on heavy barbell lifts. Weights in RepWise are suggestions; " +
-                        "you decide what's safe. RepWise is not medical advice.",
+                    tr("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in RepWise are suggestions; ") +
+                        tr("you decide what's safe. RepWise is not medical advice."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Got it")) } },
     )
 }

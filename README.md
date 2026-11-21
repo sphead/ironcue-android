@@ -1,6 +1,6 @@
 # RepWise: adaptive workout coach for Android (v0.8)
 
-A Hevy-style workout logger with a built-in coach. The coach decides **what to train today**
+A workout logger with a built-in coach. The coach decides **what to train today**
 and **how many sets, reps and how much weight**, based on how you actually performed, and it
 explains every decision in plain language.
 

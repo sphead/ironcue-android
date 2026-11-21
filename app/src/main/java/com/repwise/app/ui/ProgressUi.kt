@@ -254,10 +254,10 @@ fun GoalsCard(goals: List<GoalView>, onAdd: () -> Unit, onRemove: (Long) -> Unit
 fun AddGoalDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val exercises by vm.exercises.collectAsStateWithLifecycle()
-    val options = stats.tracked.ifEmpty {
+    val options: List<com.repwise.app.engine.ExerciseInfo> = stats.tracked.map { it.toInfo() }.ifEmpty {
         exercises.map { it.toInfo() }.filter { it.isCompound && it.equipType != com.repwise.app.model.EquipType.BODYWEIGHT }
     }
-    var exId by remember { mutableStateOf(options.firstOrNull()?.id) }
+    var exId by remember { mutableStateOf<Long?>(options.firstOrNull()?.id) }
     var menu by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf("") }
     val defaultDeadline = LocalDate.now().plusWeeks(12)
@@ -286,8 +286,8 @@ fun AddGoalDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                exId?.let { stats.e1rmSeries[it] }?.lastOrNull()?.let {
-                    Text("Your current estimated max: ${Units.w(it.value)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                exId?.let { id -> stats.e1rmSeries[id] }?.lastOrNull()?.let { pt ->
+                    Text("Your current estimated max: ${Units.w(pt.value)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
                 OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) { Text("By ${deadline.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}") }
                 Text("Estimated max is what you could lift once, worked out from your sets. You never need to actually test it.",

@@ -64,3 +64,13 @@ Pro features (Account → RepWise Pro → turn on **Pro (testing)**)
 - [ ] Progress → monthly recap card ("November so far: …").
 - [ ] Turning Pro off hides them again; your goals/program are kept.
 - [ ] Account → Delete account and all data also removes goals, program, custom exercises and Pro.
+
+## 7. New in v0.9: languages and exercise videos
+- [ ] Phone in **Français**: every screen, coach message, exercise name, how-to and the Terms/Privacy are in French; weights show as **62,5 kg**.
+- [ ] Phone in **Español**: same in Spanish (12.340 kg for big totals).
+- [ ] Phone in another language (e.g. Deutsch): the app stays in English.
+- [ ] Android 13+: Settings → Apps → RepWise → **Language** lets you pick English / Français / Español just for RepWise.
+- [ ] Change the language while a workout is open: the Coach plan and notes switch language when you come back.
+- [ ] Ask the coach in French ("j'ai mal à l'épaule") → it still points you to a health professional. (Coach Q&A understands English keywords best; French/Spanish questions are matched more loosely.)
+- [ ] How to: no video yet (until MoveKit clips are added); the text shows in your language.
+- [ ] Ask a native French and Spanish speaker to read through the app and note awkward wording. Tell me and I'll fix it in shared/i18n/fr.json / es.json.

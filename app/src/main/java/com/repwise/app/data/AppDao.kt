@@ -1,0 +1,160 @@
+package com.repwise.app.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AppDao {
+
+    // ---- exercises
+    @Query("SELECT COUNT(*) FROM exercises")
+    suspend fun exerciseCount(): Int
+
+    @Insert
+    suspend fun insertExercises(list: List<ExerciseEntity>)
+
+    @Query("SELECT * FROM exercises ORDER BY name")
+    fun exercises(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercises")
+    suspend fun allExercises(): List<ExerciseEntity>
+
+    @Insert
+    suspend fun insertExercise(e: ExerciseEntity): Long
+
+    @Query("SELECT COUNT(*) FROM exercises WHERE LOWER(name) = LOWER(:name)")
+    suspend fun countByName(name: String): Int
+
+    @Query("DELETE FROM exercises WHERE isCustom = 1")
+    suspend fun deleteCustomExercises()
+
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    fun workout(id: Long): Flow<WorkoutEntity?>
+
+    @Query("SELECT title FROM workouts WHERE id = :id")
+    suspend fun workoutTitle(id: Long): String?
+
+    @Query("UPDATE workouts SET title = :title WHERE id = :id")
+    suspend fun renameWorkout(id: Long, title: String)
+
+    @Query("SELECT * FROM exercises WHERE id = :id")
+    suspend fun exercise(id: Long): ExerciseEntity?
+
+    // ---- profile
+    @Query("SELECT * FROM profile WHERE id = 1")
+    fun profile(): Flow<ProfileEntity?>
+
+    @Query("SELECT * FROM profile WHERE id = 1")
+    suspend fun getProfile(): ProfileEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProfile(p: ProfileEntity)
+
+    // ---- workouts
+    @Insert
+    suspend fun insertWorkout(w: WorkoutEntity): Long
+
+    @Query("SELECT * FROM workouts WHERE finishedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    fun activeWorkout(): Flow<WorkoutEntity?>
+
+    @Query("SELECT * FROM workouts WHERE finishedAt IS NOT NULL ORDER BY startedAt DESC")
+    fun finishedWorkouts(): Flow<List<WorkoutEntity>>
+
+    @Query("UPDATE workouts SET finishedAt = :ts WHERE id = :id")
+    suspend fun markFinished(id: Long, ts: Long)
+
+    @Query("DELETE FROM workouts WHERE id = :id")
+    suspend fun deleteWorkout(id: Long)
+
+    // ---- sets
+    @Insert
+    suspend fun insertSets(sets: List<SetEntity>)
+
+    @Insert
+    suspend fun insertSet(set: SetEntity): Long
+
+    @Update
+    suspend fun updateSet(set: SetEntity)
+
+    @Delete
+    suspend fun deleteSet(set: SetEntity)
+
+    @Query("SELECT * FROM sets WHERE workoutId = :workoutId ORDER BY exerciseOrder, setIndex")
+    fun setsForWorkout(workoutId: Long): Flow<List<SetEntity>>
+
+    @Query("SELECT * FROM sets WHERE workoutId = :workoutId AND exerciseOrder = :order ORDER BY setIndex")
+    suspend fun setsForBlock(workoutId: Long, order: Int): List<SetEntity>
+
+    @Query("SELECT MAX(exerciseOrder) FROM sets WHERE workoutId = :workoutId")
+    suspend fun maxOrder(workoutId: Long): Int?
+
+    @Query("DELETE FROM sets WHERE workoutId = :workoutId AND exerciseOrder = :order")
+    suspend fun deleteBlock(workoutId: Long, order: Int)
+
+    @Query("DELETE FROM sets WHERE workoutId = :workoutId AND completed = 0")
+    suspend fun deleteIncompleteSets(workoutId: Long)
+
+    @Query("SELECT COUNT(*) FROM sets WHERE workoutId = :workoutId")
+    suspend fun countSets(workoutId: Long): Int
+
+    @Query(
+        """
+        SELECT sets.*, workouts.startedAt AS startedAt FROM sets
+        INNER JOIN workouts ON sets.workoutId = workouts.id
+        WHERE workouts.finishedAt IS NOT NULL AND sets.completed = 1
+        ORDER BY workouts.startedAt DESC, sets.exerciseOrder, sets.setIndex
+        """,
+    )
+    fun completedSetsFlow(): Flow<List<SetWithDate>>
+
+    @Query(
+        """
+        SELECT sets.*, workouts.startedAt AS startedAt FROM sets
+        INNER JOIN workouts ON sets.workoutId = workouts.id
+        WHERE workouts.finishedAt IS NOT NULL AND sets.completed = 1
+        ORDER BY workouts.startedAt DESC, sets.exerciseOrder, sets.setIndex
+        """,
+    )
+    suspend fun completedSets(): List<SetWithDate>
+
+    // ---- coach notes
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotes(notes: List<CoachNoteEntity>)
+
+    @Query("SELECT * FROM coach_notes WHERE workoutId = :workoutId")
+    fun notesForWorkout(workoutId: Long): Flow<List<CoachNoteEntity>>
+
+    @Query("SELECT * FROM coach_notes WHERE workoutId = :workoutId AND exerciseId = :exerciseId")
+    suspend fun note(workoutId: Long, exerciseId: Long): CoachNoteEntity?
+
+    // ---- delete everything (Account → Delete account and all data). Exercise library is kept.
+    @Query("DELETE FROM workouts")
+    suspend fun deleteAllWorkouts() // sets + coach notes cascade
+
+    @Query("DELETE FROM sets")
+    suspend fun deleteAllSets()
+
+    @Query("DELETE FROM coach_notes")
+    suspend fun deleteAllNotes()
+
+    @Query("DELETE FROM feedback")
+    suspend fun deleteAllFeedback()
+
+    @Query("DELETE FROM profile")
+    suspend fun deleteProfile()
+
+    // ---- feedback
+    @Insert
+    suspend fun insertFeedback(f: FeedbackEntity)
+
+    @Query("SELECT * FROM feedback ORDER BY createdAt DESC")
+    fun feedback(): Flow<List<FeedbackEntity>>
+
+    @Query("SELECT * FROM feedback ORDER BY createdAt DESC")
+    suspend fun allFeedback(): List<FeedbackEntity>
+}

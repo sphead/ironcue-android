@@ -1,0 +1,192 @@
+package com.repwise.app.engine
+
+import com.repwise.app.model.EquipType
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.round
+import kotlin.math.roundToInt
+
+private const val DAY_MS = 24 * 3_600_000L
+private const val WEEK_MS = 7 * DAY_MS
+
+// ============================================================================
+// Warm-up sets
+// ============================================================================
+
+data class WarmupSet(val weightKg: Double, val reps: Int)
+
+/** Ramp-up sets before a compound lift, sized from today's working weight. */
+object Warmups {
+    /** Empty Olympic bar, in kg (45 lb when the user lifts in pounds). */
+    fun barKg(): Double = if (Units.lbs) 45 * Units.KG_PER_LB else 20.0
+
+    fun forExercise(ex: ExerciseInfo, workingKg: Double?): List<WarmupSet> {
+        val w = workingKg ?: return emptyList()
+        if (!ex.isCompound || w <= 0 || ex.equipType == EquipType.BODYWEIGHT) return emptyList()
+        val step = ProgressionEngine.stepOf(ex)
+        val out = mutableListOf<WarmupSet>()
+        val ramp: List<Pair<Double, Int>>
+        var floorKg = 0.0
+        if (ex.equipType == EquipType.BARBELL) {
+            val bar = barKg()
+            if (w < bar + 2 * step) return emptyList() // working weight is about the bar: no warm-up needed
+            out += WarmupSet(bar, 10)
+            floorKg = bar
+            ramp = listOf(0.5 to 8, 0.7 to 5, 0.85 to 3)
+        } else {
+            ramp = listOf(0.5 to 10, 0.75 to 5)
+        }
+        for ((pct, reps) in ramp) {
+            val kg = floor(w * pct / step) * step
+            if (kg <= floorKg || kg < step || kg >= w - step / 2) continue
+            if (out.isNotEmpty() && kg <= out.last().weightKg) continue
+            out += WarmupSet(kg, reps)
+        }
+        return out
+    }
+}
+
+// ============================================================================
+// Plate calculator
+// ============================================================================
+
+/** All numbers in the unit the user sees (kg or lb). */
+data class PlateLoad(val bar: Double, val perSide: List<Double>, val remainder: Double, val total: Double) {
+    val exact: Boolean get() = remainder < 0.01
+}
+
+object Plates {
+    val KG = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+    val LB = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+
+    fun load(totalKg: Double, lbs: Boolean = Units.lbs, bar: Double = if (lbs) 45.0 else 20.0): PlateLoad {
+        val total = if (lbs) round(totalKg * Units.LB_PER_KG * 10) / 10 else round(totalKg * 100) / 100
+        var side = (total - bar) / 2
+        val plates = mutableListOf<Double>()
+        if (side > 0) {
+            for (p in if (lbs) LB else KG) {
+                while (side >= p - 1e-6) {
+                    plates += p
+                    side -= p
+                }
+            }
+        }
+        return PlateLoad(bar, plates, max(0.0, round(side * 2 * 100) / 100), total)
+    }
+}
+
+// ============================================================================
+// Program blocks (4–8 week cycles)
+// ============================================================================
+
+enum class BlockPhase { BUILD, LIGHTER, TEST }
+
+data class ProgramBlock(val startedAt: Long, val weeks: Int) {
+    init { require(weeks in 4..8) }
+}
+
+data class BlockStatus(val week: Int, val weeks: Int, val phase: BlockPhase)
+
+object Programs {
+    /** null once the block is over. Build weeks, then one lighter week, then a test week. */
+    fun status(block: ProgramBlock, now: Long): BlockStatus? {
+        if (now < block.startedAt) return BlockStatus(1, block.weeks, BlockPhase.BUILD)
+        val week = ((now - block.startedAt) / WEEK_MS).toInt() + 1
+        if (week > block.weeks) return null
+        val phase = when (week) {
+            block.weeks -> BlockPhase.TEST
+            block.weeks - 1 -> BlockPhase.LIGHTER
+            else -> BlockPhase.BUILD
+        }
+        return BlockStatus(week, block.weeks, phase)
+    }
+
+    fun note(s: BlockStatus): String = when (s.phase) {
+        BlockPhase.BUILD -> "Program week ${s.week} of ${s.weeks}: building. Lighter week in week ${s.weeks - 1}, test week in week ${s.weeks}."
+        BlockPhase.LIGHTER -> "Program week ${s.week} of ${s.weeks}: lighter week. Loads −10% and one set fewer so you recover and come back stronger."
+        BlockPhase.TEST -> "Program week ${s.week} of ${s.weeks}: test week. Main lifts start with a heavy top set of 3, stopping with 1 rep left. Only go heavy if it feels right; skip it if anything hurts."
+    }
+
+    /** Heavy single set for test week: about 3 reps with 1 left, from your best recent estimated max. */
+    fun topSetKg(ex: ExerciseInfo, sessions: List<ExerciseSession>): Double? {
+        val best = sessions.sortedByDescending { it.timestamp }.take(3).maxOfOrNull { ProgressionEngine.bestE1rm(it) } ?: return null
+        if (best <= 0) return null
+        val step = ProgressionEngine.stepOf(ex)
+        return max(step, floor(best / (1 + 4 / 30.0) / step) * step)
+    }
+}
+
+// ============================================================================
+// Goal mode ("Bench 100 kg by June")
+// ============================================================================
+
+/** targetKg is an estimated one-rep max. */
+data class StrengthGoal(val exerciseId: Long, val targetKg: Double, val deadline: Long, val createdAt: Long)
+
+enum class GoalState { ACHIEVED, ON_TRACK, BEHIND, NEED_DATA, MISSED }
+
+data class GoalStatus(
+    val state: GoalState,
+    val currentKg: Double?,
+    val projectedKg: Double?,
+    val neededPerWeekKg: Double?,
+    val ratePerWeekKg: Double?,
+    val weeksLeft: Double,
+    val message: String,
+)
+
+object Goals {
+    fun status(goal: StrengthGoal, name: String, points: List<E1rmPoint>, now: Long): GoalStatus {
+        val weeksLeft = max(0.0, (goal.deadline - now).toDouble() / WEEK_MS)
+        val current = points.sortedBy { it.timestamp }.takeLast(3).maxOfOrNull { it.value }
+        val target = Units.w(goal.targetKg)
+        if (current != null && current >= goal.targetKg) {
+            return GoalStatus(GoalState.ACHIEVED, current, current, 0.0, null, weeksLeft,
+                "Goal reached: your estimated max on $name is ${Units.w(current)}, at or above $target. Set a new one!")
+        }
+        if (now >= goal.deadline) {
+            return GoalStatus(GoalState.MISSED, current, current, null, null, 0.0,
+                "The deadline for $target on $name has passed" +
+                    (current?.let { " (you're at ${Units.w(it)})" } ?: "") + ". Progress still counts: set a new date and keep going.")
+        }
+        val f = StatsCalculator.forecast(points, now)
+        if (current == null || f == null) {
+            return GoalStatus(GoalState.NEED_DATA, current, null, null, null, weeksLeft,
+                "Log $name a few more times over at least a week and I'll tell you if $target is on track.")
+        }
+        val needed = (goal.targetKg - current) / max(weeksLeft, 0.1)
+        val rate = f.kgPerWeek
+        val projected = current + rate * weeksLeft
+        return if (projected >= goal.targetKg) {
+            GoalStatus(GoalState.ON_TRACK, current, projected, needed, rate, weeksLeft,
+                "On track: at your pace (${signed(rate)}/week) you'd reach about ${Units.w(projected)} by the deadline. You need ${signed(needed)}/week.")
+        } else {
+            GoalStatus(GoalState.BEHIND, current, projected, needed, rate, weeksLeft,
+                "Behind: you need ${signed(needed)}/week but you're gaining ${signed(rate)}/week (about ${Units.w(projected)} by the deadline). " +
+                    "Consistent sessions and a program block help; or give yourself more time.")
+        }
+    }
+
+    private fun signed(kg: Double): String {
+        val v = Units.toDisplay(kg)
+        val r = (v * 10).roundToInt() / 10.0
+        val s = if (r == r.toLong().toDouble()) r.toLong().toString() else r.toString()
+        return (if (r > 0) "+" else "") + s + " " + Units.label
+    }
+}
+
+// ============================================================================
+// Coming back after a break
+// ============================================================================
+
+object Comeback {
+    /** Load multiplier after a break from this lift: 2–4 weeks off → 90%, 4+ weeks → 80%. */
+    fun factor(daysOff: Long): Double = when {
+        daysOff >= 28 -> 0.8
+        daysOff >= 14 -> 0.9
+        else -> 1.0
+    }
+
+    fun daysSince(sessions: List<ExerciseSession>, now: Long): Long? =
+        sessions.maxOfOrNull { it.timestamp }?.let { (now - it) / DAY_MS }
+}

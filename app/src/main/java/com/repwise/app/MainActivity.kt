@@ -1,0 +1,40 @@
+package com.repwise.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.repwise.app.ui.RepWiseRoot
+import com.repwise.app.ui.theme.RepWiseTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val vm: MainViewModel by viewModels {
+        val app = application as RepWiseApp
+        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training) } }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Splash: brand-blue screen with the RepWise mark, held until the profile has loaded
+        // so the app opens straight onto the right screen (no flicker).
+        val splash = installSplashScreen()
+        super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
+        enableEdgeToEdge()
+        setContent {
+            RepWiseTheme {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    RepWiseRoot(vm)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,271 @@
+package com.repwise.app.ui
+
+import com.repwise.app.engine.Units
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.repwise.app.MainViewModel
+import com.repwise.app.engine.E1rmPoint
+import com.repwise.app.engine.Forecast
+import com.repwise.app.engine.WeeklyReview
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val pro by vm.pro.collectAsStateWithLifecycle()
+    val streak by vm.streak.collectAsStateWithLifecycle()
+    val recap by vm.recap.collectAsStateWithLifecycle()
+    val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
+    val goals by vm.goals.collectAsStateWithLifecycle()
+    var addGoal by remember { mutableStateOf(false) }
+    var selectedId by remember { mutableStateOf<Long?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("Your progress") }, windowInsets = WindowInsets(0, 0, 0, 0))
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            streak?.let { st -> item { StreakCard(st) } }
+            if (pro) {
+                item { ProgramCard(blockStatus, onStart = { vm.startBlock(it) }, onEnd = { vm.endBlock() }) }
+                item { GoalsCard(goals, onAdd = { addGoal = true }, onRemove = { vm.removeGoal(it) }) }
+                recap?.let { r -> item { RecapCard(r) } }
+            } else {
+                item { LockedCard("Programs and goals", "4–8 week blocks and \"Bench 100 kg by June\" tracking.", onOpenPro) }
+            }
+            stats.review?.let { review -> item { WeeklyReviewCard(review) } }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("Workouts", stats.totalWorkouts.toString(), Modifier.weight(1f))
+                    StatTile("This week", stats.workoutsThisWeek.toString(), Modifier.weight(1f))
+                    StatTile("Week volume", Units.whole(stats.volumeThisWeekKg), Modifier.weight(1f))
+                }
+            }
+
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Sets per muscle, last 7 days", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Target ≈ ${stats.weeklyTarget} hard sets per muscle per week for your goal.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        stats.weeklySets.forEach { (muscle, count) ->
+                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text(muscle.label, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium)
+                                LinearProgressIndicator(
+                                    progress = { (count.toFloat() / stats.weeklyTarget).coerceIn(0f, 1f) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "$count",
+                                    Modifier
+                                        .width(36.dp)
+                                        .padding(start = 8.dp),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Strength trend (estimated max)", style = MaterialTheme.typography.titleMedium)
+                        if (stats.tracked.isEmpty()) {
+                            Text(
+                                "Log a weighted exercise to see your strength trend.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            val sel = stats.tracked.firstOrNull { it.id == selectedId } ?: stats.tracked.first()
+                            Box {
+                                OutlinedButton(onClick = { menuOpen = true }) {
+                                    Text(sel.name)
+                                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                                }
+                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    stats.tracked.forEach { ex ->
+                                        DropdownMenuItem(
+                                            text = { Text(ex.name) },
+                                            onClick = {
+                                                selectedId = ex.id
+                                                menuOpen = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            val points = stats.e1rmSeries[sel.id].orEmpty()
+                            if (points.size < 2) {
+                                Text(
+                                    "Log one more session of this exercise to see a trend.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                LineChart(points, Modifier.fillMaxWidth().height(160.dp))
+                            }
+                            if (pro) {
+                                stats.forecasts[sel.id]?.let { ForecastText(it) }
+                            } else if (stats.forecasts[sel.id] != null) {
+                                TextButton(onClick = onOpenPro) { Text("See when you'll hit your next milestone (Pro)") }
+                            }
+                            val best = points.maxOfOrNull { it.value } ?: 0.0
+                            val latest = points.lastOrNull()?.value ?: 0.0
+                            Text(
+                                "Latest ${Units.w(latest)} · Best ${Units.w(best)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (addGoal) AddGoalDialog(vm) { addGoal = false }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(12.dp)) {
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun LineChart(points: List<E1rmPoint>, modifier: Modifier = Modifier) {
+    val line = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    Canvas(modifier) {
+        val minV = points.minOf { it.value }
+        val maxV = points.maxOf { it.value }
+        val range = (maxV - minV).takeIf { it > 0 } ?: 1.0
+        val stepX = size.width / (points.size - 1)
+        fun y(v: Double) = size.height - ((v - minV) / range * size.height * 0.8 + size.height * 0.1).toFloat()
+
+        listOf(0.1f, 0.5f, 0.9f).forEach { f ->
+            val gy = size.height * f
+            drawLine(grid, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1.dp.toPx())
+        }
+        val path = Path()
+        points.forEachIndexed { i, p ->
+            val x = i * stepX
+            if (i == 0) path.moveTo(x, y(p.value)) else path.lineTo(x, y(p.value))
+        }
+        drawPath(path, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        points.forEachIndexed { i, p -> drawCircle(line, 4.dp.toPx(), Offset(i * stepX, y(p.value))) }
+    }
+}
+
+private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).withZone(ZoneId.systemDefault())
+
+private fun pctChange(now: Double, before: Double): String {
+    if (before <= 0) return ""
+    val pct = ((now - before) / before * 100).roundToInt()
+    return if (pct >= 0) "+$pct%" else "$pct%"
+}
+
+@Composable
+private fun WeeklyReviewCard(r: WeeklyReview) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Your week in review", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "${r.sessions}/${r.targetSessions} sessions · ${Units.whole(r.volumeKg)} volume" +
+                    (if (r.prevVolumeKg > 0) " (${pctChange(r.volumeKg, r.prevVolumeKg)} vs last week)" else ""),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (r.liftChanges.isNotEmpty()) {
+                Text("Strength changes (estimated max)", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                r.liftChanges.forEach { c ->
+                    val up = c.now >= c.before
+                    Text(
+                        "${if (up) "▲" else "▼"} ${c.name}: ${Units.num(c.before)} → " +
+                            "${Units.w(c.now)} (${pctChange(c.now, c.before)})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (up) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            if (r.bestSessionTitle != null && r.bestSessionAt != null) {
+                Text(
+                    "Best session: ${r.bestSessionTitle} on ${shortDate.format(Instant.ofEpochMilli(r.bestSessionAt))}",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (r.undertrained.isNotEmpty()) {
+                Text(
+                    "Under target: ${r.undertrained.joinToString { it.label }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text("Focus for next week", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+            r.focus.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+@Composable
+private fun ForecastText(f: Forecast) {
+    val rate = String.format(Locale.US, "%+.1f", Units.toDisplay(f.kgPerWeek)) + " " + Units.label
+    val text = when {
+        f.flat -> "Trend is flat. If it stays this way the coach will deload; you can also swap to a variation for a few weeks."
+        f.milestone != null && f.etaMillis != null ->
+            "At this pace ($rate/week): ${Units.w(f.milestone)} estimated max around ${shortDate.format(Instant.ofEpochMilli(f.etaMillis))}."
+        f.milestone != null -> "At this pace ($rate/week), ${Units.w(f.milestone)} is more than a year away."
+        else -> "Trend: $rate/week."
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = if (f.flat) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}

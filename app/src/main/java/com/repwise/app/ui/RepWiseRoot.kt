@@ -1,0 +1,231 @@
+package com.repwise.app.ui
+
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.repwise.app.MainViewModel
+import com.repwise.app.AppStage
+import com.repwise.app.ProfileLoad
+import com.repwise.app.stageOf
+import com.repwise.app.data.ProfileEntity
+import com.repwise.app.ui.theme.Brand
+import com.repwise.app.ui.theme.Focus
+
+private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
+    COACH("coach", "Coach", Icons.Filled.ChatBubbleOutline),
+    WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
+    HISTORY("history", "History", Icons.Filled.History),
+    STATS("stats", "Progress", Icons.Filled.Insights),
+}
+
+private const val ROUTE_ACCOUNT = "account"
+private const val ROUTE_TRAINING_SETTINGS = "training-settings"
+private const val ROUTE_PRO = "pro"
+private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
+
+@Composable
+fun RepWiseRoot(vm: MainViewModel) {
+    val load by vm.profile.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    val authMessage by vm.authMessage.collectAsStateWithLifecycle()
+    val loginSkipped by vm.loginSkipped.collectAsStateWithLifecycle()
+    val termsAccepted by vm.termsAccepted.collectAsStateWithLifecycle()
+    val healthDone by vm.healthCheckDone.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val safeArea = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+    val profile = (load as? ProfileLoad.Ready)?.profile
+
+    val stage = stageOf(
+        loading = load is ProfileLoad.Loading,
+        signedIn = account != null,
+        skippedSignIn = loginSkipped,
+        termsAccepted = termsAccepted,
+        healthDone = healthDone,
+        hasProfile = profile != null,
+    )
+
+    when (stage) {
+        AppStage.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        AppStage.SIGN_IN -> WelcomeScreen(
+            message = authMessage,
+            onGoogle = { vm.signInWithGoogle(context) },
+            onSkip = { vm.skipLogin() },
+            modifier = safeArea,
+        )
+        AppStage.SAFETY -> ConsentScreen(
+            onAccept = { vm.acceptTerms() },
+            onBack = { vm.backToSignIn(context) },
+            modifier = safeArea,
+        )
+        AppStage.HEALTH_CHECK -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = safeArea)
+        AppStage.DETAILS -> ProfileScreen(
+            initial = null,
+            suggestedName = account?.name,
+            onSave = { vm.saveProfile(it) },
+            onBack = null,
+            modifier = safeArea,
+        )
+        AppStage.MAIN -> MainScaffold(vm, profile!!)
+    }
+}
+
+private fun NavHostController.switchTab(route: String) = navigate(route) {
+    popUpTo(graph.findStartDestination().id) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+@Composable
+private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val useLbs by vm.useLbs.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    val authMessage by vm.authMessage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // The live workout uses the dark "focus mode"; everything else is light.
+    val focusMode = route == Tab.WORKOUT.route && active != null
+    val showTabs = route in Tab.entries.map { it.route }
+
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as Activity).window
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !focusMode
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !focusMode
+        }
+    }
+
+    Scaffold(
+        containerColor = if (focusMode) Focus.Bg else Brand.Page,
+        bottomBar = {
+            if (showTabs) {
+                NavigationBar(containerColor = if (focusMode) Focus.Card else Brand.Card) {
+                    Tab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = route == tab.route,
+                            onClick = { nav.switchTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                            colors = if (focusMode) {
+                                NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Focus.Accent,
+                                    selectedTextColor = Focus.Accent,
+                                    indicatorColor = Focus.Control,
+                                    unselectedIconColor = Focus.Muted,
+                                    unselectedTextColor = Focus.Muted,
+                                )
+                            } else {
+                                NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Brand.Blue,
+                                    selectedTextColor = Brand.Blue,
+                                    indicatorColor = Brand.BlueSoft,
+                                    unselectedIconColor = Brand.Muted,
+                                    unselectedTextColor = Brand.Muted,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(nav, startDestination = Tab.COACH.route, modifier = Modifier.padding(padding)) {
+            composable(Tab.COACH.route) {
+                key(useLbs) {
+                    CoachScreen(
+                        vm = vm,
+                        onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
+                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                        onOpenPro = { nav.navigate(ROUTE_PRO) },
+                    )
+                }
+            }
+            composable(Tab.WORKOUT.route) {
+                // key(useLbs): every number on screen re-renders in the new unit instantly
+                key(useLbs) {
+                    WorkoutScreen(
+                        vm = vm,
+                        onFinished = { nav.switchTab(Tab.HISTORY.route) },
+                        onGoToCoach = { nav.switchTab(Tab.COACH.route) },
+                    )
+                }
+            }
+            composable(Tab.HISTORY.route) { key(useLbs) { HistoryScreen(vm, onOpenWorkout = { nav.navigate("workout/$it") }) } }
+            composable(Tab.STATS.route) { key(useLbs) { StatsScreen(vm, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
+            composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
+            composable(ROUTE_WORKOUT_DETAIL) { entry ->
+                val id = entry.arguments?.getString("id")?.toLongOrNull() ?: -1L
+                key(useLbs) { WorkoutDetailScreen(vm, id, onBack = { nav.popBackStack() }) }
+            }
+            composable(ROUTE_ACCOUNT) {
+                AccountScreen(
+                    profile = profile,
+                    account = account,
+                    useLbs = useLbs,
+                    authMessage = authMessage,
+                    onBack = { nav.popBackStack() },
+                    onTrainingSettings = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
+                    onToggleUnits = { vm.toggleUnits() },
+                    onSignIn = { vm.signInWithGoogle(context) },
+                    onSignOut = { vm.signOut(context) },
+                    onRetakeHealthCheck = { vm.retakeHealthCheck() },
+                    onDeleteAll = { vm.deleteAllData(context) },
+                    onOpenPro = { nav.navigate(ROUTE_PRO) },
+                    onExportCsv = { onReady -> vm.exportCsv(onReady) },
+                )
+            }
+            composable(ROUTE_TRAINING_SETTINGS) {
+                ProfileScreen(
+                    initial = profile,
+                    onSave = {
+                        vm.saveProfile(it)
+                        nav.popBackStack()
+                    },
+                    onBack = { nav.popBackStack() },
+                )
+            }
+        }
+    }
+    val celebration by vm.celebration.collectAsStateWithLifecycle()
+    celebration?.let { CelebrationDialog(it) { vm.dismissCelebration() } }
+
+    // Android back on a tab other than Coach goes to Coach first (standard bottom-nav behaviour).
+    BackHandler(enabled = showTabs && route != Tab.COACH.route) { nav.switchTab(Tab.COACH.route) }
+}

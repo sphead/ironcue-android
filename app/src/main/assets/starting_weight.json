@@ -1,0 +1,31 @@
+{
+  "inputs": [
+    "is_male",
+    "age_years",
+    "bodyweight_kg",
+    "experience_0_1_2"
+  ],
+  "outputs_kg": [
+    "squat",
+    "bench",
+    "deadlift"
+  ],
+  "quantile": 0.3,
+  "rows": 800000,
+  "source": "OpenPowerlifting (openpowerlifting.org), raw SBD meets",
+  "trained": "2026-11-19",
+  "metrics_holdout": {
+    "squat": {
+      "share_lifting_more_than_prediction": 0.7685625,
+      "median_abs_error_kg": 24.91051483154297
+    },
+    "bench": {
+      "share_lifting_more_than_prediction": 0.742625,
+      "median_abs_error_kg": 14.883686065673828
+    },
+    "deadlift": {
+      "share_lifting_more_than_prediction": 0.74755,
+      "median_abs_error_kg": 23.951213836669922
+    }
+  }
+}

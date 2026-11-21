@@ -1,0 +1,518 @@
+package com.repwise.app
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.repwise.app.auth.Account
+import com.repwise.app.auth.AccountStore
+import com.repwise.app.auth.GoogleAuth
+import com.repwise.app.auth.SignInResult
+import com.repwise.app.data.ProfileEntity
+import com.repwise.app.legal.LegalStore
+import com.repwise.app.data.RepWiseRepository
+import com.repwise.app.data.SetEntity
+import com.repwise.app.data.WorkoutEntity
+import com.repwise.app.data.TrainingStore
+import com.repwise.app.engine.BlockStatus
+import com.repwise.app.engine.CoachQA
+import com.repwise.app.engine.CsvExport
+import com.repwise.app.engine.E1rmPoint
+import com.repwise.app.engine.GoalStatus
+import com.repwise.app.engine.Goals
+import com.repwise.app.engine.LoggedSet
+import com.repwise.app.engine.MonthlyRecap
+import com.repwise.app.engine.PersonalRecord
+import com.repwise.app.engine.ProgramBlock
+import com.repwise.app.engine.Programs
+import com.repwise.app.engine.ProgressionEngine
+import com.repwise.app.engine.Recaps
+import com.repwise.app.engine.Records
+import com.repwise.app.engine.Streak
+import com.repwise.app.engine.Streaks
+import com.repwise.app.engine.StrengthGoal
+import com.repwise.app.model.Muscle
+import java.time.LocalDate
+import java.time.ZoneId
+import com.repwise.app.engine.ExerciseInfo
+import com.repwise.app.engine.PlannedExercise
+import com.repwise.app.engine.SessionOptions
+import com.repwise.app.engine.SessionPlanner
+import com.repwise.app.engine.StatsCalculator
+import com.repwise.app.engine.Units
+import com.repwise.app.engine.StatsState
+import com.repwise.app.engine.WorkoutPlan
+import com.repwise.app.model.EquipType
+import com.repwise.app.model.Equipment
+import com.repwise.app.model.FeedbackKind
+import com.repwise.app.model.Joint
+import com.repwise.app.ui.fmtKg
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface ProfileLoad {
+    data object Loading : ProfileLoad
+    data class Ready(val profile: ProfileEntity?) : ProfileLoad
+}
+
+data class HistoryItem(
+    val workout: WorkoutEntity,
+    val durationMin: Long,
+    val volumeKg: Double,
+    val setCount: Int,
+    val lines: List<String>,
+)
+
+/** Today-only choices from the Coach screen. Cleared when a workout is finished. */
+data class SessionChoices(
+    val feelingOff: Boolean = false,
+    /** Body areas to leave out today. Session-only: never written to disk. */
+    val avoid: Set<Joint> = emptySet(),
+    val swaps: Map<Long, Long> = emptyMap(),
+    val loadAdjust: Map<Long, Int> = emptyMap(),
+)
+
+data class SwapChoice(val exercise: ExerciseInfo, val preview: String)
+
+data class GoalView(val goal: StrengthGoal, val name: String, val status: GoalStatus)
+
+data class ChatLine(val fromUser: Boolean, val text: String)
+
+/** Shown after finishing a workout: new personal records + a summary for the share card. */
+data class Celebration(val records: List<PersonalRecord>, val share: ShareSummary)
+
+data class ShareSummary(val title: String, val subtitle: String, val lines: List<String>, val records: List<String>)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainViewModel(
+    private val repo: RepWiseRepository,
+    private val accounts: AccountStore? = null,
+    private val legal: LegalStore? = null,
+    private val training: TrainingStore? = null,
+) : ViewModel() {
+
+    // ---------------------------------------------------------------- legal & safety
+
+    val termsAccepted: StateFlow<Boolean> = legal?.accepted ?: MutableStateFlow(true)
+    val healthCheckDone: StateFlow<Boolean> = legal?.healthCheckDone ?: MutableStateFlow(true)
+    val clearanceAdvised: StateFlow<Boolean> = legal?.clearanceAdvised ?: MutableStateFlow(false)
+
+    fun acceptTerms() { legal?.accept() }
+    fun completeHealthCheck(clearanceAdvised: Boolean) { legal?.completeHealthCheck(clearanceAdvised) }
+    fun retakeHealthCheck() { legal?.resetHealthCheck() }
+
+    /** Account → Delete account and all data: workouts, profile, feedback, account and consents. */
+    fun deleteAllData(context: android.content.Context) = viewModelScope.launch {
+        repo.deleteAllPersonalData()
+        GoogleAuth.signOut(context)
+        accounts?.clear()
+        legal?.clear()
+        training?.clear()
+        _chat.value = emptyList()
+        _restEndsAt.value = null
+        resetChoices()
+    }
+
+
+    // ---------------------------------------------------------------- account (Google sign-in)
+
+    val account: StateFlow<Account?> = accounts?.account ?: MutableStateFlow(null)
+
+    val loginSkipped: StateFlow<Boolean> = accounts?.skipped ?: MutableStateFlow(true)
+
+    fun skipLogin() {
+        _authMessage.value = null
+        accounts?.skip()
+    }
+
+    private val _authMessage = MutableStateFlow<String?>(null)
+    val authMessage: StateFlow<String?> = _authMessage.asStateFlow()
+
+    /** [activityContext] must be the Activity (Compose's LocalContext). */
+    fun signInWithGoogle(activityContext: android.content.Context, onDone: () -> Unit = {}) = viewModelScope.launch {
+        _authMessage.value = null
+        when (val r = GoogleAuth.signIn(activityContext)) {
+            is SignInResult.Success -> {
+                accounts?.save(r.account)
+                onDone()
+            }
+            is SignInResult.Failed -> _authMessage.value = r.message
+            SignInResult.Cancelled -> Unit
+        }
+    }
+
+    fun signOut(context: android.content.Context) = viewModelScope.launch {
+        GoogleAuth.signOut(context)
+        accounts?.clear()
+    }
+
+    fun clearAuthMessage() { _authMessage.value = null }
+
+    /** Back from step 2 (Health & safety) to step 1 (Sign in). */
+    fun backToSignIn(context: android.content.Context) = viewModelScope.launch {
+        if (accounts?.account?.value != null) GoogleAuth.signOut(context)
+        accounts?.clear()
+    }
+
+
+    val profile: StateFlow<ProfileLoad> = repo.profile
+        .map<ProfileEntity?, ProfileLoad> { ProfileLoad.Ready(it) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ProfileLoad.Loading)
+
+    private val currentProfile: ProfileEntity? get() = (profile.value as? ProfileLoad.Ready)?.profile
+
+    /** kg or lb. Mirrors the profile into the app-wide [Units] setting. */
+    val useLbs: StateFlow<Boolean> = repo.profile
+        .map { (it?.useLbs == true).also { lbs -> Units.lbs = lbs } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val exercises = repo.exercises.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _plan = MutableStateFlow<WorkoutPlan?>(null)
+    val plan: StateFlow<WorkoutPlan?> = _plan.asStateFlow()
+
+    private val _choices = MutableStateFlow(SessionChoices())
+    val choices: StateFlow<SessionChoices> = _choices.asStateFlow()
+
+    val activeWorkout: StateFlow<WorkoutEntity?> =
+        repo.activeWorkout.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activeSets: StateFlow<List<SetEntity>> = repo.activeWorkout
+        .flatMapLatest { w -> if (w == null) flowOf(emptyList()) else repo.setsFor(w.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val activeNotes: StateFlow<Map<Long, String>> = repo.activeWorkout
+        .flatMapLatest { w -> if (w == null) flowOf(emptyList()) else repo.notesFor(w.id) }
+        .map { notes -> notes.associate { it.exerciseId to it.text } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val history: StateFlow<List<HistoryItem>> = combine(
+        repo.finishedWorkouts, repo.completedSets, repo.exercises,
+    ) { workouts, sets, exercises ->
+        val names = exercises.associate { it.id to it.name }
+        val byWorkout = sets.groupBy { it.set.workoutId }
+        workouts.map { w ->
+            val ss = byWorkout[w.id].orEmpty().map { it.set }
+            val lines = ss.groupBy { it.exerciseOrder }.toSortedMap().values.map { group ->
+                val best = group.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
+                val bestTxt = if (best.weightKg > 0) "${Units.w(best.weightKg)} × ${best.reps}" else "${best.reps} reps"
+                "${names[group.first().exerciseId] ?: "Exercise"}: ${group.size} sets · best $bestTxt"
+            }
+            HistoryItem(
+                workout = w,
+                durationMin = ((w.finishedAt ?: w.startedAt) - w.startedAt) / 60_000,
+                volumeKg = ss.sumOf { it.weightKg * it.reps },
+                setCount = ss.size,
+                lines = lines,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val stats: StateFlow<StatsState> = combine(
+        repo.completedSets, repo.exercises, repo.finishedWorkouts, repo.profile,
+    ) { sets, exercises, workouts, profile ->
+        Units.lbs = profile?.useLbs == true
+        StatsCalculator.compute(sets, exercises, workouts, profile)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, StatsState())
+
+    private val _restEndsAt = MutableStateFlow<Long?>(null)
+    val restEndsAt: StateFlow<Long?> = _restEndsAt.asStateFlow()
+
+    /** Length of the current rest period, for drawing the rest ring. */
+    private val _restTotalMs = MutableStateFlow(90_000L)
+    val restTotalMs: StateFlow<Long> = _restTotalMs.asStateFlow()
+
+    // Declared before init: the re-plan below reads them immediately.
+    private val completedRows = repo.completedSets.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val pro: StateFlow<Boolean> = training?.pro ?: MutableStateFlow(true)
+    fun setPro(on: Boolean) { training?.setPro(on) }
+
+    val block: StateFlow<ProgramBlock?> = training?.block ?: MutableStateFlow(null)
+    val blockStatus: StateFlow<BlockStatus?> = block
+        .map { b -> b?.let { Programs.status(it, System.currentTimeMillis()) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init {
+        viewModelScope.launch { repo.ensureSeeded() }
+        // Re-plan whenever profile, history, feedback or today's choices change.
+        viewModelScope.launch {
+            combine(repo.profile, repo.completedSets, repo.feedback, _choices, blockStatus) { p, _, _, c, _ -> p to c }
+                .collectLatest { (p, c) ->
+                    Units.lbs = p?.useLbs == true
+                    _plan.value = if (p == null) null else repo.generatePlan(c.toOptions())
+                }
+        }
+    }
+
+    private fun SessionChoices.toOptions() =
+        SessionOptions(feelingOff = feelingOff, swaps = swaps, loadAdjust = loadAdjust, avoid = avoid,
+            block = if (pro.value) blockStatus.value else null)
+
+    fun refreshPlan() = viewModelScope.launch { _plan.value = repo.generatePlan(_choices.value.toOptions()) }
+
+    // ---------------------------------------------------------------- profile & session options
+
+    fun saveProfile(p: ProfileEntity) = viewModelScope.launch { repo.saveProfile(p) }
+
+    fun setSessionMinutes(minutes: Int?) = viewModelScope.launch {
+        currentProfile?.let { repo.saveProfile(it.copy(sessionMinutes = minutes)) }
+    }
+
+    /** One-tap kg ⇄ lb switch. */
+    fun toggleUnits() = viewModelScope.launch {
+        currentProfile?.let { repo.saveProfile(it.copy(useLbs = !it.useLbs)) }
+    }
+
+    fun setFeelingOff(on: Boolean) = _choices.update { it.copy(feelingOff = on) }
+
+    fun resetChoices() = _choices.update { SessionChoices() }
+
+    /** "Avoid an area today": session-only, never saved; cleared when the workout is finished. */
+    fun toggleAvoid(joint: Joint) = _choices.update { c ->
+        c.copy(avoid = if (joint in c.avoid) c.avoid - joint else c.avoid + joint)
+    }
+
+    fun setAvoid(areas: Set<Joint>) = _choices.update { it.copy(avoid = areas) }
+
+    // ---------------------------------------------------------------- "why?" / push back
+
+    fun giveFeedback(exerciseId: Long, kind: FeedbackKind) {
+        _choices.update { c ->
+            val delta = if (kind == FeedbackKind.TOO_HEAVY) -1 else 1
+            val next = ((c.loadAdjust[exerciseId] ?: 0) + delta).coerceIn(-4, 4)
+            c.copy(loadAdjust = c.loadAdjust + (exerciseId to next))
+        }
+        viewModelScope.launch { repo.addFeedback(exerciseId, kind) }
+    }
+
+    // ---------------------------------------------------------------- swaps
+
+    private fun allInfos(): List<ExerciseInfo> = exercises.value.map { it.toInfo() }
+
+    private fun previewFor(from: ExerciseInfo, to: ExerciseInfo, weight: Double?): String {
+        val converted = SessionPlanner.convertLoad(from, to, weight)
+        val equip = to.equipType.name.lowercase().replaceFirstChar { it.uppercase() }
+        val load = when {
+            converted == null -> "you pick the weight"
+            converted == 0.0 -> "bodyweight"
+            to.equipType == EquipType.DUMBBELL -> "≈ ${Units.w(converted)} per dumbbell"
+            else -> "≈ ${Units.w(converted)}"
+        }
+        val match = if (to.pattern == from.pattern) "same movement" else "same muscle"
+        return "$equip · $match · $load"
+    }
+
+    fun swapOptionsForPlan(item: PlannedExercise): List<SwapChoice> {
+        val equipment = currentProfile?.equipment ?: Equipment.FULL_GYM
+        val inPlan = _plan.value?.items?.map { it.exercise.id }?.toSet() ?: emptySet()
+        return SessionPlanner.swapOptions(item.exercise, allInfos(), equipment, _choices.value.avoid, inPlan)
+            .map { SwapChoice(it, previewFor(item.exercise, it, item.sets.firstOrNull()?.weightKg)) }
+    }
+
+    fun swapPlanned(currentId: Long, newId: Long) = _choices.update { c ->
+        val original = c.swaps.entries.firstOrNull { it.value == currentId }?.key ?: currentId
+        val swaps = if (newId == original) c.swaps - original else c.swaps + (original to newId)
+        c.copy(swaps = swaps, loadAdjust = c.loadAdjust - currentId)
+    }
+
+    fun swapOptionsForWorkout(exerciseId: Long, refWeight: Double?): List<SwapChoice> {
+        val infos = allInfos()
+        val from = infos.firstOrNull { it.id == exerciseId } ?: return emptyList()
+        val equipment = currentProfile?.equipment ?: Equipment.FULL_GYM
+        val inWorkout = activeSets.value.map { it.exerciseId }.toSet()
+        return SessionPlanner.swapOptions(from, infos, equipment, _choices.value.avoid, inWorkout)
+            .map { SwapChoice(it, previewFor(from, it, refWeight)) }
+    }
+
+    fun swapInWorkout(order: Int, newExerciseId: Long) = viewModelScope.launch {
+        activeWorkout.value?.let { repo.swapInWorkout(it.id, order, newExerciseId) }
+    }
+
+    // ---------------------------------------------------------------- workout logging
+
+    fun startPlannedWorkout(onStarted: () -> Unit) = viewModelScope.launch {
+        val p = _plan.value ?: return@launch
+        if (activeWorkout.value == null) repo.startFromPlan(p)
+        onStarted()
+    }
+
+    fun startEmptyWorkout() = viewModelScope.launch { repo.startEmpty() }
+
+    fun addExercise(exerciseId: Long) = viewModelScope.launch {
+        activeWorkout.value?.let { repo.addExercise(it.id, exerciseId) }
+    }
+
+    fun addSet(order: Int) = viewModelScope.launch {
+        activeWorkout.value?.let { repo.addSet(it.id, order) }
+    }
+
+    fun removeLastSet(order: Int) = viewModelScope.launch {
+        activeWorkout.value?.let { repo.removeLastSet(it.id, order) }
+    }
+
+    fun removeExercise(order: Int) = viewModelScope.launch {
+        activeWorkout.value?.let { repo.removeExercise(it.id, order) }
+    }
+
+    fun updateSet(set: SetEntity) = viewModelScope.launch { repo.updateSet(set) }
+
+    fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
+        repo.updateSet(set.copy(completed = checked))
+        if (checked) {
+            val compound = exercises.value.firstOrNull { it.id == set.exerciseId }?.isCompound == true
+            val rest = when {
+                set.supersetGroup != null -> 60_000L
+                compound -> 150_000L
+                else -> 90_000L
+            }
+            _restEndsAt.value = System.currentTimeMillis() + rest
+            _restTotalMs.value = rest
+        }
+    }
+
+    /** Logs a set from the workout focus card (completes it and starts the rest timer). */
+    fun logSet(set: SetEntity) = toggleSet(set, true)
+
+    fun extendRest(seconds: Int) {
+        val now = System.currentTimeMillis()
+        val add = seconds * 1000L
+        _restEndsAt.update { (it?.coerceAtLeast(now) ?: now) + add }
+        _restTotalMs.update { it + add }
+    }
+
+    fun skipRest() { _restEndsAt.value = null }
+
+    fun finishWorkout(onDone: () -> Unit) = viewModelScope.launch {
+        activeWorkout.value?.let { w ->
+            val done = activeSets.value.filter { it.completed }
+            val names = exercises.value.associate { it.id to it.name }
+            val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
+            val records = Records.detect(logged, RepWiseRepository.toLogged(completedRows.value), names)
+            repo.finish(w.id)
+            if (done.isNotEmpty()) {
+                val minutes = (System.currentTimeMillis() - w.startedAt) / 60_000
+                val lines = done.groupBy { it.exerciseOrder }.toSortedMap().values.map { g ->
+                    val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
+                    val bt = if (best.weightKg > 0) "${Units.w(best.weightKg)} × ${best.reps}" else "${best.reps} reps"
+                    "${names[g.first().exerciseId] ?: "Exercise"} · ${g.size} sets · $bt"
+                }
+                val volume = done.sumOf { it.weightKg * it.reps }
+                _celebration.value = Celebration(
+                    records,
+                    ShareSummary(w.title, "$minutes min · ${done.size} sets · ${Units.whole(volume)}", lines.take(6), records.map { it.text }),
+                )
+            }
+        }
+        _restEndsAt.value = null
+        resetChoices()
+        onDone()
+    }
+
+    fun discardWorkout() = viewModelScope.launch {
+        activeWorkout.value?.let { repo.deleteWorkout(it.id) }
+        _restEndsAt.value = null
+    }
+
+    fun deleteWorkout(id: Long) = viewModelScope.launch { repo.deleteWorkout(id) }
+    // ---------------------------------------------------------------- v0.8: Pro, programs, goals, streaks, recap
+
+
+    fun startBlock(weeks: Int) { training?.startBlock(weeks.coerceIn(4, 8)) }
+    fun endBlock() { training?.endBlock() }
+
+    val goals: StateFlow<List<GoalView>> = combine(
+        training?.goals ?: MutableStateFlow(emptyList<StrengthGoal>()), repo.completedSets, repo.exercises, useLbs,
+    ) { goals, rows, exs, _ ->
+        val now = System.currentTimeMillis()
+        goals.map { g ->
+            val name = exs.firstOrNull { it.id == g.exerciseId }?.name ?: "Exercise"
+            val pts = rows.filter { it.set.exerciseId == g.exerciseId }.groupBy { it.set.workoutId }.map { (_, r) ->
+                E1rmPoint(r.first().startedAt, r.maxOf { ProgressionEngine.e1rm(it.set.weightKg, it.set.reps, it.set.rir) })
+            }.filter { it.value > 0 }
+            GoalView(g, name, Goals.status(g, name, pts, now))
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** [targetDisplay] is in the unit the user sees; [deadline] is epoch ms. */
+    fun addGoal(exerciseId: Long, targetDisplay: Double, deadline: Long) {
+        training?.addGoal(StrengthGoal(exerciseId, Units.fromDisplay(targetDisplay), deadline, System.currentTimeMillis()))
+    }
+
+    fun removeGoal(exerciseId: Long) { training?.removeGoal(exerciseId) }
+
+    val streak: StateFlow<Streak?> = combine(repo.finishedWorkouts, repo.profile) { ws, p ->
+        if (ws.isEmpty()) null else Streaks.compute(ws.map { it.startedAt }, p?.daysPerWeek ?: 3, System.currentTimeMillis())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val recap: StateFlow<MonthlyRecap?> = combine(repo.completedSets, repo.exercises, useLbs) { rows, exs, _ ->
+        if (rows.isEmpty()) return@combine null
+        val zone = ZoneId.systemDefault()
+        val first = LocalDate.now(zone).withDayOfMonth(1)
+        fun ms(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        Recaps.month(RepWiseRepository.toLogged(rows), exs.map { it.toInfo() }, ms(first), ms(first.plusMonths(1)), ms(first.minusMonths(1)))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // ---- personal records after a workout
+
+    private val _celebration = MutableStateFlow<Celebration?>(null)
+    val celebration: StateFlow<Celebration?> = _celebration.asStateFlow()
+    fun dismissCelebration() { _celebration.value = null }
+
+    // ---- ask the coach (offline)
+
+    private val _chat = MutableStateFlow<List<ChatLine>>(emptyList())
+    val chat: StateFlow<List<ChatLine>> = _chat.asStateFlow()
+    private val _chatSuggestions = MutableStateFlow(CoachQA.starters)
+    val chatSuggestions: StateFlow<List<String>> = _chatSuggestions.asStateFlow()
+
+    fun ask(question: String) {
+        val q = question.trim()
+        if (q.isEmpty()) return
+        val history = RepWiseRepository.buildHistory(completedRows.value)
+        val a = CoachQA.answer(q, allInfos(), history, currentProfile?.toCoach(), System.currentTimeMillis())
+        _chat.update { (it + ChatLine(true, q) + ChatLine(false, a.text)).takeLast(40) }
+        _chatSuggestions.value = a.suggestions.ifEmpty { CoachQA.starters.filter { it != q }.take(3) }
+    }
+
+    fun clearChat() { _chat.value = emptyList(); _chatSuggestions.value = CoachQA.starters }
+
+    // ---- custom exercises
+
+    fun addCustomExercise(
+        name: String, muscle: Muscle, equip: EquipType, compound: Boolean,
+        onResult: (String?) -> Unit,
+    ) = viewModelScope.launch {
+        when (val r = repo.addCustomExercise(name, muscle, equip, compound)) {
+            is RepWiseRepository.CustomResult.Added -> {
+                activeWorkout.value?.let { repo.addExercise(it.id, r.id) }
+                onResult(null)
+            }
+            is RepWiseRepository.CustomResult.Error -> onResult(r.message)
+        }
+    }
+
+    // ---- past workouts
+
+    fun workout(id: Long) = repo.workout(id)
+    fun workoutSets(id: Long) = repo.setsFor(id)
+    fun editSet(set: SetEntity) = viewModelScope.launch { repo.updateSet(set) }
+    fun deleteSet(set: SetEntity) = viewModelScope.launch { repo.deleteSet(set) }
+    fun renameWorkout(id: Long, title: String) = viewModelScope.launch { repo.renameWorkout(id, title) }
+
+    fun shareSummaryFor(item: HistoryItem): ShareSummary =
+        ShareSummary(item.workout.title, "${item.durationMin} min · ${item.setCount} sets · ${Units.whole(item.volumeKg)}", item.lines.take(6), emptyList())
+
+    // ---- export
+
+    fun exportCsv(onReady: (String) -> Unit) = viewModelScope.launch { onReady(CsvExport.build(repo.csvRows())) }
+}

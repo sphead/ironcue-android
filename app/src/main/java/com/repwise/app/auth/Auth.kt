@@ -1,0 +1,117 @@
+package com.repwise.app.auth
+
+import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
+import com.repwise.app.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Account(val email: String, val name: String?, val photoUrl: String?)
+
+/** Remembers who is signed in on this phone. */
+class AccountStore(context: Context) {
+    private val prefs = context.getSharedPreferences("account", Context.MODE_PRIVATE)
+    private val _account = MutableStateFlow(load())
+    val account: StateFlow<Account?> = _account.asStateFlow()
+
+    /** True once the user chose "Continue without an account" (so the login screen isn't shown again). */
+    private val _skipped = MutableStateFlow(prefs.getBoolean("skipped", false))
+    val skipped: StateFlow<Boolean> = _skipped.asStateFlow()
+
+    fun skip() {
+        prefs.edit().putBoolean("skipped", true).apply()
+        _skipped.value = true
+    }
+
+    private fun load(): Account? {
+        val email = prefs.getString("email", null) ?: return null
+        return Account(email, prefs.getString("name", null), prefs.getString("photo", null))
+    }
+
+    fun save(a: Account) {
+        prefs.edit().putString("email", a.email).putString("name", a.name).putString("photo", a.photoUrl).apply()
+        _account.value = a
+    }
+
+    /** Sign out: back to the login screen. */
+    fun clear() {
+        prefs.edit().clear().apply()
+        _account.value = null
+        _skipped.value = false
+    }
+}
+
+sealed interface SignInResult {
+    data class Success(val account: Account, val idToken: String) : SignInResult
+    data object Cancelled : SignInResult
+    data class Failed(val message: String) : SignInResult
+}
+
+/**
+ * Sign in with Google via Android Credential Manager.
+ *
+ * Setup (one time, see README): create an OAuth client of type "Web application" in Google Cloud
+ * and paste its client ID into res/values/strings.xml → google_web_client_id. Also create an
+ * "Android" OAuth client with this app's package name and your signing SHA-1.
+ *
+ * The ID token is returned so a future backend can verify it (for cloud backup / sync).
+ * Today the app only uses it to know who you are; all data stays on the phone.
+ */
+object GoogleAuth {
+
+    fun webClientId(context: Context): String = context.getString(R.string.google_web_client_id).trim()
+
+    fun isConfigured(context: Context): Boolean = webClientId(context).isNotEmpty()
+
+    /** [activityContext] must be an Activity so the Google sheet can be shown. */
+    suspend fun signIn(activityContext: Context): SignInResult {
+        val clientId = webClientId(activityContext)
+        if (clientId.isEmpty()) {
+            return SignInResult.Failed(
+                "Google sign-in isn't connected yet: this build needs its Google client ID (see README, \"Google sign-in setup\"). " +
+                    "You can continue without an account for now and sign in later from Settings.",
+            )
+        }
+        val option = GetSignInWithGoogleOption.Builder(clientId).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        return try {
+            val result = CredentialManager.create(activityContext).getCredential(activityContext, request)
+            val cred = result.credential
+            if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val google = GoogleIdTokenCredential.createFrom(cred.data)
+                SignInResult.Success(
+                    Account(google.id, google.displayName, google.profilePictureUri?.toString()),
+                    google.idToken,
+                )
+            } else {
+                SignInResult.Failed("Unexpected sign-in response. Please try again.")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            SignInResult.Cancelled
+        } catch (e: NoCredentialException) {
+            SignInResult.Failed("No Google account found on this phone. Add one in Settings → Accounts.")
+        } catch (e: GoogleIdTokenParsingException) {
+            SignInResult.Failed("Couldn't read the Google sign-in response. Try again.")
+        } catch (e: GetCredentialException) {
+            SignInResult.Failed("Sign-in failed: ${e.message ?: e.type}")
+        }
+    }
+
+    suspend fun signOut(context: Context) {
+        try {
+            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+        } catch (_: Exception) {
+            // Clearing is best-effort; the local account is removed either way.
+        }
+    }
+}

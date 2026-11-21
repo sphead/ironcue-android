@@ -1,0 +1,280 @@
+package com.repwise.app.data
+
+import com.repwise.app.engine.CsvExport
+import com.repwise.app.engine.ExerciseSession
+import com.repwise.app.engine.LoggedSet
+import com.repwise.app.engine.PersonalModel
+import com.repwise.app.engine.PlannedSet
+import com.repwise.app.engine.ProgressionEngine
+import com.repwise.app.engine.SessionOptions
+import com.repwise.app.engine.SessionPlanner
+import com.repwise.app.engine.SetLog
+import com.repwise.app.engine.StartingEstimates
+import com.repwise.app.engine.WorkoutPlan
+import com.repwise.app.model.EquipType
+import com.repwise.app.model.FeedbackKind
+import com.repwise.app.model.Muscle
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.flow.Flow
+
+class RepWiseRepository(
+    private val dao: AppDao,
+    /** Model-based starting strength for a profile (null when unavailable). */
+    private val estimator: ((ProfileEntity) -> StartingEstimates?)? = null,
+) {
+
+    val profile: Flow<ProfileEntity?> = dao.profile()
+    val exercises: Flow<List<ExerciseEntity>> = dao.exercises()
+    val activeWorkout: Flow<WorkoutEntity?> = dao.activeWorkout()
+    val finishedWorkouts: Flow<List<WorkoutEntity>> = dao.finishedWorkouts()
+    val completedSets: Flow<List<SetWithDate>> = dao.completedSetsFlow()
+    val feedback: Flow<List<FeedbackEntity>> = dao.feedback()
+
+    fun setsFor(workoutId: Long) = dao.setsForWorkout(workoutId)
+    fun notesFor(workoutId: Long) = dao.notesForWorkout(workoutId)
+
+    suspend fun ensureSeeded() {
+        if (dao.exerciseCount() == 0) dao.insertExercises(SeedExercises.all)
+    }
+
+    suspend fun saveProfile(p: ProfileEntity) = dao.upsertProfile(p)
+
+    suspend fun addFeedback(exerciseId: Long, kind: FeedbackKind) =
+        dao.insertFeedback(FeedbackEntity(exerciseId = exerciseId, kind = kind, createdAt = System.currentTimeMillis()))
+
+    // ---- coach
+
+    /** Builds today's plan; [options] carries time budget, swaps, feedback, "feeling off" and areas to avoid. */
+    suspend fun generatePlan(options: SessionOptions): WorkoutPlan? {
+        val profile = dao.getProfile() ?: return null
+        ensureSeeded()
+        val exercises = dao.allExercises().map { it.toInfo() }
+        val history = buildHistory(dao.completedSets())
+        val personal = PersonalModel.compute(history, dao.allFeedback().map { it.toFeedback() })
+        return ProgressionEngine.generate(
+            profile.toCoach(),
+            exercises,
+            history,
+            personal,
+            options.copy(minutes = profile.sessionMinutes, starting = estimator?.invoke(profile)),
+        )
+    }
+
+    suspend fun startFromPlan(plan: WorkoutPlan): Long {
+        val workoutId = dao.insertWorkout(
+            WorkoutEntity(title = "${plan.day.label} day", startedAt = System.currentTimeMillis()),
+        )
+        val sets = plan.items.flatMapIndexed { order, item ->
+            item.sets.mapIndexed { i, s ->
+                plannedToEntity(workoutId, item.exercise.id, order, i, s, item.supersetGroup)
+            }
+        }
+        dao.insertSets(sets)
+        dao.insertNotes(plan.items.map { CoachNoteEntity(workoutId, it.exercise.id, it.reason) })
+        return workoutId
+    }
+
+    suspend fun startEmpty(): Long =
+        dao.insertWorkout(WorkoutEntity(title = "Workout", startedAt = System.currentTimeMillis()))
+
+    /** Adds an exercise to a live workout, pre-filled with the coach's prescription. */
+    suspend fun addExercise(workoutId: Long, exerciseId: Long) {
+        val ex = dao.exercise(exerciseId) ?: return
+        val order = (dao.maxOrder(workoutId) ?: -1) + 1
+        val profile = dao.getProfile()
+        val planned = profile?.let {
+            val scheme = ProgressionEngine.scheme(it.goal, it.experience, ex.isCompound)
+            val history = buildHistory(dao.completedSets())
+            val personal = PersonalModel.statsFor(
+                exerciseId,
+                history[exerciseId].orEmpty(),
+                dao.allFeedback().map { f -> f.toFeedback() }.filter { f -> f.exerciseId == exerciseId },
+            )
+            ProgressionEngine.prescribe(ex.toInfo(), scheme, history[exerciseId].orEmpty(), personal, estimator?.invoke(it))
+        }
+        val sets = planned?.sets ?: listOf(PlannedSet(null, 0, 2))
+        dao.insertSets(sets.mapIndexed { i, s -> plannedToEntity(workoutId, exerciseId, order, i, s, null) })
+        planned?.let { dao.insertNotes(listOf(CoachNoteEntity(workoutId, exerciseId, it.reason))) }
+    }
+
+    /**
+     * Gym-crowd swap inside a live workout. Unfinished sets move to the new exercise with the
+     * load converted (or the coach's own prescription if you've done the new exercise before).
+     * Already-completed sets of the old exercise are kept.
+     */
+    suspend fun swapInWorkout(workoutId: Long, order: Int, newExerciseId: Long) {
+        val block = dao.setsForBlock(workoutId, order)
+        if (block.isEmpty()) return
+        val oldEx = dao.exercise(block.first().exerciseId) ?: return
+        val newEx = dao.exercise(newExerciseId) ?: return
+        val done = block.filter { it.completed }
+        val todo = block.filterNot { it.completed }
+        val count = todo.size.coerceAtLeast(1)
+        val group = block.first().supersetGroup
+
+        val newOrder = if (done.isEmpty()) {
+            dao.deleteBlock(workoutId, order)
+            order
+        } else {
+            todo.forEach { dao.deleteSet(it) }
+            (dao.maxOrder(workoutId) ?: order) + 1
+        }
+
+        val profile = dao.getProfile()
+        val history = buildHistory(dao.completedSets())[newExerciseId].orEmpty()
+        val newSets: List<SetEntity>
+        val note: String
+        if (history.isNotEmpty() && profile != null) {
+            val scheme = ProgressionEngine.scheme(profile.goal, profile.experience, newEx.isCompound)
+            val p = ProgressionEngine.prescribe(newEx.toInfo(), scheme, history)
+            newSets = List(count) { i ->
+                plannedToEntity(workoutId, newExerciseId, newOrder, i, p.sets[i.coerceAtMost(p.sets.lastIndex)], group)
+            }
+            note = "Swapped in for ${oldEx.name}. ${p.reason}"
+        } else {
+            val ref = todo.firstOrNull() ?: block.last()
+            val refWeight = ref.targetWeightKg ?: ref.weightKg.takeIf { it > 0 }
+            val converted = SessionPlanner.convertLoad(oldEx.toInfo(), newEx.toInfo(), refWeight)
+            val reps = ref.targetReps ?: ref.reps.takeIf { it > 0 } ?: 10
+            newSets = List(count) { i ->
+                plannedToEntity(workoutId, newExerciseId, newOrder, i, PlannedSet(converted, reps, ref.targetRir ?: 2), group)
+            }
+            note = when {
+                converted == null -> "Swapped in for ${oldEx.name}. Pick a weight for $reps reps with ~2 in the tank."
+                converted == 0.0 -> "Swapped in for ${oldEx.name}. Bodyweight: aim for $reps clean reps."
+                else -> "Swapped in for ${oldEx.name}: ${ProgressionEngine.fmt(refWeight ?: 0.0)} kg ≈ " +
+                    "${ProgressionEngine.fmt(converted)} kg${if (newEx.equipType == EquipType.DUMBBELL) " per dumbbell" else ""}. " +
+                    "Rounded down to be safe."
+            }
+        }
+        dao.insertSets(newSets)
+        dao.insertNotes(listOf(CoachNoteEntity(workoutId, newExerciseId, note)))
+    }
+
+    suspend fun addSet(workoutId: Long, order: Int) {
+        val block = dao.setsForBlock(workoutId, order)
+        val last = block.lastOrNull() ?: return
+        dao.insertSet(last.copy(id = 0, setIndex = block.size, completed = false, rir = null))
+    }
+
+    suspend fun removeLastSet(workoutId: Long, order: Int) {
+        val block = dao.setsForBlock(workoutId, order)
+        if (block.size > 1) dao.deleteSet(block.last())
+    }
+
+    suspend fun removeExercise(workoutId: Long, order: Int) = dao.deleteBlock(workoutId, order)
+
+    suspend fun updateSet(set: SetEntity) = dao.updateSet(set)
+
+    /** Drops unchecked sets; discards the workout entirely if nothing was completed. */
+    suspend fun finish(workoutId: Long) {
+        dao.deleteIncompleteSets(workoutId)
+        if (dao.countSets(workoutId) == 0) {
+            dao.deleteWorkout(workoutId)
+        } else {
+            dao.markFinished(workoutId, System.currentTimeMillis())
+        }
+    }
+
+    suspend fun deleteWorkout(workoutId: Long) = dao.deleteWorkout(workoutId)
+
+    // ---- past workouts (edit after the fact)
+
+    fun workout(id: Long) = dao.workout(id)
+    suspend fun deleteSet(set: SetEntity) = dao.deleteSet(set)
+    suspend fun renameWorkout(id: Long, title: String) = dao.renameWorkout(id, title.trim().ifEmpty { "Workout" })
+
+    // ---- custom exercises
+
+    sealed interface CustomResult {
+        data class Added(val id: Long) : CustomResult
+        data class Error(val message: String) : CustomResult
+    }
+
+    suspend fun addCustomExercise(name: String, muscle: Muscle, equip: EquipType, compound: Boolean): CustomResult {
+        val clean = name.trim().replace(Regex("\\s+"), " ")
+        if (clean.length < 3) return CustomResult.Error("Give it a name of at least 3 letters.")
+        if (clean.length > 40) return CustomResult.Error("Keep the name under 40 characters.")
+        if (dao.countByName(clean) > 0) return CustomResult.Error("You already have an exercise called \"$clean\".")
+        val inc = when (equip) {
+            EquipType.DUMBBELL -> 2.0
+            EquipType.BODYWEIGHT -> 2.5
+            else -> if (compound) 2.5 else 1.25
+        }
+        val id = dao.insertExercise(ExerciseEntity(name = clean, muscle = muscle, equipType = equip, isCompound = compound, incrementKg = inc, isCustom = true))
+        return CustomResult.Added(id)
+    }
+
+    // ---- export
+
+    /** Every logged set as CSV rows, oldest first. */
+    suspend fun csvRows(): List<CsvExport.Row> {
+        val names = dao.allExercises().associate { it.id to it.name }
+        val zone = ZoneId.systemDefault()
+        val titles = mutableMapOf<Long, String>()
+        return dao.completedSets()
+            .sortedWith(compareBy({ it.startedAt }, { it.set.exerciseOrder }, { it.set.setIndex }))
+            .map { r ->
+                CsvExport.Row(
+                    dateIso = Instant.ofEpochMilli(r.startedAt).atZone(zone).toLocalDate().toString(),
+                    workout = titles.getOrPut(r.set.workoutId) { dao.workoutTitle(r.set.workoutId) ?: "Workout" },
+                    exercise = names[r.set.exerciseId] ?: "Exercise",
+                    setNumber = r.set.setIndex + 1,
+                    weightKg = r.set.weightKg,
+                    reps = r.set.reps,
+                    rir = r.set.rir,
+                )
+            }
+    }
+
+    /** Removes every piece of personal data RepWise stores (keeps only the built-in exercise list). */
+    suspend fun deleteAllPersonalData() {
+        dao.deleteAllSets()
+        dao.deleteAllNotes()
+        dao.deleteAllWorkouts()
+        dao.deleteAllFeedback()
+        dao.deleteProfile()
+        dao.deleteCustomExercises()
+    }
+
+    private fun plannedToEntity(
+        workoutId: Long,
+        exerciseId: Long,
+        order: Int,
+        index: Int,
+        s: PlannedSet,
+        supersetGroup: Int?,
+    ) = SetEntity(
+        workoutId = workoutId,
+        exerciseId = exerciseId,
+        exerciseOrder = order,
+        setIndex = index,
+        weightKg = s.weightKg ?: 0.0,
+        reps = s.reps,
+        rir = null,
+        completed = false,
+        targetWeightKg = s.weightKg,
+        targetReps = s.reps.takeIf { it > 0 },
+        targetRir = s.rir,
+        supersetGroup = supersetGroup,
+    )
+
+    companion object {
+        fun toLogged(rows: List<SetWithDate>): List<LoggedSet> =
+            rows.map { LoggedSet(it.set.exerciseId, it.set.workoutId, it.set.weightKg, it.set.reps, it.set.rir, it.startedAt) }
+
+        fun buildHistory(rows: List<SetWithDate>): Map<Long, List<ExerciseSession>> =
+            rows.groupBy { it.set.exerciseId }.mapValues { (exerciseId, list) ->
+                list.groupBy { it.set.workoutId }.map { (_, sets) ->
+                    ExerciseSession(
+                        exerciseId = exerciseId,
+                        timestamp = sets.first().startedAt,
+                        sets = sets.map {
+                            SetLog(it.set.weightKg, it.set.reps, it.set.rir, it.set.targetReps, it.set.targetRir)
+                        },
+                    )
+                }.sortedByDescending { it.timestamp }
+            }
+    }
+}

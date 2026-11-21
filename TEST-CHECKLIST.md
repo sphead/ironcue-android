@@ -71,6 +71,6 @@ Pro features (Account → RepWise Pro → turn on **Pro (testing)**)
 - [ ] Phone in another language (e.g. Deutsch): the app stays in English.
 - [ ] Android 13+: Settings → Apps → RepWise → **Language** lets you pick English / Français / Español just for RepWise.
 - [ ] Change the language while a workout is open: the Coach plan and notes switch language when you come back.
-- [ ] Ask the coach in French ("j'ai mal à l'épaule") → it still points you to a health professional. (Coach Q&A understands English keywords best; French/Spanish questions are matched more loosely.)
+- [ ] Ask the coach in French ("j'ai mal à l'épaule") or Spanish ("me duele la rodilla") → it says it can't assess pain and points you to a health professional.
 - [ ] How to: no video yet (until MoveKit clips are added); the text shows in your language.
 - [ ] Ask a native French and Spanish speaker to read through the app and note awkward wording. Tell me and I'll fix it in shared/i18n/fr.json / es.json.

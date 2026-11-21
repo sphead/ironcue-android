@@ -62,4 +62,28 @@ class I18nTest {
         assertTrue(a.text, a.text.contains("professionnel de la santé"))
         assertTrue(CoachQA.starters.first().startsWith("Pourquoi"))
     }
+
+    @Test fun everyStarterGetsARealAnswerInEachLanguage() {
+        for (lang in listOf("en", "fr", "es")) inLang(lang) {
+            val fallback = tr("I can answer questions about your training from your own logs. Try one of these:")
+            for (q in CoachQA.starters + tr("What happens after a break?")) {
+                val a = CoachQA.answer(q, library, emptyMap(), profile, 0)
+                assertTrue("$lang: '$q' fell through", a.text != fallback)
+            }
+        }
+    }
+
+    @Test fun painIsCaughtInEveryLanguage() {
+        for ((lang, q) in listOf("fr" to "j'ai mal à l'épaule", "es" to "me duele la rodilla", "fr" to "douleur au genou", "es" to "tengo dolor")) inLang(lang) {
+            val a = CoachQA.answer(q, library, emptyMap(), profile, 0)
+            assertTrue("$lang: $q", a.text == tr("I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, ") +
+                tr("comes with numbness, dizziness or chest pain, or doesn't go away, see a health professional. ") +
+                tr("You can tap \"Avoid an area\" on the Coach screen to leave out exercises that load it today."))
+        }
+    }
+
+    @Test fun frenchQuestionFindsTheLift() = inLang("fr") {
+        val ex = library.map { it.copy(name = tr(it.name)) }
+        assertEquals(1L, CoachQA.findExercise("pourquoi mon développé couché a baissé?", ex, emptyMap())?.id)
+    }
 }

@@ -47,11 +47,15 @@ import com.repwise.app.data.ProfileEntity
 import com.repwise.app.ui.theme.Brand
 import com.repwise.app.ui.theme.Focus
 
-private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
-    COACH("coach", tr("Coach"), Icons.Filled.ChatBubbleOutline),
-    WORKOUT("workout", tr("Workout"), Icons.Filled.FitnessCenter),
-    HISTORY("history", tr("History"), Icons.Filled.History),
-    STATS("stats", tr("Progress"), Icons.Filled.Insights),
+private enum class Tab(val route: String, private val labelEn: String, val icon: ImageVector) {
+    COACH("coach", "Coach", Icons.Filled.ChatBubbleOutline),
+    WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
+    HISTORY("history", "History", Icons.Filled.History),
+    STATS("stats", "Progress", Icons.Filled.Insights),
+    ;
+
+    /** Read each time so it follows a language change. */
+    val label: String get() = tr(labelEn)
 }
 
 private const val ROUTE_ACCOUNT = "account"

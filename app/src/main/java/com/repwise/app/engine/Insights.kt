@@ -231,7 +231,7 @@ object CoachQA {
         val muscle = findMuscle(q)
 
         // Safety first: never assess pain.
-        if (has("pain", "hurt", "injur", "sharp", "pop", "tingl", "numb", "chest pain", "dizzy", "faint")) {
+        if (has("pain", "hurt", "injur", "sharp", "pop", "tingl", "numb", "chest pain", "dizzy", "faint", "douleur", "mal ", "mal à", "blessure", "blessé", "engourdi", "étourdi", "vertige", "dolor", "duele", "lesión", "lesion", "entumec", "mareo")) {
             return CoachAnswer(
                 tr("I can't assess pain or injuries. Stop the exercise that causes it. If pain is sharp, sudden, spreading, ") +
                     tr("comes with numbness, dizziness or chest pain, or doesn't go away, see a health professional. ") +
@@ -239,13 +239,13 @@ object CoachQA {
                 listOf(tr("How long should I rest?"), tr("What happens after a break?")),
             )
         }
-        if (has("diet", "protein", "calorie", " eat", "food", "supplement", "creatine", "lose weight", "fat loss", "bulking", "cutting")) {
+        if (has("diet", "protein", "calorie", " eat", "food", "supplement", "creatine", "lose weight", "fat loss", "bulking", "cutting", "diète", "protéine", "calorie", "manger", "nutrition", "perdre du poids", "dieta", "proteína", "comer", "adelgazar")) {
             return CoachAnswer(
                 tr("RepWise coaches your training, not your diet. Steady sleep and eating enough protein help recovery, ") +
                     tr("but for a personal nutrition plan talk to a registered dietitian or your doctor."),
             )
         }
-        if (has("stuck", "plateau", "stall", "not progress", "no progress")) {
+        if (has("stuck", "plateau", "stall", "not progress", "no progress", "stagne", "bloqué", "plafonne", "estancad", "meseta")) {
             val lift = ex ?: mostTrained(exercises, history)
             val extra = lift?.let { trendLine(it, history[it.id].orEmpty(), now) } ?: ""
             return CoachAnswer(
@@ -255,7 +255,7 @@ object CoachQA {
                 listOf(tr("Am I getting stronger?"), tr("What happens after a break?")),
             )
         }
-        if (has("drop", "went down", "lower", "lighter", "decrease", "less weight", "why did", "why is", "why was", "deload")) {
+        if (has("drop", "went down", "lower", "lighter", "decrease", "less weight", "why did", "why is", "why was", "deload", "baissé", "baisse", "diminu", "plus léger", "pourquoi mon", "pourquoi ma", "bajó", "menos peso", "por qué bajó", "por qué mi")) {
             if (ex != null) {
                 val sessions = history[ex.id].orEmpty()
                 if (sessions.isEmpty()) return CoachAnswer(tr("You haven't logged {0} yet, so there's nothing to explain. Log a session and I'll start adjusting it.", ex.name))
@@ -274,7 +274,7 @@ object CoachQA {
                     tr("Tell me the exercise (for example \"why did my squat drop?\") and I'll check your logs."),
             )
         }
-        if (has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", tr("same muscle"), "again today")) {
+        if (has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", "same muscle", "again today", "de suite", "deux jours", "consécutif", "chaque jour", "seguidos", "dos días", "cada día", "todos los días")) {
             val m = muscle ?: Muscle.QUADS
             val hours = ProgressionEngine.recoveryHours(m).toInt()
             val last = lastTrained(m, exercises, history)
@@ -289,46 +289,46 @@ object CoachQA {
                     tr("Light work or a different muscle group on the next day is fine."),
             )
         }
-        if (has("rest", "between sets", "how long")) {
+        if (has("rest", "between sets", "how long", "repos", "reposer", "combien de temps", "descans", "cuánto tiempo")) {
             return CoachAnswer(
                 tr("Rest about 2–3 minutes between sets of big lifts (squats, presses, rows) and 60–90 seconds for smaller exercises. ") +
                     tr("Supersets rest after both exercises. The rest timer sets this for you; tap +30 s if you need more. ") +
                     tr("Resting longer is fine if it means better reps."),
             )
         }
-        if (has("rir", "reps left", "reps in reserve", "in the tank", "failure")) {
+        if (has("rir", "reps left", "reps in reserve", "in the tank", "failure", "réserve", "échec", "reserva", "fallo")) {
             return CoachAnswer(
                 tr("\"Reps left\" is how many more clean reps you could have done when you stopped. 2 left means you stopped with 2 in the tank. ") +
                     tr("I use it to set your next weights: if sets feel easier than planned, the weight goes up faster. ") +
                     tr("You don't need to go to failure to get stronger."),
             )
         }
-        if (has("sore", "doms", "stiff", "ache")) {
+        if (has("sore", "doms", "stiff", "ache", "courbature", "raide", "agujetas", "rígid")) {
             return CoachAnswer(
                 tr("Muscle soreness a day or two after training is normal, especially after new exercises or a break, and fades as you adapt. ") +
                     tr("Easy movement helps. Soreness isn't required for progress. Pain in a joint, or pain that is sharp or lasting, is different: see a health professional."),
             )
         }
-        if (has("break", "vacation", "holiday", "missed", "sick", "time off", "came back", "coming back", "skip")) {
+        if (has("break", "vacation", "holiday", "missed", "sick", "time off", "came back", "coming back", "skip", "pause", "vacances", "malade", "manqué", "retour", "vacaciones", "enfermo", "volver", "dejo de entrenar", "semanas sin")) {
             return CoachAnswer(
                 tr("After 2–4 weeks away from a lift I start you about 10% lighter; after 4+ weeks, about 20% lighter. ") +
                     tr("If that feels easy, you're back to normal weights the next session. Missing a few days changes nothing: just pick up where you left off."),
             )
         }
-        if (has("warm")) {
+        if (has("warm", "échauff", "calentam")) {
             return CoachAnswer(
                 tr("For big lifts I add warm-up sets that ramp up to your working weight (for example empty bar × 10, 50% × 8, 70% × 5, 85% × 3). ") +
                     tr("They're shown on the workout screen and don't count toward your progress. Small exercises usually don't need them."),
             )
         }
-        if (has("how many sets", "volume", "enough sets", "sets per")) {
+        if (has("how many sets", "volume", "enough sets", "sets per", "combien de séries", "volumen", "cuántas series")) {
             val t = ProgressionEngine.weeklyTarget(profile?.goal)
             return CoachAnswer(
                 tr("I aim for about {0} hard sets per muscle per week for your goal, and add a set when a muscle falls far behind. ", t) +
                     tr("You can see your sets per muscle on the Progress tab."),
             )
         }
-        if (has("stronger", "progress", "how am i", "improv", "doing")) {
+        if (has("stronger", "progress", "how am i", "improv", "doing", "plus fort", "progrès", "progresse", "más fuerte", "progreso")) {
             val lines = exercises.mapNotNull { e ->
                 val s = history[e.id].orEmpty().filter { it.sets.isNotEmpty() }.sortedBy { it.timestamp }
                 if (s.size < 2 || s.last().sets.all { it.weightKg == 0.0 }) return@mapNotNull null
@@ -366,7 +366,10 @@ object CoachQA {
     private val aliases = mapOf(
         "bench" to "bench press", "squat" to "squat", "deadlift" to "deadlift", "rdl" to "romanian deadlift",
         "ohp" to "overhead press", "row" to "row", "pull-up" to "pull-up", "pullup" to "pull-up", "curl" to "curl",
-        "press" to "press", "dip" to "dips", "lunge" to "lunge", "hip thrust" to "hip thrust", "pulldown" to "pulldown",
+        "press" to "press", "dip" to "dips",
+        "développé couché" to "développé couché", "soulevé de terre" to "soulevé de terre", "rowing" to "rowing",
+        "traction" to "traction", "press de banca" to "press de banca", "sentadilla" to "sentadilla",
+        "peso muerto" to "peso muerto", "remo" to "remo", "dominada" to "dominada", "lunge" to "lunge", "hip thrust" to "hip thrust", "pulldown" to "pulldown",
     )
 
     /** Matches an exercise named in the question; prefers the one you've logged most. */
@@ -380,7 +383,7 @@ object CoachQA {
     }
 
     private fun findMuscle(q: String): Muscle? = when {
-        q.contains("leg") || q.contains("quad") || q.contains("squat") -> Muscle.QUADS
+        q.contains("leg") || q.contains("jambe") || q.contains("pierna") || q.contains("quad") || q.contains("squat") -> Muscle.QUADS
         q.contains("hamstring") -> Muscle.HAMSTRINGS
         q.contains("glute") -> Muscle.GLUTES
         q.contains("chest") || q.contains("bench") -> Muscle.CHEST

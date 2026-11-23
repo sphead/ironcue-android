@@ -176,6 +176,17 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
                     }
                 }
             }
+            if (pro) {
+                item { AdvancedChartsSection(vm, stats) }
+            } else if (stats.tracked.isNotEmpty()) {
+                item {
+                    LockedCard(
+                        tr("Advanced charts"),
+                        tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar."),
+                        onOpenPro,
+                    )
+                }
+            }
         }
     }
     if (addGoal) AddGoalDialog(vm) { addGoal = false }

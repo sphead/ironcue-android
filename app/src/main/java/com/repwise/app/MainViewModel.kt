@@ -293,6 +293,11 @@ class MainViewModel(
     }
 
     /** One-tap kg ⇄ lb switch. */
+    /** Every completed set, for Pro advanced charts. */
+    val loggedSets: StateFlow<List<com.repwise.app.engine.LoggedSet>> = repo.completedSets
+        .map { RepWiseRepository.toLogged(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     // ---- your own programs (Pro)
 
     val routines: StateFlow<List<com.repwise.app.engine.Routine>> = training?.routines ?: MutableStateFlow(emptyList())

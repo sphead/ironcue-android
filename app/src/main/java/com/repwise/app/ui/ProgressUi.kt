@@ -348,6 +348,7 @@ private fun fmtDay(ms: Long): String =
 /** Pro features, same list and wording as iOS proFeatures. */
 fun proFeatureList(): List<Pair<String, String>> = listOf(
     tr("Your own programs") to tr("Build routines with your exercises, sets and reps, and start them in one tap."),
+    tr("Advanced charts") to tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar."),
     tr("Programs") to tr("4–8 week blocks with a planned lighter week and a test week."),
     tr("Goals") to tr("\"Bench 100 kg by June\": know every week if you're on track."),
     tr("Ask the coach") to tr("Plain-language answers from your own training logs."),

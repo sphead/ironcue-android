@@ -83,11 +83,14 @@ class RepWiseRepository(
         val workoutId = startEmpty()
         dao.renameWorkout(workoutId, r.name)
         for (item in r.items) {
-            if (dao.exercise(item.exerciseId) == null) continue
+            val ex = dao.exercise(item.exerciseId) ?: continue
             addExercise(workoutId, item.exerciseId)
             val order = dao.maxOrder(workoutId) ?: continue
             val template = dao.setsForBlock(workoutId, order).minByOrNull { it.setIndex }
-            val weight = template?.targetWeightKg
+            val weight = com.repwise.app.engine.Routines.weightForReps(
+                template?.targetWeightKg, template?.targetReps, item.reps,
+                com.repwise.app.engine.Units.stepKg(ex.equipType, ex.incrementKg),
+            )
             dao.deleteBlock(workoutId, order)
             dao.insertSets((0 until item.sets).map { k ->
                 SetEntity(

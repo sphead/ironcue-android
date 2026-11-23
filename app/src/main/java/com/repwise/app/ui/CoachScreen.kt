@@ -180,10 +180,18 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     }
                 }
             }
-            // Your own programs (Pro)
+            // Your own programs (free): the coach fills in and adjusts the weights
             if (editable) {
-                if (pro) {
+                run {
                     item { Text(tr("YOUR PROGRAMS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
+                    if (routines.isEmpty()) {
+                        item {
+                            Text(
+                                tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."),
+                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                            )
+                        }
+                    }
                     items(routines, key = { it.id }) { r ->
                         Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -199,10 +207,6 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                         OutlinedButton(onClick = { editingRoutine = com.repwise.app.engine.Routine() }, modifier = Modifier.fillMaxWidth()) {
                             Text(tr("New program"))
                         }
-                    }
-                } else {
-                    item {
-                        LockedCard(tr("Your own programs"), tr("Build routines with your exercises, sets and reps, and start them in one tap."), onOpenPro)
                     }
                 }
             }
@@ -702,7 +706,7 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
 
 
 
-// ============================================================================ your own programs (Pro)
+// ============================================================================ your own programs
 
 @Composable
 private fun RoutineEditorDialog(

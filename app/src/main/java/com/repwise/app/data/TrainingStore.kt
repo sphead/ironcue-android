@@ -22,7 +22,7 @@ class TrainingStore(context: Context) {
     val goals: StateFlow<List<StrengthGoal>> = _goals.asStateFlow()
 
     private val _routines = MutableStateFlow(readRoutines())
-    /** Your own programs (Pro). */
+    /** Your own programs (free). */
     val routines: StateFlow<List<Routine>> = _routines.asStateFlow()
 
     /** Saves a cleaned routine (Routines.validate); id 0 creates a new one. */

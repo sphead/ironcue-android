@@ -192,7 +192,7 @@ fun AccountScreen(
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
                 HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Ironcue Pro"), tr("Programs, goals, ask the coach, forecasts"), onOpenPro)
+                NavRow(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts"), onOpenPro)
             }
 
             Group(tr("Notifications")) { NotificationSettingsContent() }

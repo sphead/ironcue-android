@@ -309,7 +309,7 @@ class MainViewModel(
         .map { list -> list.associate { it.id to it.muscle } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    // ---- your own programs (Pro)
+    // ---- your own programs (free)
 
     val routines: StateFlow<List<com.repwise.app.engine.Routine>> = training?.routines ?: MutableStateFlow(emptyList())
 

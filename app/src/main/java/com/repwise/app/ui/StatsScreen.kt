@@ -78,7 +78,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
                 // What Pro would show, using their own numbers where we have them.
                 val month = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
                 com.repwise.app.engine.ProTeasers.forecast(stats)?.let { t -> item { LockedCard(tr("Plateau forecast"), t, onOpenPro) } }
-                item { LockedCard(tr("Programs and goals"), tr("4–8 week blocks and \"Bench 100 kg by June\" tracking."), onOpenPro) }
+                item { LockedCard(tr("Training blocks and goals"), tr("4–8 week blocks and \"Bench 100 kg by June\" tracking."), onOpenPro) }
                 item {
                     LockedCard(
                         tr("Monthly recap"),

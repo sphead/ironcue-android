@@ -1,8 +1,9 @@
 package com.repwise.app.engine
 
 /**
- * "Your own programs" (Pro): routines you build from any exercises, with your own sets and reps.
- * Starting one creates a normal workout; the coach still fills in the weights from your history.
+ * "Your own programs" (free): routines you build from any exercises, with your own sets and reps.
+ * Starting one creates a normal workout; the coach fills in the weights from your history and
+ * re-fits them to the reps you chose, so they keep moving as you get stronger.
  * Same rules as iOS Routines.swift.
  */
 data class RoutineItem(val exerciseId: Long, val sets: Int = 3, val reps: Int = 10)
@@ -23,5 +24,15 @@ object Routines {
         }
         if (items.isEmpty()) return null to tr("Add at least one exercise.")
         return r.copy(name = name.take(40), items = items) to null
+    }
+
+    /**
+     * The coach's weight is for its own rep target; re-fit it to the reps in the program using the
+     * same estimated-max rule as the rest of the app (heavier for fewer reps, lighter for more).
+     */
+    fun weightForReps(weightKg: Double?, coachReps: Int?, programReps: Int, stepKg: Double): Double? {
+        if (weightKg == null || weightKg <= 0 || coachReps == null || coachReps <= 0 || coachReps == programReps) return weightKg
+        val max = weightKg * (1 + coachReps / 30.0)
+        return ProgressionEngine.roundTo(max / (1 + programReps / 30.0), stepKg)
     }
 }

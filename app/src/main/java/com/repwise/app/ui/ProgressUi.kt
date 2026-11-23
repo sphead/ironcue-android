@@ -349,7 +349,7 @@ private fun fmtDay(ms: Long): String =
 /** Short benefit lines for the Pro screen (same on iOS). */
 fun proBenefits(): List<String> = listOf(
     tr("Advanced charts and rep maxes"),
-    tr("Your own programs and training blocks"),
+    tr("Training blocks with lighter and test weeks"),
     tr("Goals and plateau forecasts"),
     tr("Monthly recap"),
     tr("Ask the coach about your training"),

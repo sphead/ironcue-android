@@ -45,4 +45,11 @@ class WeekSummaryTest {
         assertEquals(0.5, g.progress.toDouble(), 0.0)
         assertTrue(WeekGoal.compute(s, 2, now, utc).done)
     }
+
+    @Test fun programWeightsFollowTheirReps() {
+        assertEquals(100.0, Routines.weightForReps(100.0, 8, 8, 2.5)!!, 0.0)
+        assertEquals(115.0, Routines.weightForReps(100.0, 10, 5, 2.5)!!, 0.0)   // fewer reps → heavier
+        assertEquals(82.5, Routines.weightForReps(100.0, 5, 12, 2.5)!!, 0.0)    // more reps → lighter
+        assertNull(Routines.weightForReps(null, 8, 5, 2.5))
+    }
 }

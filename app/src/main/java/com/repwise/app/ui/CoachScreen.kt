@@ -204,8 +204,16 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                         }
                     }
                     item {
-                        OutlinedButton(onClick = { editingRoutine = com.repwise.app.engine.Routine() }, modifier = Modifier.fillMaxWidth()) {
-                            Text(tr("New program"))
+                        if (com.repwise.app.engine.Routines.canCreate(routines.size, pro)) {
+                            OutlinedButton(onClick = { editingRoutine = com.repwise.app.engine.Routine() }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (pro) tr("New program") else tr("New program ({0} of {1} used)", routines.size, com.repwise.app.engine.Routines.FREE_LIMIT))
+                            }
+                        } else {
+                            LockedCard(
+                                tr("Unlimited programs"),
+                                tr("Free accounts can keep {0} programs. Go Pro to build as many as you like.", com.repwise.app.engine.Routines.FREE_LIMIT),
+                                onOpenPro,
+                            )
                         }
                     }
                 }

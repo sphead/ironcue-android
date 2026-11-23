@@ -315,6 +315,9 @@ class MainViewModel(
 
     /** Returns null when saved, otherwise a message for the user. */
     fun saveRoutine(r: com.repwise.app.engine.Routine, known: Set<Long>): String? {
+        if (r.id == 0L && !com.repwise.app.engine.Routines.canCreate(routines.value.size, pro.value)) {
+            return tr("Free accounts can keep {0} programs. Ironcue Pro makes it unlimited.", com.repwise.app.engine.Routines.FREE_LIMIT)
+        }
         val (clean, error) = com.repwise.app.engine.Routines.validate(r, known)
         clean?.let { training?.saveRoutine(it) }
         return error

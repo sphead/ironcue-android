@@ -12,6 +12,11 @@ data class Routine(val id: Long = 0, val name: String = "", val items: List<Rout
 
 object Routines {
     const val MAX_ITEMS = 12
+    /** Free users can keep this many programs; Pro is unlimited. */
+    const val FREE_LIMIT = 3
+
+    /** Whether a new program can be created. Existing ones always stay usable. */
+    fun canCreate(count: Int, pro: Boolean): Boolean = pro || count < FREE_LIMIT
     val SET_RANGE = 1..10
     val REP_RANGE = 1..50
 

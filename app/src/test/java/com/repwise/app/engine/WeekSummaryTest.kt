@@ -52,4 +52,10 @@ class WeekSummaryTest {
         assertEquals(82.5, Routines.weightForReps(100.0, 5, 12, 2.5)!!, 0.0)    // more reps → lighter
         assertNull(Routines.weightForReps(null, 8, 5, 2.5))
     }
+
+    @Test fun freeAccountsKeepThreePrograms() {
+        assertTrue(Routines.canCreate(2, pro = false))
+        assertTrue(!Routines.canCreate(3, pro = false))
+        assertTrue(Routines.canCreate(10, pro = true))
+    }
 }

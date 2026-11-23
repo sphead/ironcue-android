@@ -64,6 +64,19 @@ object ThemePrefs {
     }
 }
 
+/** The language setting in Account: "system" (follow the phone) or "en" / "fr" / "es". */
+object LanguagePrefs {
+    private const val KEY = "lang"
+    val options = listOf("system", "en", "fr", "es")
+
+    fun get(context: Context): String =
+        context.getSharedPreferences("display", Context.MODE_PRIVATE).getString(KEY, "system") ?: "system"
+
+    fun set(context: Context, code: String) {
+        context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString(KEY, code).apply()
+    }
+}
+
 /** "Coach chat" palette for the planning screens, light or dark depending on the theme setting. */
 object Brand {
     private val d get() = ThemePrefs.isDark

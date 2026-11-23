@@ -54,7 +54,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AccountScreen(
     profile: ProfileEntity,
@@ -168,6 +168,26 @@ fun AccountScreen(
                         }
                     }
                     Text(tr("The live workout screen is always dark."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                }
+                HorizontalDivider(color = Brand.Divider)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Language"), style = MaterialTheme.typography.bodyLarge)
+                    val current = remember { com.repwise.app.ui.theme.LanguagePrefs.get(context) }
+                    // Language names stay in their own language so people can always find theirs.
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to tr("Follow phone"), "en" to "English", "fr" to "Français", "es" to "Español").forEach { (code, label) ->
+                            FilterChip(
+                                selected = current == code,
+                                onClick = {
+                                    if (code != current) {
+                                        com.repwise.app.ui.theme.LanguagePrefs.set(context, code)
+                                        (context as? android.app.Activity)?.recreate()   // rebuilds every screen in the new language
+                                    }
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                 }
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)

@@ -29,7 +29,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Follow the phone's (or per-app) language: English, French or Spanish. A language change recreates
         // the activity, so this runs again; the view model then rebuilds today's plan in the new language.
-        com.repwise.app.engine.I18n.setLanguage(resources.configuration.locales[0].language)
+        val chosen = com.repwise.app.ui.theme.LanguagePrefs.get(this)
+        if (chosen == "system") {
+            com.repwise.app.engine.I18n.setLanguage(resources.configuration.locales[0].language)
+            java.util.Locale.setDefault(resources.configuration.locales[0])
+        } else {
+            com.repwise.app.engine.I18n.setLanguage(chosen)
+            java.util.Locale.setDefault(java.util.Locale(chosen))   // dates and numbers match the chosen language
+        }
         vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
         com.repwise.app.ui.theme.ThemePrefs.load(this)

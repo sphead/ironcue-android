@@ -107,10 +107,22 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
     showDoc?.let { (title, body) -> LegalDocDialog(title, body) { showDoc = null } }
 }
 
-/** Step 1: a short pre-exercise health check. Only the outcome is stored, never the answers. */
+/** Step 3 of onboarding: a short pre-exercise health check. Only the outcome is stored, never the answers.
+ *  With onCancel set it is the "Retake health check" screen from Account: no step header, Save + Cancel. */
 @Composable
-fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val answers = remember { mutableStateListOf<Boolean?>().apply { repeat(LegalText.healthQuestions.size) { add(null) } } }
+fun HealthCheckScreen(
+    onDone: (clearanceAdvised: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    onCancel: (() -> Unit)? = null,
+    lastClearanceAdvised: Boolean = false,
+) {
+    val updating = onCancel != null
+    // Answers are never stored, but a last result of "no doctor needed" means every answer was No.
+    val answers = remember {
+        mutableStateListOf<Boolean?>().apply {
+            repeat(LegalText.healthQuestions.size) { add(if (updating && !lastClearanceAdvised) false else null) }
+        }
+    }
     var acknowledged by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val anyYes = answers.any { it == true }
@@ -123,8 +135,18 @@ fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Mod
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StepHeader(step = 3, title = tr("Health check"))
-            Text(tr("Quick health check"), style = MaterialTheme.typography.headlineMedium)
+            if (updating) {
+                TextButton(onClick = onCancel!!) { Text(tr("Cancel")) }
+                Text(tr("Update your health check"), style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (lastClearanceAdvised) tr("Last time, RepWise recommended seeing a doctor. Answer again to update that.")
+                    else tr("Your last answers were all No. Change only what's different now."),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                StepHeader(step = 3, title = tr("Health check"))
+                Text(tr("Quick health check"), style = MaterialTheme.typography.headlineMedium)
+            }
             Text(
                 tr("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor."),
                 style = MaterialTheme.typography.bodySmall,
@@ -172,7 +194,7 @@ fun HealthCheckScreen(onDone: (clearanceAdvised: Boolean) -> Unit, modifier: Mod
                     },
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(56.dp),
-                ) { Text(tr("Continue"), style = MaterialTheme.typography.titleMedium) }
+                ) { Text(if (updating) tr("Save") else tr("Continue"), style = MaterialTheme.typography.titleMedium) }
             }
         }
     }

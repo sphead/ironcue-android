@@ -61,6 +61,7 @@ private enum class Tab(val route: String, private val labelEn: String, val icon:
 private const val ROUTE_ACCOUNT = "account"
 private const val ROUTE_TRAINING_SETTINGS = "training-settings"
 private const val ROUTE_PRO = "pro"
+private const val ROUTE_HEALTH_CHECK = "health-check"
 private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
 
 @Composable
@@ -196,6 +197,14 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(Tab.HISTORY.route) { key(useLbs) { HistoryScreen(vm, onOpenWorkout = { nav.navigate("workout/$it") }) } }
             composable(Tab.STATS.route) { key(useLbs) { StatsScreen(vm, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
+            composable(ROUTE_HEALTH_CHECK) {
+                val lastAdvised by vm.clearanceAdvised.collectAsStateWithLifecycle()
+                HealthCheckScreen(
+                    onDone = { vm.completeHealthCheck(it); nav.popBackStack() },
+                    onCancel = { nav.popBackStack() },
+                    lastClearanceAdvised = lastAdvised,
+                )
+            }
             composable(ROUTE_WORKOUT_DETAIL) { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: -1L
                 key(useLbs) { WorkoutDetailScreen(vm, id, onBack = { nav.popBackStack() }) }
@@ -211,7 +220,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },
-                    onRetakeHealthCheck = { vm.retakeHealthCheck() },
+                    onRetakeHealthCheck = { nav.navigate(ROUTE_HEALTH_CHECK) },
                     onDeleteAll = { vm.deleteAllData(context) },
                     onOpenPro = { nav.navigate(ROUTE_PRO) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },

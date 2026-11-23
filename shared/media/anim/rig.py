@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""RepWise exercise-animation rig.
+"""Ironcue exercise-animation rig.
 
 A flat-style figure driven by a small 3D skeleton, drawn with an orthographic camera from the side
-(figure faces right) or from the front. Pure code, no third-party artwork, so RepWise owns every clip.
+(figure faces right) or from the front. Pure code, no third-party artwork, so Ironcue owns every clip.
 
 World units are pixels at 1x: x = forward, y = up (floor at y = 0), z = the figure's right.
 Segment angles (a, b): a is in the side plane, 0 = straight down, 90 = forward, 180 = up, -90 = back;

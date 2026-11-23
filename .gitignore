@@ -7,3 +7,5 @@
 /app/build/
 /captures/
 .kotlin/
+__pycache__/
+*.pyc

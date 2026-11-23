@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render RepWise exercise clips.
+"""Render Ironcue exercise clips.
 
     python3 render.py sheet [names...]   key-frame contact sheets for review (sheet_side.png, sheet_front.png)
     python3 render.py mp4 [names...]     out/ex_<slug>.mp4 (side) and out/ex_<slug>_front.mp4

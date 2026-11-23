@@ -84,7 +84,7 @@ T = {
 872: ("puis je reprends la progression. Ça brise généralement un plateau. Un bloc de programme (Progrès → Programme) ajoute aussi une semaine plus légère prévue. ", "y luego vuelvo a progresar. Eso suele romper un estancamiento. Un bloque de programa (Progreso → Programa) también añade una semana ligera planificada. "),
 873: ("avec ~$1 rép. en réserve", "con ~$1 reps en reserva"),
 874: ("avec ~{0} en réserve.", "con ~{0} en reserva."),
-875: ("c'est toi qui décides ce qui est sécuritaire. RepWise n'est pas un avis médical.", "tú decides qué es seguro. RepWise no es consejo médico."),
+875: ("c'est toi qui décides ce qui est sécuritaire. Ironcue n'est pas un avis médical.", "tú decides qué es seguro. Ironcue no es consejo médico."),
 876: ("à toi de choisir la charge", "tú eliges el peso"),
 877: ("à toi de choisir", "tú eliges"),
 878: ("{0} Voici ta première journée {1}. J'ai estimé tes charges de départ à partir de personnes de ton gabarit, du côté léger. Si une série est facile, monte d'un cran. {2}", "{0} Aquí tienes tu primer día de {1}. He estimado tus pesos iniciales a partir de personas con tu complexión, por lo bajo. Si una serie te resulta fácil, sube un escalón. {2}"),

@@ -302,7 +302,7 @@ class RepWiseRepository(
             }
     }
 
-    /** Removes every piece of personal data RepWise stores (keeps only the built-in exercise list). */
+    /** Removes every piece of personal data Ironcue stores (keeps only the built-in exercise list). */
     suspend fun deleteAllPersonalData() {
         dao.deleteAllSets()
         dao.deleteAllNotes()

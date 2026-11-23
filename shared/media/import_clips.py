@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Imports exercise demo clips (e.g. a MoveKit pack) into both apps.
 
-1. Suggest a mapping from RepWise's exercises to the pack's clips (review it by hand!):
+1. Suggest a mapping from Ironcue's exercises to the pack's clips (review it by hand!):
        python3 shared/media/import_clips.py suggest /path/to/unzipped/pack > shared/media/clip_map.json
 2. Copy (and optionally shrink) the mapped clips into Android res/raw and iOS App/Resources/ExerciseMedia:
        python3 shared/media/import_clips.py install /path/to/unzipped/pack [--shrink]

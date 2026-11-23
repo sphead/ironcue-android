@@ -10,13 +10,13 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.repwise.app"
+        applicationId = "com.ironcue.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 10
         versionName = "0.9.0"
-        // Testing tools (sample workouts, Pro test switch). Store uploads build with -Prepwise.store=true to hide them.
-        buildConfigField("boolean", "TEST_TOOLS", (project.findProperty("repwise.store")?.toString() != "true").toString())
+        // Testing tools (sample workouts, Pro test switch). Store uploads build with -Pironcue.store=true to hide them.
+        buildConfigField("boolean", "TEST_TOOLS", (project.findProperty("ironcue.store")?.toString() != "true").toString())
     }
 
     signingConfigs {
@@ -80,7 +80,7 @@ dependencies {
     // On-device starting-weight model
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
-    // Google Play Billing (RepWise Pro subscriptions)
+    // Google Play Billing (Ironcue Pro subscriptions)
     implementation("com.android.billingclient:billing:8.3.0")
 
     implementation("androidx.room:room-runtime:2.6.1")

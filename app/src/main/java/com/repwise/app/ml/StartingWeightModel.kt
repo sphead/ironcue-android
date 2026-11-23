@@ -23,7 +23,7 @@ class StartingWeightModel(context: Context) {
     private val interpreter: Interpreter? = try {
         Interpreter(load(context, "starting_weight.tflite"))
     } catch (e: Exception) {
-        Log.i("RepWise", "Starting-weight model not bundled: ${e.message}")
+        Log.i("Ironcue", "Starting-weight model not bundled: ${e.message}")
         null
     }
 

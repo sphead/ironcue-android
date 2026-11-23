@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.sp
 import com.repwise.app.R
 
 /*
- * RepWise design: "Coach chat" for planning screens (light, friendly, plain language)
+ * Ironcue design: "Coach chat" for planning screens (light, friendly, plain language)
  * and "Instrument panel" focus mode for the live workout (dark, big numbers, big buttons).
  * Fonts: Plus Jakarta Sans (UI) and Barlow Condensed (big numbers), both SIL OFL.
  */

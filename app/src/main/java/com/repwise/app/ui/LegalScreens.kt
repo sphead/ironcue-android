@@ -139,7 +139,7 @@ fun HealthCheckScreen(
                 TextButton(onClick = onCancel!!) { Text(tr("Cancel")) }
                 Text(tr("Update your health check"), style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    if (lastClearanceAdvised) tr("Last time, RepWise recommended seeing a doctor. Answer again to update that.")
+                    if (lastClearanceAdvised) tr("Last time, Ironcue recommended seeing a doctor. Answer again to update that.")
                     else tr("Your last answers were all No. Change only what's different now."),
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -148,7 +148,7 @@ fun HealthCheckScreen(
                 Text(tr("Quick health check"), style = MaterialTheme.typography.headlineMedium)
             }
             Text(
-                tr("Answer honestly. Your answers aren't saved or sent anywhere; RepWise only remembers whether it recommended seeing a doctor."),
+                tr("Answer honestly. Your answers aren't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."),
                 style = MaterialTheme.typography.bodySmall,
                 color = Brand.Muted,
             )
@@ -255,8 +255,8 @@ fun SafetyDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(LegalText.STOP_SIGNS, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    tr("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in RepWise are suggestions; ") +
-                        tr("you decide what's safe. RepWise is not medical advice."),
+                    tr("Use safety arms, pins or a spotter on heavy barbell lifts. Weights in Ironcue are suggestions; ") +
+                        tr("you decide what's safe. Ironcue is not medical advice."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )

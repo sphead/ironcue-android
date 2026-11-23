@@ -192,12 +192,12 @@ fun AccountScreen(
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
                 HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("RepWise Pro"), tr("Programs, goals, ask the coach, forecasts"), onOpenPro)
+                NavRow(tr("Ironcue Pro"), tr("Programs, goals, ask the coach, forecasts"), onOpenPro)
             }
 
             Group(tr("Your data")) {
                 NavRow(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets or Excel"), {
-                    saveCsv.launch("repwise-workouts-${java.time.LocalDate.now()}.csv")
+                    saveCsv.launch("ironcue-workouts-${java.time.LocalDate.now()}.csv")
                 })
                 exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
@@ -250,14 +250,14 @@ fun AccountScreen(
             Group(tr("Danger zone")) {
                 NavRow(
                     tr("Delete account and all data"),
-                    tr("Permanently erases everything RepWise stores and signs you out"),
+                    tr("Permanently erases everything Ironcue stores and signs you out"),
                     { confirmDelete = true },
                     danger = true,
                 )
             }
 
             Text(
-                tr("RepWise {0} · Not medical advice", version),
+                tr("Ironcue {0} · Not medical advice", version),
                 style = MaterialTheme.typography.labelSmall,
                 color = Brand.Muted,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),

@@ -390,7 +390,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (pro) tr("You have Pro") else tr("RepWise Pro"), style = MaterialTheme.typography.headlineLarge)
+                Text(if (pro) tr("You have Pro") else tr("Ironcue Pro"), style = MaterialTheme.typography.headlineLarge)
                 Text(tr("Plans, charts and forecasts that grow with you."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             }
             if (!pro && teaser != null) {
@@ -471,7 +471,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
             message?.let {
                 val text = when (it) {
                     com.repwise.app.billing.ProBilling.RESTORED -> tr("Pro restored on this phone.")
-                    com.repwise.app.billing.ProBilling.NOTHING_TO_RESTORE -> tr("No RepWise Pro subscription found for this Google account.")
+                    com.repwise.app.billing.ProBilling.NOTHING_TO_RESTORE -> tr("No Ironcue Pro subscription found for this Google account.")
                     com.repwise.app.billing.ProBilling.STORE_UNREACHABLE -> tr("Couldn't reach Google Play. Check your connection and try again.")
                     else -> tr("The purchase didn't go through. You weren't charged.")
                 }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
@@ -286,8 +287,8 @@ private fun greeting(p: WorkoutPlan, minutes: Int?): String {
         else -> tr("The shortest safe version takes about {0} minutes, a bit over your {1}.", p.estimatedMinutes, minutes)
     }
     return if (p.notes.firstOrNull() in setOf(
-            tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log."),
-            tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log."),
+            tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log."),
+            tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log."),
         )) {
         if (p.items.any { it.sets.firstOrNull()?.weightKg != null && it.sets.first().weightKg!! > 0 }) {
             tr("{0} Here's your first {1} day. I've estimated starting weights from people with your build, kept on the light side. If a set feels easy, go up a step. {2}", hello, p.day.label.lowercase(), time)
@@ -318,7 +319,7 @@ private fun CoachHeader(useLbs: Boolean, onToggleUnits: () -> Unit, onOpenAccoun
                         .clip(CircleShape)
                         .background(Brand.Blue),
                     contentAlignment = Alignment.Center,
-                ) { Text("R", color = Color.White, style = MaterialTheme.typography.titleLarge) }
+                ) { Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp)) }
                 Column(Modifier.weight(1f)) {
                     Text(tr("Your coach"), style = MaterialTheme.typography.titleLarge)
                     Text(tr("Plans adapt to how you lift"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -595,7 +596,7 @@ private fun AvoidAreaDialog(initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, o
                 }
                 Surface(color = Brand.PainBg, shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        tr("RepWise can't assess pain or injuries. Pain that is sharp, sudden, spreading or doesn't go away ") +
+                        tr("Ironcue can't assess pain or injuries. Pain that is sharp, sudden, spreading or doesn't go away ") +
                             tr("should be checked by a health professional. Chest pain, or pain with dizziness or shortness ") +
                             tr("of breath: stop and call your local emergency number."),
                         style = MaterialTheme.typography.bodySmall,

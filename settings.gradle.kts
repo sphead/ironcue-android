@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "RepWise"
+rootProject.name = "Ironcue"
 include(":app")

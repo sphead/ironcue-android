@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RepWise</string>
+    <string name="app_name">Ironcue</string>
     <!--
       Google sign-in: paste your OAuth 2.0 *Web application* client ID here
       (Google Cloud Console → APIs & Services → Credentials). See README "Google sign-in setup".

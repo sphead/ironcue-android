@@ -58,7 +58,7 @@ class TrainingStore(context: Context) {
     }
 
     private val _pro = MutableStateFlow(prefs.getBoolean("pro", false))
-    /** RepWise Pro. Until store billing is connected this is a testing switch on the Pro screen. */
+    /** Ironcue Pro. Until store billing is connected this is a testing switch on the Pro screen. */
     val pro: StateFlow<Boolean> = _pro.asStateFlow()
 
     fun startBlock(weeks: Int, now: Long = System.currentTimeMillis()) {

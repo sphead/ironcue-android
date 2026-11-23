@@ -249,9 +249,9 @@ object ProgressionEngine {
             0,
             if (!hasAnyHistory) {
                 if (options.starting != null) {
-                    tr("First session: weights are estimated from people with your build and experience, set light on purpose. RepWise calibrates from what you log.")
+                    tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log.")
                 } else {
-                    tr("First session: choose weights that leave 2–3 reps in the tank. RepWise calibrates from what you log.")
+                    tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log.")
                 }
             } else {
                 tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
@@ -279,7 +279,7 @@ object ProgressionEngine {
             if (est != null) {
                 return PlannedExercise(
                     to, List(toScheme.sets) { PlannedSet(est, toScheme.repMax, toScheme.targetRir) },
-                    tr("Swapped in for {0}. First time: about {1}, estimated on the light side. RepWise calibrates after this session.", from.name, Units.w(est)),
+                    tr("Swapped in for {0}. First time: about {1}, estimated on the light side. Ironcue calibrates after this session.", from.name, Units.w(est)),
                 )
             }
         }
@@ -369,13 +369,13 @@ object ProgressionEngine {
                         ex, sets(est, sch.repMax),
                         tr("First time: about {0}", Units.w(est)) + (if (ex.equipType == EquipType.DUMBBELL) tr(" per dumbbell") else "") +
                             tr(", estimated from people with your build and experience, and set on the light side on purpose. ") +
-                            tr("If {0} reps feel easy, go up a step. RepWise calibrates after this session.", sch.repMax),
+                            tr("If {0} reps feel easy, go up a step. Ironcue calibrates after this session.", sch.repMax),
                     )
                 }
                 PlannedExercise(
                     ex, sets(null, sch.repMax),
                     tr("New exercise: pick a weight you can lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
-                        tr("Next time RepWise sets the weight for you."),
+                        tr("Next time Ironcue sets the weight for you."),
                 )
             }
         }

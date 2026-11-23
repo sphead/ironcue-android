@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * RepWise Pro on Google Play: one subscription ("repwise_pro") with two base plans, "monthly" and "yearly",
+ * Ironcue Pro on Google Play: one subscription ("ironcue_pro") with two base plans, "monthly" and "yearly",
  * each with a 7-day free-trial offer. Set these up in Play Console > Monetize > Subscriptions.
  * Prices come from Play, in the buyer's currency (set lower regional prices there).
  */
@@ -160,10 +160,10 @@ class ProBilling(context: Context) : PurchasesUpdatedListener {
     }
 
     companion object {
-        const val PRODUCT_ID = "repwise_pro"
+        const val PRODUCT_ID = "ironcue_pro"
         // Message keys; the screen translates them with tr().
         const val RESTORED = "Pro restored on this phone."
-        const val NOTHING_TO_RESTORE = "No RepWise Pro subscription found for this Google account."
+        const val NOTHING_TO_RESTORE = "No Ironcue Pro subscription found for this Google account."
         const val STORE_UNREACHABLE = "Couldn't reach Google Play. Check your connection and try again."
         const val PURCHASE_FAILED = "The purchase didn't go through. You weren't charged."
 

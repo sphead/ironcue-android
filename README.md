@@ -1,4 +1,4 @@
-# RepWise: adaptive workout coach for Android (v0.8)
+# Ironcue: adaptive workout coach for Android (v0.8)
 
 A workout logger with a built-in coach. The coach decides **what to train today**
 and **how many sets, reps and how much weight**, based on how you actually performed, and it
@@ -13,7 +13,7 @@ explains every decision in plain language.
 - **Weekly streaks**, **personal-record celebration**, **shareable workout card**, **monthly recap** (Pro).
 - **Exercise how-tos** for all 49 built-in exercises (generated from `shared/howto.py` for Android and iOS).
 - **Custom exercises** (database v6), **edit past workouts**, **CSV export**.
-- **RepWise Pro** screen with a testing switch; Google Play billing is wired in before launch.
+- **Ironcue Pro** screen with a testing switch; Google Play billing is wired in before launch.
 - Engine tests: 54 (`/tmp/kt/test.sh` style JVM run, or `./gradlew test`).
 
 ## New in v0.7: pain mode removed (less legal risk)
@@ -52,7 +52,7 @@ First launch now goes: **Health and safety notice + Terms + Privacy + 18+** → 
 - **kg ⇄ lb in one tap.** The `kg | lb` switch sits in the Coach header, the Workout header and Settings.
   Weights are stored in kg; in lb mode the coach prescribes plate-friendly 5 lb steps (135, 140, 145…),
   and everything (plan, logging, history, progress, forecasts) shows pounds.
-- **Splash screen.** Brand-blue screen with the RepWise mark (`core-splashscreen`), held until your data is loaded.
+- **Splash screen.** Brand-blue screen with the Ironcue mark (`core-splashscreen`), held until your data is loaded.
 - **Sign in with Google** (Android Credential Manager). First launch shows a welcome screen:
   *Continue with Google* or *Continue without an account*. Settings → Account shows who's signed in, with a sign-out button.
   Your workouts still live on the phone; the Google ID token is ready for a future cloud backup/sync backend.
@@ -71,13 +71,13 @@ First launch now goes: **Health and safety notice + Terms + Privacy + 18+** → 
 
 ### Google sign-in setup (one time, ~10 minutes)
 
-1. Go to **console.cloud.google.com**, create a project (e.g. "RepWise").
-2. **APIs & Services → OAuth consent screen**: External, app name "RepWise", your email. While it's in *Testing*,
+1. Go to **console.cloud.google.com**, create a project (e.g. "Ironcue").
+2. **APIs & Services → OAuth consent screen**: External, app name "Ironcue", your email. While it's in *Testing*,
    add your Gmail under **Test users**.
 3. Get your debug signing **SHA-1** (Windows, in a terminal):
    `keytool -list -v -keystore "%USERPROFILE%\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android`
    (Android Studio's own JDK has `keytool` under `C:\Program Files\Android\Android Studio\jbr\bin`.)
-4. **Credentials → Create credentials → OAuth client ID → Android**: package `com.repwise.app`, paste the SHA-1.
+4. **Credentials → Create credentials → OAuth client ID → Android**: package `com.ironcue.app`, paste the SHA-1.
 5. **Credentials → Create credentials → OAuth client ID → Web application** (name it anything). Copy its **Client ID**.
 6. Paste that Web client ID into `app/src/main/res/values/strings.xml` → `google_web_client_id`, then Run again.
 
@@ -89,9 +89,9 @@ python ml/train_starting_weight.py openpowerlifting-latest.zip --out app/src/mai
 ```
 Data: OpenPowerlifting bulk CSV (public domain), https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html
 
-## New in v0.3: the RepWise look
+## New in v0.3: the Ironcue look
 
-Designed for "easy to understand, easy to see, easy to navigate" (design canvas: *RepWise UI directions*, C + B).
+Designed for "easy to understand, easy to see, easy to navigate" (design canvas: *Ironcue UI directions*, C + B).
 
 - **Coach tab: "coach chat" (light).** The plan reads as short messages from your coach plus one clear plan card.
   Tap an exercise → the reason in plain words, *Too heavy / Too light / Swap*. Quick replies at the bottom:
@@ -155,7 +155,7 @@ A transparent, rules-based engine built on proven methods. It is pure Kotlin and
 ## Open & run
 
 1. Install **Android Studio** (Ladybug 2024.2 or newer).
-2. *File → Open* → select the `RepWise` folder. Let Gradle sync. Android Studio downloads Gradle 8.14.3
+2. *File → Open* → select the `Ironcue` folder. Let Gradle sync. Android Studio downloads Gradle 8.14.3
    and the dependencies. If it asks to create the Gradle wrapper scripts, accept.
 3. Plug in a phone with USB debugging (or start an emulator) and press **Run ▶**.
 4. Run the engine tests: right-click `app/src/test/.../ProgressionEngineTest` → *Run*.
@@ -185,7 +185,7 @@ app/src/main/java/com/repwise/app/
 
 ## Roadmap ideas (v2+)
 
-- Retrain the starting-weight model with opted-in RepWise user data (needs a backend)
+- Retrain the starting-weight model with opted-in Ironcue user data (needs a backend)
 - Cloud backup/sync using the Google sign-in token
 - **LLM coach layer**: chat ("my shoulder hurts, swap bench?"), natural-language explanations, weekly review.
   Keep the rule engine as the safe baseline that produces the numbers.

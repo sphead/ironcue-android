@@ -1,4 +1,4 @@
-# Exercise how-tos: original RepWise text. Generates Kotlin + Swift sources.
+# Exercise how-tos: original Ironcue text. Generates Kotlin + Swift sources.
 # Format: name: (setup, [cues], common mistake)
 H = {
 "Barbell Bench Press": ("Lie with eyes under the bar, feet flat, shoulder blades pinched together.", ["Grip a little wider than shoulders", "Lower to mid-chest with elbows ~45° from your body", "Press up and slightly back toward your face"], "Bouncing the bar off your chest or lifting your hips."),

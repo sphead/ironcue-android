@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -40,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.repwise.app.ui.theme.Brand
 import com.repwise.app.ui.theme.numberStyle
 
-/** First-launch screen: what RepWise does, then sign in with Google or continue without an account. */
+/** First-launch screen: what Ironcue does, then sign in with Google or continue without an account. */
 @Composable
 fun WelcomeScreen(
     message: String?,
@@ -61,8 +62,8 @@ fun WelcomeScreen(
             Box(
                 Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White),
                 contentAlignment = Alignment.Center,
-            ) { Text("R", color = Brand.Blue, style = numberStyle(34)) }
-            Text(tr("RepWise"), color = Color.White, style = MaterialTheme.typography.headlineLarge)
+            ) { Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(34.dp)) }
+            Text(tr("Ironcue"), color = Color.White, style = MaterialTheme.typography.headlineLarge)
             Text(
                 tr("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift."),
                 color = Color(0xFFDBE6FF),

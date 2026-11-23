@@ -1,10 +1,10 @@
-# RepWise manual test checklist (run on a phone after each build)
+# Ironcue manual test checklist (run on a phone after each build)
 
 Tip: to replay onboarding from scratch, use Account → Delete account and all data,
-or Android Settings → Apps → RepWise → Storage → Clear storage.
+or Android Settings → Apps → Ironcue → Storage → Clear storage.
 
 ## 1. App lifecycle (onboarding)
-- [ ] Launch: blue splash with the RepWise mark, then **Step 1 of 4 · Sign in**.
+- [ ] Launch: blue splash with the Ironcue mark, then **Step 1 of 4 · Sign in**.
 - [ ] Terms / Privacy links on the sign-in screen open the full text.
 - [ ] "Continue without an account" → **Step 2 of 4 · Health and safety**.
 - [ ] Step 2: "Agree and continue" with a box unticked shows an error; with all 3 ticked → Step 3.
@@ -56,7 +56,7 @@ Free features
 - [ ] Account → **Export my workouts (CSV)** → pick a folder → open the file in Sheets/Excel.
 - [ ] Not training a lift for 2+ weeks (or change the phone date): plan says "Welcome back…" and weights are 10–20% lighter.
 
-Pro features (Account → RepWise Pro → turn on **Pro (testing)**)
+Pro features (Account → Ironcue Pro → turn on **Pro (testing)**)
 - [ ] Without Pro: Coach → "Ask the coach" opens the Pro screen; Progress shows a locked "Programs and goals" card and the forecast is hidden.
 - [ ] Coach → **Ask the coach**: try the suggestion chips and "my shoulder hurts" (must say it can't assess pain and to see a professional).
 - [ ] Progress → **Program → Start a program → 6 weeks**: card shows week 1 of 6; Coach notes mention the program week.
@@ -69,7 +69,7 @@ Pro features (Account → RepWise Pro → turn on **Pro (testing)**)
 - [ ] Phone in **Français**: every screen, coach message, exercise name, how-to and the Terms/Privacy are in French; weights show as **62,5 kg**.
 - [ ] Phone in **Español**: same in Spanish (12.340 kg for big totals).
 - [ ] Phone in another language (e.g. Deutsch): the app stays in English.
-- [ ] Android 13+: Settings → Apps → RepWise → **Language** lets you pick English / Français / Español just for RepWise.
+- [ ] Android 13+: Settings → Apps → Ironcue → **Language** lets you pick English / Français / Español just for Ironcue.
 - [ ] Change the language while a workout is open: the Coach plan and notes switch language when you come back.
 - [ ] Ask the coach in French ("j'ai mal à l'épaule") or Spanish ("me duele la rodilla") → it says it can't assess pain and points you to a health professional.
 - [ ] How to: no video yet (until MoveKit clips are added); the text shows in your language.

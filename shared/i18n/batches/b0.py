@@ -60,7 +60,7 @@ T = {
 58: ("Alterne les côtés", "Alterna los lados"),
 59: ("Est-ce que je deviens plus fort?", "¿Me estoy haciendo más fuerte?"),
 60: ("Sangle à la cheville, tiens la machine, légère inclinaison vers l'avant.", "Correa en el tobillo, sujeta la máquina, ligera inclinación hacia delante."),
-61: ("Réponds honnêtement. Tes réponses ne sont ni enregistrées ni envoyées; RepWise retient seulement s'il t'a recommandé de voir un médecin.", "Responde con sinceridad. Tus respuestas no se guardan ni se envían; RepWise solo recuerda si te recomendó ver a un médico."),
+61: ("Réponds honnêtement. Tes réponses ne sont ni enregistrées ni envoyées; Ironcue retient seulement s'il t'a recommandé de voir un médecin.", "Responde con sinceridad. Tus respuestas no se guardan ni se envían; Ironcue solo recuerda si te recomendó ver a un médico."),
 62: ("Les réponses viennent de ton propre historique, sur ton téléphone. Je ne peux pas évaluer la douleur ni donner de plans alimentaires.", "Las respuestas salen de tu propio historial, en tu teléfono. No puedo evaluar el dolor ni dar planes de alimentación."),
 63: ("La facturation App Store sera ajoutée avant le lancement. Pour tester, active Pro ici. Rien n'est facturé.", "La facturación de App Store se añadirá antes del lanzamiento. Para probar, activa Pro aquí. No se cobra nada."),
 64: ("Appliquer", "Aplicar"),

@@ -1,5 +1,5 @@
 """
-Train RepWise's on-device starting-weight model.
+Train Ironcue's on-device starting-weight model.
 
 Data: OpenPowerlifting (https://www.openpowerlifting.org) bulk CSV, public domain.
       Download openpowerlifting-latest.zip from https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html

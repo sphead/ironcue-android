@@ -36,7 +36,7 @@ T = {
 344: ("Je l'ai adapté à tes {0} minutes (environ {1}).", "Lo he ajustado a tus {0} minutos (unos {1})."),
 345: ("J'ai lu l'avis de santé et sécurité et je comprends que l'exercice comporte des risques.", "He leído el aviso de salud y seguridad y entiendo que el ejercicio conlleva riesgos."),
 346: ("Si c'est facile, tu reprends tes charges normales à la séance suivante. Manquer quelques jours ne change rien : reprends là où tu étais.", "Si te resulta fácil, vuelves a tus pesos normales en la siguiente sesión. Saltarte unos días no cambia nada: sigue donde lo dejaste."),
-347: ("Si {0} répétitions sont faciles, monte d'un cran. RepWise s'ajuste après cette séance.", "Si {0} repeticiones te resultan fáciles, sube un escalón. RepWise se ajusta tras esta sesión."),
+347: ("Si {0} répétitions sont faciles, monte d'un cran. Ironcue s'ajuste après cette séance.", "Si {0} repeticiones te resultan fáciles, sube un escalón. Ironcue se ajusta tras esta sesión."),
 348: ("Développé incliné aux haltères", "Press inclinado con mancuernas"),
 349: ("Intermédiaire", "Intermedio"),
 350: ("Rowing inversé", "Remo invertido"),

@@ -181,7 +181,7 @@ fun ProfileScreen(
                     when {
                         name.isBlank() -> error = tr("Please enter your name.")
                         age.isNotBlank() && (ageValue == null || ageValue !in 18..99) ->
-                            error = tr("RepWise is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
+                            error = tr("Ironcue is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
                         else -> onSave(
                             ProfileEntity(
                                 goal = goal,

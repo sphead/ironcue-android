@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Splash: brand-blue screen with the RepWise mark, held until the profile has loaded
+        // Splash: brand-blue screen with the Ironcue mark, held until the profile has loaded
         // so the app opens straight onto the right screen (no flicker).
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)

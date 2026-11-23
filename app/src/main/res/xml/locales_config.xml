@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lets people pick RepWise's language in Android 13+ Settings → Apps → RepWise → Language. -->
+<!-- Lets people pick Ironcue's language in Android 13+ Settings → Apps → Ironcue → Language. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en" />
     <locale android:name="fr" />

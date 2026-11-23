@@ -103,7 +103,7 @@ fun exerciseClipName(englishName: String): String =
     "ex_" + englishName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
 /** Looping, muted exercise demo if a clip is bundled in res/raw; nothing otherwise.
- *  Clips are RepWise's own animations (shared/media/anim). Some exercises also ship a front view (…_front). */
+ *  Clips are Ironcue's own animations (shared/media/anim). Some exercises also ship a front view (…_front). */
 @Composable
 fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -302,10 +302,16 @@ fun shareWorkout(context: Context, s: ShareSummary) {
     // Logo mark
     val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
     c.drawRoundRect(RectF(80f, 80f, 200f, 200f), 34f, 34f, mark)
-    p.typeface = heavy; p.textSize = 80f; p.color = Brand.Blue.toArgb()
-    c.drawText("R", 112f, 170f, p)
+    // Dumbbell, same shape as the launcher icon (108-unit grid), scaled into the 120 px tile.
+    val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.Blue.toArgb() }
+    val k = 120f / 108f
+    listOf(
+        floatArrayOf(24f, 40f, 32f, 68f), floatArrayOf(34f, 34f, 42f, 74f), floatArrayOf(66f, 34f, 74f, 74f),
+        floatArrayOf(76f, 40f, 84f, 68f), floatArrayOf(42f, 50f, 66f, 58f),
+    ).forEach { r -> c.drawRect(80f + r[0] * k, 80f + r[1] * k, 80f + r[2] * k, 80f + r[3] * k, blue) }
+    p.typeface = heavy
     p.color = android.graphics.Color.WHITE; p.textSize = 60f
-    c.drawText(tr("RepWise"), 230f, 162f, p)
+    c.drawText(tr("Ironcue"), 230f, 162f, p)
 
     var y = 340f
     p.textSize = 92f; p.typeface = heavy
@@ -333,10 +339,10 @@ fun shareWorkout(context: Context, s: ShareSummary) {
         s.records.take(4).forEach { r -> c.drawText(r.take(48), 90f, y, p); y += 60f }
     }
     p.typeface = regular; p.textSize = 34f; p.alpha = 200
-    c.drawText(tr("Planned by my AI coach · RepWise"), 80f, (h - 80).toFloat(), p)
+    c.drawText(tr("Planned by my AI coach · Ironcue"), 80f, (h - 80).toFloat(), p)
 
     val dir = File(context.cacheDir, "share").apply { mkdirs() }
-    val file = File(dir, "repwise-workout.png")
+    val file = File(dir, "ironcue-workout.png")
     file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     val send = Intent(Intent.ACTION_SEND).apply {

@@ -1,4 +1,4 @@
-"""Pose + equipment for every built-in RepWise exercise.
+"""Pose + equipment for every built-in Ironcue exercise.
 
 Each function takes d (0 = start position, 1 = the other end of the rep) and rep (for alternating
 moves) and returns (joints, equipment items). Form rules are built into the poses."""

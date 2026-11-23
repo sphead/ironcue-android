@@ -29,5 +29,5 @@ jobs:
           path: app/build/reports/tests
       - uses: actions/upload-artifact@v6
         with:
-          name: RepWise-debug-apk
+          name: Ironcue-debug-apk
           path: app/build/outputs/apk/debug/*.apk

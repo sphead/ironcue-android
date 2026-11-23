@@ -226,8 +226,6 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                 QuickReply(tr("Ask the coach")) { if (pro) askOpen = true else onOpenPro() }
             }
         }
-
-        }
         }
     }
 

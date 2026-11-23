@@ -1,5 +1,8 @@
 package com.repwise.app.ui
 
+import com.repwise.app.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import com.repwise.app.engine.tr
 
 import androidx.compose.foundation.BorderStroke
@@ -18,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -59,10 +61,7 @@ fun WelcomeScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             StepHeader(step = 1, title = tr("Sign in"), onDark = true)
-            Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(34.dp)) }
+            Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(60.dp))
             Text(tr("Ironcue"), color = Color.White, style = MaterialTheme.typography.headlineLarge)
             Text(
                 tr("A coach in your pocket that sets every weight, rep and rest for you, and adapts to how you actually lift."),

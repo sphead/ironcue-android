@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import com.repwise.app.R
 import com.repwise.app.ShareSummary
@@ -299,16 +300,8 @@ fun shareWorkout(context: Context, s: ShareSummary) {
     val numbers = font(R.font.barlow_condensed_700)
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
 
-    // Logo mark
-    val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
-    c.drawRoundRect(RectF(80f, 80f, 200f, 200f), 34f, 34f, mark)
-    // Dumbbell, same shape as the launcher icon (108-unit grid), scaled into the 120 px tile.
-    val blue = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Brand.Blue.toArgb() }
-    val k = 120f / 108f
-    listOf(
-        floatArrayOf(24f, 40f, 32f, 68f), floatArrayOf(34f, 34f, 42f, 74f), floatArrayOf(66f, 34f, 74f, 74f),
-        floatArrayOf(76f, 40f, 84f, 68f), floatArrayOf(42f, 50f, 66f, 58f),
-    ).forEach { r -> c.drawRect(80f + r[0] * k, 80f + r[1] * k, 80f + r[2] * k, 80f + r[3] * k, blue) }
+    // Logo mark: the white Ironcue hex, drawn from the same vector as the splash.
+    ContextCompat.getDrawable(context, R.drawable.ic_mark)?.let { d -> d.setBounds(68, 68, 212, 212); d.draw(c) }
     p.typeface = heavy
     p.color = android.graphics.Color.WHITE; p.textSize = 60f
     c.drawText(tr("Ironcue"), 230f, 162f, p)

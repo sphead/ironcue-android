@@ -1,5 +1,8 @@
 package com.repwise.app.ui
 
+import com.repwise.app.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import com.repwise.app.engine.tr
 
 import com.repwise.app.engine.Units
@@ -28,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
@@ -313,13 +315,11 @@ private fun CoachHeader(useLbs: Boolean, onToggleUnits: () -> Unit, onOpenAccoun
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Brand.Blue),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Filled.FitnessCenter, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+                Image(
+                    painterResource(R.drawable.ic_logo_tile),
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+                )
                 Column(Modifier.weight(1f)) {
                     Text(tr("Your coach"), style = MaterialTheme.typography.titleLarge)
                     Text(tr("Plans adapt to how you lift"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)

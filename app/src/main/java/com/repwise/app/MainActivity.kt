@@ -39,6 +39,16 @@ class MainActivity : ComponentActivity() {
         }
         vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
+        // Hand-off: the mark lifts and fades while the blue backdrop dissolves into the app (~0.4 s).
+        splash.setOnExitAnimationListener { provider ->
+            runCatching {
+                val ease = android.view.animation.DecelerateInterpolator()
+                provider.iconView.animate().scaleX(1.18f).scaleY(1.18f).translationY(-36f).alpha(0f)
+                    .setDuration(320).setInterpolator(ease).start()
+                provider.view.animate().alpha(0f).setStartDelay(110).setDuration(280).setInterpolator(ease)
+                    .withEndAction { provider.remove() }.start()
+            }.onFailure { provider.remove() }
+        }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
         com.repwise.app.ui.theme.ThemePrefs.systemDark =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==

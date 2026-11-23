@@ -223,7 +223,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
             composable(ROUTE_ACCOUNT) {
                 val hasSamples by vm.hasSampleWorkouts.collectAsStateWithLifecycle()
-                val isPro by vm.pro.collectAsStateWithLifecycle()
+                val isPro by vm.testPro.collectAsStateWithLifecycle()
                 AccountScreen(
                     testTools = com.repwise.app.BuildConfig.TEST_TOOLS,
                     hasSampleWorkouts = hasSamples,

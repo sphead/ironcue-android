@@ -90,6 +90,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material3.RadioButton
+import com.repwise.app.engine.ProTeasers
+import com.repwise.app.legal.LegalText
+import java.text.NumberFormat
+import java.util.Currency
 
 // ============================================================================ Progress cards
 
@@ -335,10 +345,43 @@ private fun fmtDay(ms: Long): String =
 
 // ============================================================================ Pro screen
 
+/** Pro features, same list and wording as iOS proFeatures. */
+fun proFeatureList(): List<Pair<String, String>> = listOf(
+    tr("Your own programs") to tr("Build routines with your exercises, sets and reps, and start them in one tap."),
+    tr("Programs") to tr("4–8 week blocks with a planned lighter week and a test week."),
+    tr("Goals") to tr("\"Bench 100 kg by June\": know every week if you're on track."),
+    tr("Ask the coach") to tr("Plain-language answers from your own training logs."),
+    tr("Plateau forecast") to tr("When you'll hit your next milestone at your current pace."),
+    tr("Monthly recap") to tr("Your month in numbers: volume, records, biggest gains."),
+)
+
+private fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+private fun money(micros: Long, currency: String): String = runCatching {
+    NumberFormat.getCurrencyInstance().apply { this.currency = Currency.getInstance(currency) }.format(micros / 1_000_000.0)
+}.getOrDefault("")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
     val pro by vm.pro.collectAsStateWithLifecycle()
+    val plans by vm.proPlans.collectAsStateWithLifecycle()
+    val status by vm.proStoreStatus.collectAsStateWithLifecycle()
+    val message by vm.proMessage.collectAsStateWithLifecycle()
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val recap by vm.recap.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf("yearly") }
+    var legalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
+    LaunchedEffect(Unit) { vm.loadProStore() }
+    val month = LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    val teaser = ProTeasers.forecast(stats) ?: ProTeasers.recap(recap, month)
+    val plan = plans.firstOrNull { it.basePlanId == selected } ?: plans.firstOrNull()
+
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
             title = { Text(tr("RepWise Pro")) },
@@ -347,15 +390,17 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(if (pro) tr("You have Pro") else tr("Train smarter with Pro"), style = MaterialTheme.typography.headlineSmall)
+            if (!pro && teaser != null) {
+                Surface(shape = RoundedCornerShape(14.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = Brand.Blue)
+                        Text(teaser, style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk)
+                    }
+                }
+            }
             Text(tr("Free always includes logging, your adaptive coach, warm-ups, plate calculator, history, streaks, records and data export."),
                 style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-            listOf(
-                "Programs" to "4–8 week blocks with a planned lighter week and a test week.",
-                "Goals" to "\"Bench 100 kg by June\": know every week if you're on track.",
-                "Ask the coach" to "Plain-language answers from your own training logs.",
-                "Plateau forecast" to "When you'll hit your next milestone at your current pace.",
-                "Monthly recap" to "Your month in numbers: volume, records, biggest gains.",
-            ).forEach { (t, b) ->
+            proFeatureList().forEach { (t, b) ->
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Text(t, style = MaterialTheme.typography.titleSmall)
@@ -363,18 +408,93 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            Surface(shape = RoundedCornerShape(14.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("Subscriptions aren't connected yet"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
-                    Text(tr("Google Play billing is added before launch. For testing, switch Pro on here. Nothing is charged."),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Pro (testing)"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                        Switch(checked = pro, onCheckedChange = { vm.setPro(it) })
+
+            if (pro) {
+                Text(tr("Manage or cancel your subscription in Google Play."), style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://play.google.com/store/account/subscriptions?sku=${com.repwise.app.billing.ProBilling.PRODUCT_ID}&package=${context.packageName}",
+                    )))
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Manage subscription")) }
+            } else when (status) {
+                com.repwise.app.billing.ProBilling.Status.LOADING ->
+                    Text(tr("Loading prices…"), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                com.repwise.app.billing.ProBilling.Status.UNAVAILABLE ->
+                    Text(tr("Subscriptions can't be bought right now. Check that Google Play is signed in, then try again."),
+                        style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                com.repwise.app.billing.ProBilling.Status.READY -> {
+                    val monthly = plans.firstOrNull { it.months == 1 }
+                    plans.forEach { p ->
+                        val isSel = p == plan
+                        val perMonth = if (p.months == 12) money(p.priceMicros / 12, p.currencyCode) else null
+                        val save = if (p.months == 12 && monthly != null && monthly.priceMicros > 0)
+                            (100 - p.priceMicros * 100 / (monthly.priceMicros * 12)).toInt() else 0
+                        Surface(
+                            onClick = { selected = p.basePlanId },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isSel) Brand.BlueSoft else Brand.Card,
+                            border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) Brand.Blue else Brand.Line),
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = isSel, onClick = { selected = p.basePlanId })
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (p.months == 12) tr("Yearly") else tr("Monthly"), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        if (p.months == 12) tr("{0} a year", p.price) + (perMonth?.takeIf { it.isNotEmpty() }?.let { " · " + tr("{0} a month", it) } ?: "")
+                                        else tr("{0} a month", p.price),
+                                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                                    )
+                                }
+                                if (save >= 10) ProBadgeText(tr("Save {0}%", save))
+                            }
+                        }
+                    }
+                    plan?.let { p ->
+                        val period = if (p.months == 12) tr("year") else tr("month")
+                        Button(
+                            onClick = { context.findActivity()?.let { vm.buyPro(it, p) } },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
+                        ) {
+                            Text(if (p.trialDays != null) tr("Start {0}-day free trial", p.trialDays) else tr("Subscribe"), style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(
+                            if (p.trialDays != null) tr("{0} days free, then {1} a {2}. Cancel anytime.", p.trialDays, p.price, period)
+                            else tr("{0} a {1}. Cancel anytime.", p.price, period),
+                            style = MaterialTheme.typography.bodySmall, color = Brand.Ink,
+                        )
                     }
                 }
             }
+
+            message?.let {
+                val text = when (it) {
+                    com.repwise.app.billing.ProBilling.RESTORED -> tr("Pro restored on this phone.")
+                    com.repwise.app.billing.ProBilling.NOTHING_TO_RESTORE -> tr("No RepWise Pro subscription found for this Google account.")
+                    com.repwise.app.billing.ProBilling.STORE_UNREACHABLE -> tr("Couldn't reach Google Play. Check your connection and try again.")
+                    else -> tr("The purchase didn't go through. You weren't charged.")
+                }
+                Text(text, style = MaterialTheme.typography.bodySmall, color = Brand.Up)
+                LaunchedEffect(it) { kotlinx.coroutines.delay(5_000); vm.clearProMessage() }
+            }
+            Text(
+                tr("Payment is charged to your Google Play account. The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. You can manage or cancel it any time in Google Play > Payments & subscriptions."),
+                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { vm.restorePro() }) { Text(tr("Restore purchases")) }
+                TextButton(onClick = { legalDoc = tr("Terms of Use") to LegalText.terms }) { Text(tr("Terms of Use")) }
+                TextButton(onClick = { legalDoc = tr("Privacy Policy") to LegalText.privacy }) { Text(tr("Privacy Policy")) }
+            }
         }
+    }
+    legalDoc?.let { (title, body) -> LegalDocDialog(title, body) { legalDoc = null } }
+}
+
+@Composable
+private fun ProBadgeText(text: String) {
+    Surface(shape = RoundedCornerShape(50), color = Brand.Up.copy(alpha = 0.15f)) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = Brand.Up, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 

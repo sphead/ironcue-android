@@ -69,6 +69,9 @@ dependencies {
     // On-device starting-weight model
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
+    // Google Play Billing (RepWise Pro subscriptions)
+    implementation("com.android.billingclient:billing:8.3.0")
+
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")

@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels {
         val app = application as RepWiseApp
-        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training) } }
+        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training, app.billing) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         com.repwise.app.ui.theme.ThemePrefs.systemDark =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
+        (application as RepWiseApp).billing.start()
         enableEdgeToEdge()
         setContent {
             RepWiseTheme {

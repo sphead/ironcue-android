@@ -102,6 +102,7 @@ class MainViewModel(
     private val accounts: AccountStore? = null,
     private val legal: LegalStore? = null,
     private val training: TrainingStore? = null,
+    private val billing: com.repwise.app.billing.ProBilling? = null,
 ) : ViewModel() {
 
     // ---------------------------------------------------------------- legal & safety
@@ -243,8 +244,22 @@ class MainViewModel(
     // Declared before init: the re-plan below reads them immediately.
     private val completedRows = repo.completedSets.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val pro: StateFlow<Boolean> = training?.pro ?: MutableStateFlow(true)
+    /** Pro test switch (test builds only). */
+    val testPro: StateFlow<Boolean> = training?.pro ?: MutableStateFlow(true)
+    /** Pro is on when Google Play reports an active subscription, or the test switch is on in a test build. */
+    val pro: StateFlow<Boolean> = if (training == null) MutableStateFlow(true) else
+        combine(testPro, billing?.entitled ?: MutableStateFlow(false)) { test, paid -> paid || (test && com.repwise.app.BuildConfig.TEST_TOOLS) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setPro(on: Boolean) { training?.setPro(on) }
+
+    val proPlans: StateFlow<List<com.repwise.app.billing.ProBilling.Plan>> = billing?.plans ?: MutableStateFlow(emptyList())
+    val proStoreStatus: StateFlow<com.repwise.app.billing.ProBilling.Status> =
+        billing?.status ?: MutableStateFlow(com.repwise.app.billing.ProBilling.Status.UNAVAILABLE)
+    val proMessage: StateFlow<String?> = billing?.message ?: MutableStateFlow(null)
+    fun loadProStore() { billing?.start() }
+    fun buyPro(activity: android.app.Activity, plan: com.repwise.app.billing.ProBilling.Plan) { billing?.buy(activity, plan) }
+    fun restorePro() { billing?.restore() }
+    fun clearProMessage() { billing?.clearMessage() }
 
     val block: StateFlow<ProgramBlock?> = training?.block ?: MutableStateFlow(null)
     val blockStatus: StateFlow<BlockStatus?> = block

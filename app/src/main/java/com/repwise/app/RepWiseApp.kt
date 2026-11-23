@@ -15,4 +15,5 @@ class RepWiseApp : Application() {
     val legal: LegalStore by lazy { LegalStore(this) }
     val training: com.repwise.app.data.TrainingStore by lazy { com.repwise.app.data.TrainingStore(this) }
     val startingModel: StartingWeightModel by lazy { StartingWeightModel(this) }
+    val billing: com.repwise.app.billing.ProBilling by lazy { com.repwise.app.billing.ProBilling(this) }
 }

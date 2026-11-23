@@ -1,0 +1,177 @@
+package com.repwise.app.billing
+
+import android.app.Activity
+import android.content.Context
+import com.android.billingclient.api.AcknowledgePurchaseParams
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.PurchasesUpdatedListener
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * RepWise Pro on Google Play: one subscription ("repwise_pro") with two base plans, "monthly" and "yearly",
+ * each with a 7-day free-trial offer. Set these up in Play Console > Monetize > Subscriptions.
+ * Prices come from Play, in the buyer's currency (set lower regional prices there).
+ */
+class ProBilling(context: Context) : PurchasesUpdatedListener {
+
+    data class Plan(
+        val basePlanId: String,
+        /** Price per period, formatted by Play in the buyer's currency. */
+        val price: String,
+        val priceMicros: Long,
+        val months: Int,
+        val currencyCode: String,
+        /** Free-trial length in days, if this buyer can still get the trial. */
+        val trialDays: Int?,
+        internal val details: ProductDetails,
+        internal val offerToken: String,
+    )
+
+    enum class Status { LOADING, READY, UNAVAILABLE }
+
+    private val _plans = MutableStateFlow<List<Plan>>(emptyList())
+    val plans: StateFlow<List<Plan>> = _plans.asStateFlow()
+    private val _entitled = MutableStateFlow(false)
+    val entitled: StateFlow<Boolean> = _entitled.asStateFlow()
+    private val _status = MutableStateFlow(Status.LOADING)
+    val status: StateFlow<Status> = _status.asStateFlow()
+    private val _message = MutableStateFlow<String?>(null)
+    /** One-off feedback for the Pro screen (restore result, purchase error). */
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val client = BillingClient.newBuilder(context.applicationContext)
+        .setListener(this)
+        .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .enableAutoServiceReconnection()
+        .build()
+
+    fun start() {
+        if (client.isReady) { refresh(); return }
+        client.startConnection(object : BillingClientStateListener {
+            override fun onBillingSetupFinished(result: BillingResult) {
+                if (result.responseCode == BillingClient.BillingResponseCode.OK) refresh()
+                else _status.value = Status.UNAVAILABLE
+            }
+            override fun onBillingServiceDisconnected() {}
+        })
+    }
+
+    private fun refresh() {
+        loadPlans()
+        checkPurchases(reportRestore = false)
+    }
+
+    private fun loadPlans() {
+        val params = QueryProductDetailsParams.newBuilder().setProductList(
+            listOf(
+                QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(PRODUCT_ID)
+                    .setProductType(BillingClient.ProductType.SUBS)
+                    .build(),
+            ),
+        ).build()
+        client.queryProductDetailsAsync(params) { result, details ->
+            val product = details.productDetailsList.firstOrNull()
+            if (result.responseCode != BillingClient.BillingResponseCode.OK || product == null) {
+                _status.value = Status.UNAVAILABLE
+                return@queryProductDetailsAsync
+            }
+            val offers = product.subscriptionOfferDetails.orEmpty()
+            _plans.value = listOf("yearly", "monthly").mapNotNull { base ->
+                val forBase = offers.filter { it.basePlanId == base }
+                if (forBase.isEmpty()) return@mapNotNull null
+                // Play only returns the trial offer to buyers who are eligible for it.
+                val trial = forBase.firstOrNull { o -> o.offerId != null && o.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L } }
+                val plain = forBase.firstOrNull { it.offerId == null } ?: forBase.first()
+                val offer = trial ?: plain
+                val recurring = offer.pricingPhases.pricingPhaseList.last()
+                val free = trial?.pricingPhases?.pricingPhaseList?.firstOrNull { it.priceAmountMicros == 0L }
+                Plan(
+                    basePlanId = base,
+                    price = recurring.formattedPrice,
+                    priceMicros = recurring.priceAmountMicros,
+                    months = if (base == "yearly") 12 else 1,
+                    currencyCode = recurring.priceCurrencyCode,
+                    trialDays = free?.let { days(it.billingPeriod) },
+                    details = product,
+                    offerToken = offer.offerToken,
+                )
+            }
+            _status.value = if (_plans.value.isEmpty()) Status.UNAVAILABLE else Status.READY
+        }
+    }
+
+    fun buy(activity: Activity, plan: Plan) {
+        val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(
+            listOf(
+                BillingFlowParams.ProductDetailsParams.newBuilder()
+                    .setProductDetails(plan.details)
+                    .setOfferToken(plan.offerToken)
+                    .build(),
+            ),
+        ).build()
+        client.launchBillingFlow(activity, params)
+    }
+
+    /** "Restore purchases": asks Play again which subscriptions this account owns. */
+    fun restore() = checkPurchases(reportRestore = true)
+
+    fun clearMessage() { _message.value = null }
+
+    private fun checkPurchases(reportRestore: Boolean) {
+        client.queryPurchasesAsync(
+            QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
+        ) { result, purchases ->
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
+                handle(purchases)
+                if (reportRestore) _message.value = if (_entitled.value) RESTORED else NOTHING_TO_RESTORE
+            } else if (reportRestore) {
+                _message.value = STORE_UNREACHABLE
+            }
+        }
+    }
+
+    override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
+        when (result.responseCode) {
+            BillingClient.BillingResponseCode.OK -> handle(purchases.orEmpty())
+            BillingClient.BillingResponseCode.USER_CANCELED -> Unit
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> checkPurchases(reportRestore = false)
+            else -> _message.value = PURCHASE_FAILED
+        }
+    }
+
+    private fun handle(purchases: List<Purchase>) {
+        val active = purchases.filter { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        _entitled.value = active.isNotEmpty()
+        active.filter { !it.isAcknowledged }.forEach { p ->
+            // Unacknowledged purchases are refunded by Play after 3 days.
+            client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) {}
+        }
+    }
+
+    companion object {
+        const val PRODUCT_ID = "repwise_pro"
+        // Message keys; the screen translates them with tr().
+        const val RESTORED = "Pro restored on this phone."
+        const val NOTHING_TO_RESTORE = "No RepWise Pro subscription found for this Google account."
+        const val STORE_UNREACHABLE = "Couldn't reach Google Play. Check your connection and try again."
+        const val PURCHASE_FAILED = "The purchase didn't go through. You weren't charged."
+
+        /** ISO 8601 period ("P7D", "P1W") to days. */
+        fun days(period: String): Int {
+            val m = Regex("P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?").matchEntire(period) ?: return 7
+            val (y, mo, w, d) = m.destructured
+            return (y.toIntOrNull() ?: 0) * 365 + (mo.toIntOrNull() ?: 0) * 30 + (w.toIntOrNull() ?: 0) * 7 + (d.toIntOrNull() ?: 0)
+        }
+    }
+}

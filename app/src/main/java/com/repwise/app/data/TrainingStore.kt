@@ -2,6 +2,8 @@ package com.repwise.app.data
 
 import android.content.Context
 import com.repwise.app.engine.ProgramBlock
+import com.repwise.app.engine.Routine
+import com.repwise.app.engine.RoutineItem
 import com.repwise.app.engine.StrengthGoal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +20,42 @@ class TrainingStore(context: Context) {
 
     private val _goals = MutableStateFlow(readGoals())
     val goals: StateFlow<List<StrengthGoal>> = _goals.asStateFlow()
+
+    private val _routines = MutableStateFlow(readRoutines())
+    /** Your own programs (Pro). */
+    val routines: StateFlow<List<Routine>> = _routines.asStateFlow()
+
+    /** Saves a cleaned routine (Routines.validate); id 0 creates a new one. */
+    fun saveRoutine(r: Routine) {
+        val list = _routines.value
+        val saved = if (r.id == 0L) r.copy(id = System.currentTimeMillis()) else r
+        writeRoutines(if (list.any { it.id == saved.id }) list.map { if (it.id == saved.id) saved else it } else list + saved)
+    }
+
+    fun deleteRoutine(id: Long) = writeRoutines(_routines.value.filter { it.id != id })
+
+    private fun readRoutines(): List<Routine> = runCatching {
+        val arr = JSONArray(prefs.getString("routines", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val items = o.getJSONArray("items")
+            Routine(o.getLong("id"), o.getString("name"), (0 until items.length()).map { k ->
+                val it = items.getJSONObject(k)
+                RoutineItem(it.getLong("exerciseId"), it.getInt("sets"), it.getInt("reps"))
+            })
+        }
+    }.getOrDefault(emptyList())
+
+    private fun writeRoutines(list: List<Routine>) {
+        val arr = JSONArray()
+        list.forEach { r ->
+            val items = JSONArray()
+            r.items.forEach { items.put(JSONObject().put("exerciseId", it.exerciseId).put("sets", it.sets).put("reps", it.reps)) }
+            arr.put(JSONObject().put("id", r.id).put("name", r.name).put("items", items))
+        }
+        prefs.edit().putString("routines", arr.toString()).apply()
+        _routines.value = list
+    }
 
     private val _pro = MutableStateFlow(prefs.getBoolean("pro", false))
     /** RepWise Pro. Until store billing is connected this is a testing switch on the Pro screen. */
@@ -50,6 +88,7 @@ class TrainingStore(context: Context) {
         prefs.edit().clear().apply()
         _block.value = null
         _goals.value = emptyList()
+        _routines.value = emptyList()
         _pro.value = false
     }
 

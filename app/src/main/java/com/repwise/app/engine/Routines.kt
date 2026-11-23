@@ -1,0 +1,27 @@
+package com.repwise.app.engine
+
+/**
+ * "Your own programs" (Pro): routines you build from any exercises, with your own sets and reps.
+ * Starting one creates a normal workout; the coach still fills in the weights from your history.
+ * Same rules as iOS Routines.swift.
+ */
+data class RoutineItem(val exerciseId: Long, val sets: Int = 3, val reps: Int = 10)
+
+data class Routine(val id: Long = 0, val name: String = "", val items: List<RoutineItem> = emptyList())
+
+object Routines {
+    const val MAX_ITEMS = 12
+    val SET_RANGE = 1..10
+    val REP_RANGE = 1..50
+
+    /** Cleans a routine for saving. Returns (routine, null) or (null, message for the user). */
+    fun validate(r: Routine, knownIds: Set<Long>): Pair<Routine?, String?> {
+        val name = r.name.trim()
+        if (name.isEmpty()) return null to tr("Give your program a name.")
+        val items = r.items.filter { it.exerciseId in knownIds }.take(MAX_ITEMS).map {
+            it.copy(sets = it.sets.coerceIn(SET_RANGE), reps = it.reps.coerceIn(REP_RANGE))
+        }
+        if (items.isEmpty()) return null to tr("Add at least one exercise.")
+        return r.copy(name = name.take(40), items = items) to null
+    }
+}

@@ -73,6 +73,12 @@ import com.repwise.app.model.Joint
 import com.repwise.app.ui.theme.Brand
 import java.time.LocalTime
 import kotlin.math.roundToInt
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.OutlinedTextField
+import com.repwise.app.data.ExerciseEntity
 
 private val TIME_OPTIONS = listOf<Int?>(null, 30, 45, 60, 75)
 private val CoachBubbleShape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
@@ -93,6 +99,9 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     var swapFor by remember { mutableStateOf<PlannedExercise?>(null) }
     var askOpen by remember { mutableStateOf(false) }
     val pro by vm.pro.collectAsStateWithLifecycle()
+    val routines by vm.routines.collectAsStateWithLifecycle()
+    val exercises by vm.exercises.collectAsStateWithLifecycle()
+    var editingRoutine by remember { mutableStateOf<com.repwise.app.engine.Routine?>(null) }
     val editable = active == null
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
@@ -155,6 +164,32 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     }
                 }
             }
+            // Your own programs (Pro)
+            if (editable) {
+                if (pro) {
+                    item { Text(tr("YOUR PROGRAMS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
+                    items(routines, key = { it.id }) { r ->
+                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f).clickable { editingRoutine = r }) {
+                                    Text(r.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("{0} exercises · tap to edit", r.items.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                }
+                                Button(onClick = { vm.startRoutine(r, onGoToWorkout) }) { Text(tr("Start")) }
+                            }
+                        }
+                    }
+                    item {
+                        OutlinedButton(onClick = { editingRoutine = com.repwise.app.engine.Routine() }, modifier = Modifier.fillMaxWidth()) {
+                            Text(tr("New program"))
+                        }
+                    }
+                } else {
+                    item {
+                        LockedCard(tr("Your own programs"), tr("Build routines with your exercises, sets and reps, and start them in one tap."), onOpenPro)
+                    }
+                }
+            }
         }
 
         if (editable) {
@@ -191,6 +226,16 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             )
         }
         }
+    }
+
+    editingRoutine?.let { r ->
+        RoutineEditorDialog(
+            initial = r,
+            exercises = exercises,
+            onSave = { vm.saveRoutine(it, exercises.map { e -> e.id }.toSet()).also { err -> if (err == null) editingRoutine = null } },
+            onDelete = { vm.deleteRoutine(r.id); editingRoutine = null },
+            onDismiss = { editingRoutine = null },
+        )
     }
 
     if (timeDialog) {
@@ -604,3 +649,89 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
     )
 }
 
+
+
+// ============================================================================ your own programs (Pro)
+
+@Composable
+private fun RoutineEditorDialog(
+    initial: com.repwise.app.engine.Routine,
+    exercises: List<ExerciseEntity>,
+    onSave: (com.repwise.app.engine.Routine) -> String?,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember { mutableStateOf(initial.name) }
+    val items = remember { mutableStateListOf(*initial.items.toTypedArray()) }
+    var picking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val names = exercises.associate { it.id to it.name }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial.id == 0L) tr("New program") else tr("Edit program")) },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 460.dp)) {
+                item {
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it; error = null },
+                        label = { Text(tr("Name")) }, placeholder = { Text(tr("e.g. Push day")) },
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                itemsIndexed(items) { i, it ->
+                    Surface(shape = RoundedCornerShape(12.dp), color = Brand.Page, border = BorderStroke(1.dp, Brand.Line)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(names[it.exerciseId] ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { items.removeAt(i) }) { Text(tr("Remove")) }
+                            }
+                            CountRow(tr("{0} sets", it.sets), { items[i] = it.copy(sets = (it.sets - 1).coerceIn(com.repwise.app.engine.Routines.SET_RANGE)) },
+                                { items[i] = it.copy(sets = (it.sets + 1).coerceIn(com.repwise.app.engine.Routines.SET_RANGE)) })
+                            CountRow(tr("{0} reps", it.reps), { items[i] = it.copy(reps = (it.reps - 1).coerceIn(com.repwise.app.engine.Routines.REP_RANGE)) },
+                                { items[i] = it.copy(reps = (it.reps + 1).coerceIn(com.repwise.app.engine.Routines.REP_RANGE)) })
+                        }
+                    }
+                }
+                if (items.size < com.repwise.app.engine.Routines.MAX_ITEMS) {
+                    item { OutlinedButton(onClick = { picking = true }, modifier = Modifier.fillMaxWidth()) { Text(tr("Add exercise")) } }
+                }
+                item { Text(tr("The coach fills in the weights from your history when you start."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
+                error?.let { e -> item { Text(e, style = MaterialTheme.typography.bodySmall, color = Brand.Down) } }
+                if (initial.id != 0L) {
+                    item { TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete program"), color = Brand.Down) } }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { error = onSave(initial.copy(name = name, items = items.toList())) }) { Text(tr("Save")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+    )
+    if (picking) {
+        ExercisePickerDialog(
+            exercises = exercises,
+            onPick = { ex -> items.add(com.repwise.app.engine.RoutineItem(ex.id)); picking = false },
+            onCreate = null,
+            onDismiss = { picking = false },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(tr("Delete this program?")) },
+            text = { Text(tr("Workouts you already did with it stay in your history.")) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Delete"), color = Brand.Down) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
+        )
+    }
+}
+
+@Composable
+private fun CountRow(label: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        OutlinedButton(onClick = onMinus, modifier = Modifier.size(44.dp), contentPadding = PaddingValues(0.dp)) { Text("−") }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = onPlus, modifier = Modifier.size(44.dp), contentPadding = PaddingValues(0.dp)) { Text("+") }
+    }
+}

@@ -293,6 +293,24 @@ class MainViewModel(
     }
 
     /** One-tap kg ⇄ lb switch. */
+    // ---- your own programs (Pro)
+
+    val routines: StateFlow<List<com.repwise.app.engine.Routine>> = training?.routines ?: MutableStateFlow(emptyList())
+
+    /** Returns null when saved, otherwise a message for the user. */
+    fun saveRoutine(r: com.repwise.app.engine.Routine, known: Set<Long>): String? {
+        val (clean, error) = com.repwise.app.engine.Routines.validate(r, known)
+        clean?.let { training?.saveRoutine(it) }
+        return error
+    }
+
+    fun deleteRoutine(id: Long) { training?.deleteRoutine(id) }
+
+    fun startRoutine(r: com.repwise.app.engine.Routine, then: () -> Unit) = viewModelScope.launch {
+        if (activeWorkout.value == null) repo.startRoutine(r)
+        then()
+    }
+
     // ---- testing tools (BuildConfig.TEST_TOOLS)
 
     val hasSampleWorkouts: StateFlow<Boolean> = repo.sampleWorkoutCount.map { it > 0 }

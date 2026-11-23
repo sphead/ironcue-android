@@ -741,10 +741,10 @@ private fun NumberDialog(title: String, initial: String, decimal: Boolean, onDon
 }
 
 @Composable
-private fun ExercisePickerDialog(
+internal fun ExercisePickerDialog(
     exercises: List<ExerciseEntity>,
     onPick: (ExerciseEntity) -> Unit,
-    onCreate: () -> Unit,
+    onCreate: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -763,7 +763,7 @@ private fun ExercisePickerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = onCreate) { Text(tr("+ Create your own exercise")) }
+                if (onCreate != null) TextButton(onClick = onCreate) { Text(tr("+ Create your own exercise")) }
                 Box(Modifier.height(380.dp)) {
                     LazyColumn(contentPadding = PaddingValues(top = 6.dp)) {
                         items(filtered, key = { it.id }) { ex ->

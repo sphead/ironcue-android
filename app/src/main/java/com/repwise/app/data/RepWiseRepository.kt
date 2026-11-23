@@ -77,6 +77,28 @@ class RepWiseRepository(
         return workoutId
     }
 
+    /** Starts a workout from your own program: your sets and reps, the coach's weights. */
+    suspend fun startRoutine(r: com.repwise.app.engine.Routine): Long {
+        val workoutId = startEmpty()
+        dao.renameWorkout(workoutId, r.name)
+        for (item in r.items) {
+            if (dao.exercise(item.exerciseId) == null) continue
+            addExercise(workoutId, item.exerciseId)
+            val order = dao.maxOrder(workoutId) ?: continue
+            val template = dao.setsForBlock(workoutId, order).minByOrNull { it.setIndex }
+            val weight = template?.targetWeightKg
+            dao.deleteBlock(workoutId, order)
+            dao.insertSets((0 until item.sets).map { k ->
+                SetEntity(
+                    workoutId = workoutId, exerciseId = item.exerciseId, exerciseOrder = order, setIndex = k,
+                    weightKg = weight ?: 0.0, reps = item.reps, rir = null, completed = false,
+                    targetWeightKg = weight, targetReps = item.reps, targetRir = template?.targetRir ?: 2,
+                )
+            })
+        }
+        return workoutId
+    }
+
     // ---- testing tools: sample workouts
 
     val sampleWorkoutCount: Flow<Int> = dao.sampleWorkoutCount()

@@ -66,6 +66,16 @@ private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
 
 @Composable
 fun RepWiseRoot(vm: MainViewModel) {
+    // Status/navigation bar icons match the theme on every screen (the live workout overrides this below).
+    val rootView = LocalView.current
+    val rootDark = com.repwise.app.ui.theme.ThemePrefs.isDark
+    if (!rootView.isInEditMode) {
+        SideEffect {
+            val window = (rootView.context as Activity).window
+            WindowCompat.getInsetsController(window, rootView).isAppearanceLightStatusBars = !rootDark
+            WindowCompat.getInsetsController(window, rootView).isAppearanceLightNavigationBars = !rootDark
+        }
+    }
     val load by vm.profile.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     val authMessage by vm.authMessage.collectAsStateWithLifecycle()
@@ -131,11 +141,13 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val showTabs = route in Tab.entries.map { it.route }
 
     val view = LocalView.current
+    val themeDark = com.repwise.app.ui.theme.ThemePrefs.isDark
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !focusMode
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = !focusMode
+            val lightBars = !focusMode && !themeDark
+            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = lightBars
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = lightBars
         }
     }
 
@@ -210,7 +222,15 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 key(useLbs) { WorkoutDetailScreen(vm, id, onBack = { nav.popBackStack() }) }
             }
             composable(ROUTE_ACCOUNT) {
+                val hasSamples by vm.hasSampleWorkouts.collectAsStateWithLifecycle()
+                val isPro by vm.pro.collectAsStateWithLifecycle()
                 AccountScreen(
+                    testTools = com.repwise.app.BuildConfig.TEST_TOOLS,
+                    hasSampleWorkouts = hasSamples,
+                    onAddSampleWorkouts = { done -> vm.addSampleWorkouts(done) },
+                    onRemoveSampleWorkouts = { vm.removeSampleWorkouts() },
+                    pro = isPro,
+                    onSetPro = { vm.setPro(it) },
                     profile = profile,
                     account = account,
                     useLbs = useLbs,

@@ -54,6 +54,8 @@ data class WorkoutEntity(
     val title: String,
     val startedAt: Long,
     val finishedAt: Long? = null,
+    /** Made by "Add sample workouts" (test builds); removed in one go, never mixed with real workouts. */
+    @ColumnInfo(defaultValue = "0") val isSample: Boolean = false,
 )
 
 @Entity(

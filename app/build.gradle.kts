@@ -15,6 +15,8 @@ android {
         targetSdk = 35
         versionCode = 10
         versionName = "0.9.0"
+        // Testing tools (sample workouts, Pro test switch). Store uploads build with -Prepwise.store=true to hide them.
+        buildConfigField("boolean", "TEST_TOOLS", (project.findProperty("repwise.store")?.toString() != "true").toString())
     }
 
     buildTypes {
@@ -29,7 +31,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // Keep the .tflite model uncompressed so it can be memory-mapped.
     androidResources { noCompress += "tflite" }
 }

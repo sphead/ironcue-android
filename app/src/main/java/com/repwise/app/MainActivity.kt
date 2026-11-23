@@ -32,6 +32,10 @@ class MainActivity : ComponentActivity() {
         com.repwise.app.engine.I18n.setLanguage(resources.configuration.locales[0].language)
         vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
+        com.repwise.app.ui.theme.ThemePrefs.load(this)
+        com.repwise.app.ui.theme.ThemePrefs.systemDark =
+            (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdge()
         setContent {
             RepWiseTheme {

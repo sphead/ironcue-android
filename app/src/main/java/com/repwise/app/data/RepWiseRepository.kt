@@ -77,6 +77,56 @@ class RepWiseRepository(
         return workoutId
     }
 
+    // ---- testing tools: sample workouts
+
+    val sampleWorkoutCount: Flow<Int> = dao.sampleWorkoutCount()
+
+    /** Adds `weeks` weeks of finished sample workouts ending yesterday. Returns how many were added. */
+    suspend fun addSampleWorkouts(weeks: Int = 8): Int {
+        dao.deleteSampleWorkouts()
+        val ids = dao.allExercises().filter { !it.isCustom }.associate { com.repwise.app.engine.I18n.english(it.name) to it.id }
+        val perWeek = dao.getProfile()?.daysPerWeek ?: 3
+        val zone = ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        val first = today.minusWeeks(weeks.toLong())
+        var added = 0
+        var session = 0
+        for (w in 0 until weeks) {
+            for (k in com.repwise.app.engine.SampleData.dayOffsets(perWeek)) {
+                val date = first.plusDays((w * 7 + k).toLong())
+                if (!date.isBefore(today)) continue
+                val start = date.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+                val lifts = com.repwise.app.engine.SampleData.sessions[session % 3]
+                val label = listOf("A", "B", "C")[session % 3]
+                session++
+                val sets = mutableListOf<Pair<Long, Pair<Int, Double>>>()
+                lifts.forEachIndexed { order, lift ->
+                    val exId = ids[lift.name] ?: return@forEachIndexed
+                    sets += exId to (order to com.repwise.app.engine.SampleData.weight(lift, w))
+                }
+                if (sets.isEmpty()) continue
+                val workoutId = dao.insertWorkout(
+                    WorkoutEntity(title = tr("Sample workout {0}", label), startedAt = start, finishedAt = start + 55 * 60_000L, isSample = true),
+                )
+                dao.insertSets(
+                    sets.flatMap { (exId, ow) ->
+                        com.repwise.app.engine.SampleData.reps.mapIndexed { i, reps ->
+                            SetEntity(
+                                workoutId = workoutId, exerciseId = exId, exerciseOrder = ow.first, setIndex = i,
+                                weightKg = ow.second, reps = reps, rir = if (i == 2) 1 else 2, completed = true,
+                                targetWeightKg = ow.second, targetReps = 8, targetRir = 2,
+                            )
+                        }
+                    },
+                )
+                added++
+            }
+        }
+        return added
+    }
+
+    suspend fun removeSampleWorkouts() = dao.deleteSampleWorkouts()
+
     suspend fun startEmpty(): Long =
         dao.insertWorkout(WorkoutEntity(title = tr("Workout"), startedAt = System.currentTimeMillis()))
 

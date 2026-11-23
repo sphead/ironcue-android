@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProfileEntity::class,
         FeedbackEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class RepWiseDatabase : RoomDatabase() {
@@ -76,9 +76,16 @@ abstract class RepWiseDatabase : RoomDatabase() {
             }
         }
 
+        /** v0.9 → v0.10: sample workouts for testing. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `workouts` ADD COLUMN `isSample` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(context: Context): RepWiseDatabase =
             Room.databaseBuilder(context, RepWiseDatabase::class.java, "repwise.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
     }
 }

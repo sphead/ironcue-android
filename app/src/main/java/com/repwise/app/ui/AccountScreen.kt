@@ -24,11 +24,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -68,6 +70,13 @@ fun AccountScreen(
     onDeleteAll: () -> Unit,
     onOpenPro: () -> Unit = {},
     onExportCsv: ((String) -> Unit) -> Unit = {},
+    // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
+    testTools: Boolean = false,
+    hasSampleWorkouts: Boolean = false,
+    onAddSampleWorkouts: ((Int) -> Unit) -> Unit = {},
+    onRemoveSampleWorkouts: () -> Unit = {},
+    pro: Boolean = false,
+    onSetPro: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var exportMessage by remember { mutableStateOf<String?>(null) }
@@ -84,6 +93,7 @@ fun AccountScreen(
         }
     }
     var legalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var sampleMessage by remember { mutableStateOf<String?>(null) }
     var showSafety by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -141,6 +151,25 @@ fun AccountScreen(
                     UnitSwitch(useLbs = useLbs, onToggle = onToggleUnits, dark = false)
                 }
                 HorizontalDivider(color = Brand.Divider)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Appearance"), style = MaterialTheme.typography.bodyLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val themes = listOf(
+                            com.repwise.app.ui.theme.AppTheme.SYSTEM to tr("Follow phone"),
+                            com.repwise.app.ui.theme.AppTheme.LIGHT to tr("Light"),
+                            com.repwise.app.ui.theme.AppTheme.DARK to tr("Dark"),
+                        )
+                        themes.forEach { (t, label) ->
+                            FilterChip(
+                                selected = com.repwise.app.ui.theme.ThemePrefs.current == t,
+                                onClick = { com.repwise.app.ui.theme.ThemePrefs.set(context, t) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    Text(tr("The live workout screen is always dark."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                }
+                HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("RepWise Pro"), tr("Programs, goals, ask the coach, forecasts"), onOpenPro)
@@ -169,6 +198,33 @@ fun AccountScreen(
                 NavRow(tr("Terms of Use"), null, { legalDoc = tr("Terms of Use") to LegalText.terms })
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Privacy Policy"), null, { legalDoc = tr("Privacy Policy") to LegalText.privacy })
+            }
+
+            if (testTools) {
+                Group(tr("Testing")) {
+                    NavRow(
+                        if (hasSampleWorkouts) tr("Replace sample workouts") else tr("Add sample workouts"),
+                        tr("8 weeks of past sessions to try the charts, records and forecasts"),
+                        { onAddSampleWorkouts { n -> sampleMessage = tr("Added {0} sample workouts over the last 8 weeks. See Progress and History.", n) } },
+                    )
+                    if (hasSampleWorkouts) {
+                        HorizontalDivider(color = Brand.Divider)
+                        NavRow(tr("Remove sample workouts"), tr("Your own workouts are kept"), {
+                            onRemoveSampleWorkouts(); sampleMessage = tr("Sample workouts removed.")
+                        })
+                    }
+                    sampleMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                    HorizontalDivider(color = Brand.Divider)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Pro (testing)"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                        Switch(checked = pro, onCheckedChange = onSetPro)
+                    }
+                    Text(
+                        tr("Only in test builds; hidden in the store version. Logging your own workouts works as usual."),
+                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
             }
 
             Group(tr("Danger zone")) {

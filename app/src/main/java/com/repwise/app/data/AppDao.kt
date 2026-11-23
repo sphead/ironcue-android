@@ -71,6 +71,13 @@ interface AppDao {
     @Query("DELETE FROM workouts WHERE id = :id")
     suspend fun deleteWorkout(id: Long)
 
+    @Query("SELECT COUNT(*) FROM workouts WHERE isSample = 1")
+    fun sampleWorkoutCount(): Flow<Int>
+
+    /** Sets and coach notes go with them (foreign keys cascade). */
+    @Query("DELETE FROM workouts WHERE isSample = 1")
+    suspend fun deleteSampleWorkouts()
+
     // ---- sets
     @Insert
     suspend fun insertSets(sets: List<SetEntity>)

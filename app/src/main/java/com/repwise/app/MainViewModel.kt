@@ -278,6 +278,15 @@ class MainViewModel(
     }
 
     /** One-tap kg ⇄ lb switch. */
+    // ---- testing tools (BuildConfig.TEST_TOOLS)
+
+    val hasSampleWorkouts: StateFlow<Boolean> = repo.sampleWorkoutCount.map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun addSampleWorkouts(onDone: (Int) -> Unit) = viewModelScope.launch { onDone(repo.addSampleWorkouts()) }
+
+    fun removeSampleWorkouts() = viewModelScope.launch { repo.removeSampleWorkouts() }
+
     fun toggleUnits() = viewModelScope.launch {
         currentProfile?.let { repo.saveProfile(it.copy(useLbs = !it.useLbs)) }
     }

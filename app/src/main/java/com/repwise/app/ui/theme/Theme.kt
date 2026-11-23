@@ -1,9 +1,15 @@
 package com.repwise.app.ui.theme
 
+import android.content.Context
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -32,23 +38,50 @@ val Condensed = FontFamily(
     Font(R.font.barlow_condensed_800, FontWeight.ExtraBold),
 )
 
-/** Light "coach chat" palette. */
+/** The app's appearance setting: follow the phone, or always light / dark. The live workout is always dark. */
+enum class AppTheme { SYSTEM, LIGHT, DARK }
+
+object ThemePrefs {
+    private const val KEY = "theme"
+    var current by mutableStateOf(AppTheme.SYSTEM)
+        private set
+    /** The phone's own dark mode, set by MainActivity (the activity is recreated when it changes). */
+    var systemDark by mutableStateOf(false)
+    val isDark: Boolean get() = when (current) {
+        AppTheme.SYSTEM -> systemDark
+        AppTheme.LIGHT -> false
+        AppTheme.DARK -> true
+    }
+
+    fun load(context: Context) {
+        val name = context.getSharedPreferences("display", Context.MODE_PRIVATE).getString(KEY, null)
+        current = AppTheme.entries.firstOrNull { it.name == name } ?: AppTheme.SYSTEM
+    }
+
+    fun set(context: Context, theme: AppTheme) {
+        context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString(KEY, theme.name).apply()
+        current = theme
+    }
+}
+
+/** "Coach chat" palette for the planning screens, light or dark depending on the theme setting. */
 object Brand {
+    private val d get() = ThemePrefs.isDark
     val Blue = Color(0xFF2563EB)
-    val BlueSoft = Color(0xFFEEF2FF)
-    val BlueBorder = Color(0xFFC7D2FE)
-    val BlueInk = Color(0xFF1E3A8A)
-    val Link = Color(0xFF1D4ED8)
-    val Page = Color(0xFFF4F6FA)
-    val Card = Color(0xFFFFFFFF)
-    val Line = Color(0xFFE5E8EF)
-    val Divider = Color(0xFFEEF0F4)
-    val Ink = Color(0xFF111827)
-    val Muted = Color(0xFF4B5563)
-    val Up = Color(0xFF15803D)
-    val Down = Color(0xFFB91C1C)
-    val PainBg = Color(0xFFFEE2E2)
-    val PainInk = Color(0xFF7F1D1D)
+    val BlueSoft get() = if (d) Color(0xFF1C2742) else Color(0xFFEEF2FF)
+    val BlueBorder get() = if (d) Color(0xFF2E3D66) else Color(0xFFC7D2FE)
+    val BlueInk get() = if (d) Color(0xFFC3D4FF) else Color(0xFF1E3A8A)
+    val Link get() = if (d) Color(0xFF8AB4FF) else Color(0xFF1D4ED8)
+    val Page get() = if (d) Color(0xFF101216) else Color(0xFFF4F6FA)
+    val Card get() = if (d) Color(0xFF1A1D23) else Color(0xFFFFFFFF)
+    val Line get() = if (d) Color(0xFF2D3139) else Color(0xFFE5E8EF)
+    val Divider get() = if (d) Color(0xFF252830) else Color(0xFFEEF0F4)
+    val Ink get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111827)
+    val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF4B5563)
+    val Up get() = if (d) Color(0xFF4ADE80) else Color(0xFF15803D)
+    val Down get() = if (d) Color(0xFFF87171) else Color(0xFFB91C1C)
+    val PainBg get() = if (d) Color(0xFF3A1D1D) else Color(0xFFFEE2E2)
+    val PainInk get() = if (d) Color(0xFFFCA5A5) else Color(0xFF7F1D1D)
 }
 
 /** Dark "instrument panel" palette for the live workout. */
@@ -65,29 +98,32 @@ object Focus {
     val Done = Color(0xFF4ADE80)
 }
 
-private val Light = lightColorScheme(
-    primary = Brand.Blue,
-    onPrimary = Color.White,
-    primaryContainer = Brand.BlueSoft,
-    onPrimaryContainer = Brand.BlueInk,
-    secondaryContainer = Brand.BlueSoft,
-    onSecondaryContainer = Brand.BlueInk,
-    background = Brand.Page,
-    onBackground = Brand.Ink,
-    surface = Brand.Card,
-    onSurface = Brand.Ink,
-    surfaceVariant = Brand.Page,
-    onSurfaceVariant = Brand.Muted,
-    surfaceContainer = Brand.Card,
-    surfaceContainerLow = Brand.Card,
-    surfaceContainerHigh = Brand.Card,
-    surfaceContainerHighest = Brand.Card,
-    outline = Brand.Line,
-    outlineVariant = Brand.Divider,
-    error = Brand.Down,
-    errorContainer = Brand.PainBg,
-    onErrorContainer = Brand.PainInk,
-)
+private fun scheme(dark: Boolean): ColorScheme {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = Brand.Blue,
+        onPrimary = Color.White,
+        primaryContainer = Brand.BlueSoft,
+        onPrimaryContainer = Brand.BlueInk,
+        secondaryContainer = Brand.BlueSoft,
+        onSecondaryContainer = Brand.BlueInk,
+        background = Brand.Page,
+        onBackground = Brand.Ink,
+        surface = Brand.Card,
+        onSurface = Brand.Ink,
+        surfaceVariant = Brand.Page,
+        onSurfaceVariant = Brand.Muted,
+        surfaceContainer = Brand.Card,
+        surfaceContainerLow = Brand.Card,
+        surfaceContainerHigh = Brand.Card,
+        surfaceContainerHighest = Brand.Card,
+        outline = Brand.Line,
+        outlineVariant = Brand.Divider,
+        error = Brand.Down,
+        errorContainer = Brand.PainBg,
+        onErrorContainer = Brand.PainInk,
+    )
+}
 
 private fun t(size: Int, weight: FontWeight, line: Int = (size * 1.35).toInt()) =
     TextStyle(fontFamily = Jakarta, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
@@ -113,7 +149,7 @@ fun numberStyle(size: Int, weight: FontWeight = FontWeight.ExtraBold) =
 
 @Composable
 fun RepWiseTheme(content: @Composable () -> Unit) {
-    // Light by design: the planning screens are meant to read like a clear chat.
-    // The live workout switches to its own dark focus palette (see Focus).
-    MaterialTheme(colorScheme = Light, typography = AppType, content = content)
+    // Planning screens follow the theme setting; the live workout uses its own dark focus palette (see Focus).
+    val dark = ThemePrefs.isDark
+    MaterialTheme(colorScheme = scheme(dark), typography = AppType, content = content)
 }

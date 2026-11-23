@@ -19,6 +19,17 @@ android {
         buildConfigField("boolean", "TEST_TOOLS", (project.findProperty("repwise.store")?.toString() != "true").toString())
     }
 
+    signingConfigs {
+        // A fixed test key in the repo, so each CI build installs over the last one (keeps your data).
+        // Test builds only: the Play Store upload key is separate and never committed.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

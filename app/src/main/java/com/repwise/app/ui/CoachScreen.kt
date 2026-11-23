@@ -106,6 +106,9 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     val exercises by vm.exercises.collectAsStateWithLifecycle()
     var editingRoutine by remember { mutableStateOf<com.repwise.app.engine.Routine?>(null) }
     val editable = active == null
+    val weekGoal by vm.weekGoal.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         CoachHeader(useLbs = useLbs, onToggleUnits = { vm.toggleUnits() }, onOpenAccount = onOpenAccount)
@@ -119,8 +122,18 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (active != null) {
-                item { CoachBubble { Text(tr("You have a workout in progress. Tap below to jump back in.")) } }
+            item {
+                TodayHero(
+                    plan = p,
+                    inProgress = active != null,
+                    goal = weekGoal,
+                    onStart = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
+                )
+            }
+            if (askReminders && active == null) {
+                item {
+                    ReminderInviteCard((load as? ProfileLoad.Ready)?.profile?.daysPerWeek) { askReminders = false }
+                }
             }
             if (clearanceAdvised) {
                 item {
@@ -199,7 +212,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             Row(
                 Modifier
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 QuickReply(if (minutes == null) tr("How much time?") else tr("Time: {0} min", minutes)) { timeDialog = true }
@@ -214,19 +227,6 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             }
         }
 
-        Button(
-            onClick = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
-            enabled = active != null || p.items.isNotEmpty(),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 2.dp)
-                .height(56.dp),
-        ) {
-            Text(
-                if (active != null) tr("Continue workout") else tr("Start workout · {0} min", p.estimatedMinutes),
-                style = MaterialTheme.typography.titleMedium,
-            )
         }
         }
     }
@@ -299,6 +299,58 @@ private fun greeting(p: WorkoutPlan, minutes: Int?): String {
         }
     } else {
         tr("{0} Your {1} are {2}% recovered, so today is {3} day. {4}", hello, muscles, p.readinessPct, p.day.label.lowercase(), time)
+    }
+}
+
+// ------------------------------------------------------------------ today hero (layout A)
+
+/** Big blue card at the top of the Coach: what's on today, this week's goal ring, and one Start button. */
+@Composable
+private fun TodayHero(plan: WorkoutPlan, inProgress: Boolean, goal: com.repwise.app.engine.WeekGoal?, onStart: () -> Unit) {
+    Surface(shape = RoundedCornerShape(22.dp), color = Brand.Blue) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        if (inProgress) tr("IN PROGRESS") else tr("TODAY · ABOUT {0} MIN", plan.estimatedMinutes),
+                        style = MaterialTheme.typography.labelSmall, color = Color(0xFFC9DAFF),
+                    )
+                    Text(
+                        if (plan.items.isEmpty()) tr("Rest day") else tr("{0} day", plan.day.label),
+                        style = MaterialTheme.typography.headlineSmall, color = Color.White,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        plan.day.muscles.take(3).forEach { m ->
+                            Text(
+                                m.label,
+                                Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelMedium, color = Color.White,
+                            )
+                        }
+                    }
+                }
+                if (goal != null) {
+                    GoalRing(goal.progress, 84.dp, 9.dp, track = Color(0x40FFFFFF), color = Color.White) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("${goal.workouts}/${goal.target}", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text(tr("this week"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFC9DAFF))
+                        }
+                    }
+                }
+            }
+            if (goal != null && goal.done) {
+                Text(tr("Weekly goal reached. Anything extra is a bonus."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFDBE6FF))
+            }
+            Button(
+                onClick = onStart,
+                enabled = inProgress || plan.items.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.Blue),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) {
+                Text(if (inProgress) tr("Continue workout") else tr("Start workout"), style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }
 

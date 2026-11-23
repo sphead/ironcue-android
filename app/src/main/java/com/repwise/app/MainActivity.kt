@@ -63,4 +63,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        com.repwise.app.notify.Notifier.cancelRest(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Leaving the app: line up reminders from the latest data, and ping when a running rest ends.
+        com.repwise.app.notify.Notifier.scheduleRest(this, vm.restEndsAt.value)
+        com.repwise.app.notify.Notifier.refresh(this)
+    }
 }

@@ -195,6 +195,8 @@ fun AccountScreen(
                 NavRow(tr("Ironcue Pro"), tr("Programs, goals, ask the coach, forecasts"), onOpenPro)
             }
 
+            Group(tr("Notifications")) { NotificationSettingsContent() }
+
             Group(tr("Your data")) {
                 NavRow(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets or Excel"), {
                     saveCsv.launch("ironcue-workouts-${java.time.LocalDate.now()}.csv")

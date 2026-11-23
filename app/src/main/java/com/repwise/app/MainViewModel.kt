@@ -298,6 +298,17 @@ class MainViewModel(
         .map { RepWiseRepository.toLogged(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Coach hero ring: workouts this week against the days per week the user picked. */
+    val weekGoal: StateFlow<com.repwise.app.engine.WeekGoal?> = combine(loggedSets, profile) { sets, p ->
+        val days = (p as? ProfileLoad.Ready)?.profile?.daysPerWeek ?: return@combine null
+        com.repwise.app.engine.WeekGoal.compute(sets, days, System.currentTimeMillis())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Exercise id → muscle, for the muscle-balance donut. */
+    val muscleOf: StateFlow<Map<Long, com.repwise.app.model.Muscle>> = repo.exercises
+        .map { list -> list.associate { it.id to it.muscle } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     // ---- your own programs (Pro)
 
     val routines: StateFlow<List<com.repwise.app.engine.Routine>> = training?.routines ?: MutableStateFlow(emptyList())

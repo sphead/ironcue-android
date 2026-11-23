@@ -31,6 +31,7 @@ class RepWiseRepository(
     val activeWorkout: Flow<WorkoutEntity?> = dao.activeWorkout()
     val finishedWorkouts: Flow<List<WorkoutEntity>> = dao.finishedWorkouts()
     val completedSets: Flow<List<SetWithDate>> = dao.completedSetsFlow()
+    suspend fun completedSetsOnce(): List<SetWithDate> = dao.completedSets()
     val feedback: Flow<List<FeedbackEntity>> = dao.feedback()
 
     fun setsFor(workoutId: Long) = dao.setsForWorkout(workoutId)

@@ -58,6 +58,8 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
     val pro by vm.pro.collectAsStateWithLifecycle()
     val streak by vm.streak.collectAsStateWithLifecycle()
     val recap by vm.recap.collectAsStateWithLifecycle()
+    val loggedForBalance by vm.loggedSets.collectAsStateWithLifecycle()
+    val muscleOf by vm.muscleOf.collectAsStateWithLifecycle()
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
     val goals by vm.goals.collectAsStateWithLifecycle()
     var addGoal by remember { mutableStateOf(false) }
@@ -93,6 +95,8 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
                     StatTile(tr("Week volume"), Units.whole(stats.volumeThisWeekKg), Modifier.weight(1f))
                 }
             }
+
+            item { MuscleBalanceCard(loggedForBalance, muscleOf, pro, onOpenPro) }
 
             item {
                 Card(Modifier.fillMaxWidth()) {

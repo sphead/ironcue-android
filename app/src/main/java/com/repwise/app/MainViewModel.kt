@@ -124,6 +124,9 @@ class MainViewModel(
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
         com.repwise.app.ui.PlatePrefs.clear(context)
+        com.repwise.app.widget.WidgetData.clear(context)
+        com.repwise.app.health.HealthSync.setEnabled(context, false)
+        com.repwise.app.widget.WidgetData.refresh(context)
         GoogleAuth.signOut(context)
         accounts?.clear()
         legal?.clear()
@@ -482,6 +485,7 @@ class MainViewModel(
                 com.repwise.app.engine.Achievements.compute(history + logged, infos, goal),
             )
             repo.finish(w.id)
+            if (done.isNotEmpty()) com.repwise.app.health.HealthSync.saveWorkout(w.title, w.startedAt, System.currentTimeMillis())
             if (done.isNotEmpty()) {
                 val minutes = (System.currentTimeMillis() - w.startedAt) / 60_000
                 val lines = done.groupBy { it.exerciseOrder }.toSortedMap().values.map { g ->
@@ -522,6 +526,7 @@ class MainViewModel(
         val stored = shown?.let { metric.fromDisplay(it) } ?: return tr("Enter a number.")
         if (stored !in metric.validStored) return tr("That number looks off. Check it and try again.")
         viewModelScope.launch { onSaved(repo.addBody(metric, stored, takenAt)) }
+        if (metric == com.repwise.app.engine.BodyMetric.WEIGHT) com.repwise.app.health.HealthSync.saveWeight(stored, takenAt)
         return null
     }
 

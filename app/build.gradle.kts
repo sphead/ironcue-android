@@ -104,6 +104,10 @@ dependencies {
 
     // Google Play Billing (Ironcue Pro subscriptions)
     implementation("com.android.billingclient:billing:8.3.0")
+    // Home-screen widget
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    // Optional Health Connect sync (writes workouts and bodyweight)
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")

@@ -1,5 +1,7 @@
 package com.repwise.app
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -75,5 +77,8 @@ class MainActivity : ComponentActivity() {
         // Leaving the app: line up reminders from the latest data, and ping when a running rest ends.
         com.repwise.app.notify.Notifier.scheduleRest(this, vm.restEndsAt.value)
         com.repwise.app.notify.Notifier.refresh(this)
+        com.repwise.app.widget.WidgetData.save(this, vm.plan.value, vm.weekGoal.value, vm.activeWorkout.value != null)
+        val ctx = applicationContext
+        lifecycleScope.launch { com.repwise.app.widget.WidgetData.refresh(ctx) }
     }
 }

@@ -14,7 +14,7 @@ import com.repwise.app.engine.tr
  */
 object LegalText {
 
-    const val VERSION = "2026-11-24"
+    const val VERSION = "2026-11-25"
     const val MIN_AGE = 18
 
     const val OWNER = "Seemant Kumar Chandel"
@@ -71,6 +71,7 @@ Who is responsible: $OWNER, contact $CONTACT (person in charge of the protection
 
 What Ironcue stores, and where. Everything you enter stays on your phone, in the app's private storage:
 - Your training profile (goal, experience, training days, equipment, units, and optionally sex, age and bodyweight).
+- The bodyweight, body fat and measurements you log on the Body screen.
 - Your workouts, sets, repetitions, weights and effort ratings.
 - Your "too heavy / too light" feedback on suggested weights.
 Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
@@ -78,7 +79,9 @@ Body areas you choose to avoid for a session are kept only in memory for that se
 
 We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
-Purchases and notifications. Ironcue Pro is sold through Google Play, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications.
+Purchases and notifications. Ironcue Pro is sold through Google Play, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
+
+Health Connect (optional). If you turn it on in Account, Ironcue saves your finished workouts and bodyweight to Health Connect. Ironcue doesn't read any data from it. What's saved there is governed by Health Connect's own settings and terms, and you can remove access at any time.
 
 Google sign-in (optional). If you sign in with Google, Google shares your name, email address and profile picture with the app, which stores them on your phone to show which account is signed in. Google's own privacy policy applies to your Google account.
 

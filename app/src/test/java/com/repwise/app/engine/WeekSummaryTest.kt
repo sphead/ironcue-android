@@ -58,4 +58,10 @@ class WeekSummaryTest {
         assertTrue(!Routines.canCreate(3, pro = false))
         assertTrue(Routines.canCreate(10, pro = true))
     }
+
+    @Test fun csvDefusesSpreadsheetFormulas() {
+        assertEquals("'=HYPERLINK(1)", CsvExport.esc("=HYPERLINK(1)"))
+        assertEquals("\"'+1,2\"", CsvExport.esc("+1,2"))
+        assertEquals("Bench press", CsvExport.esc("Bench press"))
+    }
 }

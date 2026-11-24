@@ -15,9 +15,13 @@ android {
         targetSdk = 35
         versionCode = 10
         versionName = "0.9.0"
-        // Testing tools (sample workouts, Pro test switch). Store uploads build with -Pironcue.store=true to hide them.
-        buildConfigField("boolean", "TEST_TOOLS", (project.findProperty("ironcue.store")?.toString() != "true").toString())
     }
+
+    // Store builds: -Pironcue.store=true. The Play upload key comes from environment variables
+    // (IRONCUE_UPLOAD_KEYSTORE = path to the .jks, IRONCUE_UPLOAD_STORE_PASSWORD, IRONCUE_UPLOAD_KEY_ALIAS,
+    // IRONCUE_UPLOAD_KEY_PASSWORD) and is never committed.
+    val storeBuild = project.findProperty("ironcue.store")?.toString() == "true"
+    val uploadKeystore = System.getenv("IRONCUE_UPLOAD_KEYSTORE")?.takeIf { it.isNotBlank() }
 
     signingConfigs {
         // A fixed test key in the repo, so each CI build installs over the last one (keeps your data).
@@ -28,13 +32,30 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("IRONCUE_UPLOAD_STORE_PASSWORD")
+                keyAlias = System.getenv("IRONCUE_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("IRONCUE_UPLOAD_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // Testing tools (sample workouts, Pro test switch) only exist in debug builds.
+            buildConfigField("boolean", "TEST_TOOLS", "true")
+        }
         release {
             isMinifyEnabled = false
-            // Debug signing so you can sideload a release build for testing. Replace before Play Store.
-            signingConfig = signingConfigs.getByName("debug")
+            // Never in release builds, so a store upload can't ship the Pro test switch by mistake.
+            buildConfigField("boolean", "TEST_TOOLS", "false")
+            signingConfig = when {
+                uploadKeystore != null -> signingConfigs.getByName("upload")
+                storeBuild -> throw GradleException("Store build needs the upload key: set IRONCUE_UPLOAD_KEYSTORE and its passwords.")
+                else -> signingConfigs.getByName("debug") // local sideload testing only
+            }
         }
     }
     compileOptions {

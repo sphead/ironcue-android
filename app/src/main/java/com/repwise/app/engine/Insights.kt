@@ -198,8 +198,14 @@ object CsvExport {
         return if (r == r.toLong().toDouble()) r.toLong().toString() else r.toString()
     }
 
-    private fun esc(s: String): String =
-        if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    /**
+     * Quotes fields with commas, quotes or line breaks, and defuses names starting with = + - @ (or a tab),
+     * which spreadsheet apps would otherwise run as formulas when the file is opened.
+     */
+    internal fun esc(raw: String): String {
+        val s = if (raw.isNotEmpty() && raw[0] in "=+-@\t\r") "'$raw" else raw
+        return if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    }
 }
 
 // ============================================================================

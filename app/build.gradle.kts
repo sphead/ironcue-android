@@ -7,13 +7,14 @@ plugins {
 
 android {
     namespace = "com.repwise.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.ironcue.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 10
+        targetSdk = 36
+        // CI store builds pass a rising number (every Play upload needs a higher versionCode).
+        versionCode = System.getenv("IRONCUE_VERSION_CODE")?.toIntOrNull() ?: 10
         versionName = "0.9.0"
     }
 

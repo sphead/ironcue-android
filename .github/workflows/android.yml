@@ -34,3 +34,44 @@ jobs:
         with:
           name: Ironcue-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  store-bundle:
+    name: Signed Play bundle (AAB)
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.IRONCUE_UPLOAD_KEYSTORE_B64 != '' }}
+    steps:
+      - name: Upload key not set up yet
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::Add the IRONCUE_UPLOAD_* secrets to build the signed Play bundle."
+      - uses: actions/checkout@v5
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-java@v5
+        if: env.HAS_KEY == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        if: env.HAS_KEY == 'true'
+        with:
+          gradle-version: "8.14.3"
+      - name: Build signed bundle
+        if: env.HAS_KEY == 'true'
+        env:
+          KEY_B64: ${{ secrets.IRONCUE_UPLOAD_KEYSTORE_B64 }}
+          IRONCUE_UPLOAD_STORE_PASSWORD: ${{ secrets.IRONCUE_UPLOAD_STORE_PASSWORD }}
+          IRONCUE_UPLOAD_KEY_ALIAS: ${{ secrets.IRONCUE_UPLOAD_KEY_ALIAS }}
+          IRONCUE_UPLOAD_KEY_PASSWORD: ${{ secrets.IRONCUE_UPLOAD_KEY_PASSWORD }}
+          IRONCUE_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export IRONCUE_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          gradle --no-daemon bundleRelease -Pironcue.store=true
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - uses: actions/upload-artifact@v6
+        if: env.HAS_KEY == 'true'
+        with:
+          name: Ironcue-play-bundle
+          path: app/build/outputs/bundle/release/*.aab

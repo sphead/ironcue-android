@@ -14,12 +14,12 @@ import com.repwise.app.engine.tr
  */
 object LegalText {
 
-    const val VERSION = "2026-11-17.2"
+    const val VERSION = "2026-11-24"
     const val MIN_AGE = 18
 
-    const val OWNER = "[YOUR LEGAL NAME OR COMPANY NAME]"
-    const val CONTACT = "[CONTACT EMAIL]"
-    const val PRIVACY_URL = "[PUBLIC PRIVACY POLICY URL]"
+    const val OWNER = "Seemant Kumar Chandel"
+    const val CONTACT = "support@ironcue.app"
+    const val PRIVACY_URL = "https://ironcue.app/privacy/"
 
     // ------------------------------------------------------------------ health & safety (shown first)
 
@@ -78,11 +78,13 @@ Body areas you choose to avoid for a session are kept only in memory for that se
 
 We do not run servers for Ironcue, do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
+Purchases and notifications. Ironcue Pro is sold through Google Play, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications.
+
 Google sign-in (optional). If you sign in with Google, Google shares your name, email address and profile picture with the app, which stores them on your phone to show which account is signed in. Google's own privacy policy applies to your Google account.
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 
-Your choices and rights. You can view and change your information in Settings. You can delete everything Ironcue stores at any time with Settings → Delete all my data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at $CONTACT to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
+Your choices and rights. You can view and change your information in the Account tab. You can delete everything Ironcue stores at any time with Account → Your data → Delete account and all data, which also signs you out. Uninstalling the app also removes it. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at $CONTACT to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
 
 Security. Data is kept in the app's private storage, which other apps cannot read. Android device backups you enable may include app data, under Google's terms.
 

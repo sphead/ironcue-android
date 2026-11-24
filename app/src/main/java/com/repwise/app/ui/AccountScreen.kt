@@ -212,6 +212,20 @@ fun AccountScreen(
                 }
             }
 
+            Group(tr("Help")) {
+                val ctx = LocalContext.current
+                NavRow(tr("Help and FAQ"), "ironcue.app/support", {
+                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://ironcue.app/support/"))) }
+                })
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Email support"), com.repwise.app.legal.LegalText.CONTACT, {
+                    runCatching {
+                        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + com.repwise.app.legal.LegalText.CONTACT))
+                            .putExtra(android.content.Intent.EXTRA_SUBJECT, "Ironcue $version"))
+                    }
+                })
+            }
+
             Group(tr("Safety and legal")) {
                 NavRow(tr("When to stop"), tr("Warning signs during exercise"), { showSafety = true })
                 HorizontalDivider(color = Brand.Divider)

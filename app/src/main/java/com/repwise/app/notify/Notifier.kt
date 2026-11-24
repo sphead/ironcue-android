@@ -157,6 +157,13 @@ object Notifier {
         }
     }
 
+    /** Account → Delete account and all data: forget settings, unschedule everything, clear shown notifications. */
+    fun clear(ctx: Context) {
+        listOf(ID_REMIND, ID_RECAP, ID_COMEBACK, ID_REST).forEach { cancel(ctx, it) }
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        NotificationManagerCompat.from(ctx).cancelAll()
+    }
+
     fun cancelRest(ctx: Context) {
         cancel(ctx, ID_REST)
         NotificationManagerCompat.from(ctx).cancel(ID_REST)

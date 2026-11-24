@@ -118,6 +118,7 @@ class MainViewModel(
     /** Account → Delete account and all data: workouts, profile, feedback, account and consents. */
     fun deleteAllData(context: android.content.Context) = viewModelScope.launch {
         repo.deleteAllPersonalData()
+        com.repwise.app.notify.Notifier.clear(context)
         GoogleAuth.signOut(context)
         accounts?.clear()
         legal?.clear()

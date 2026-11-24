@@ -78,6 +78,7 @@ object PlatePrefs {
 private fun n(v: Double) = if (v == Math.floor(v)) v.toLong().toString() else v.toString()
 
 /** Plates drawn to scale, one side of the bar. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlateLoadView(load: PlateLoad) {
     val unit = Units.label

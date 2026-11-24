@@ -1,0 +1,147 @@
+package com.repwise.app.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Shader
+import android.graphics.Typeface
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import com.repwise.app.R
+import com.repwise.app.engine.BestLift
+import com.repwise.app.engine.EarnedBadge
+import com.repwise.app.engine.Units
+import com.repwise.app.engine.tr
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** Medal colours by tier: bronze, silver, gold, blue, purple, black, emerald. */
+val BADGE_TIERS = longArrayOf(0xFFC2742F, 0xFF8A94A6, 0xFFD4A20B, 0xFF2563EB, 0xFF7C3AED, 0xFF1F2937, 0xFF059669)
+
+fun tierColor(tier: Int): Int = BADGE_TIERS[tier.coerceIn(0, BADGE_TIERS.size - 1)].toInt()
+
+/** Pointy-top hexagon, the shape of the Ironcue mark. */
+fun hexPath(cx: Float, cy: Float, r: Float): Path = Path().apply {
+    for (i in 0 until 6) {
+        val a = Math.toRadians(60.0 * i)
+        val x = cx + r * sin(a).toFloat()
+        val y = cy - r * cos(a).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+
+/**
+ * Story-sized (1080 × 1920) cards for a badge or a personal record. They go through the normal share
+ * sheet, so people can post them to Instagram, Facebook, WhatsApp, X or anywhere else.
+ */
+object ShareCards {
+    private const val W = 1080
+    private const val H = 1920
+
+    private class Kit(val canvas: Canvas, val bmp: Bitmap, val heavy: Typeface, val regular: Typeface, val numbers: Typeface)
+
+    private fun begin(context: Context): Kit {
+        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = Paint().apply { shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), 0xFF3B82F6.toInt(), 0xFF1D4ED8.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), bg)
+        fun font(id: Int) = runCatching { ResourcesCompat.getFont(context, id) }.getOrNull() ?: Typeface.DEFAULT_BOLD
+        val kit = Kit(c, bmp, font(R.font.jakarta_800), font(R.font.jakarta_400), font(R.font.barlow_condensed_700))
+        // Header: mark + wordmark.
+        ContextCompat.getDrawable(context, R.drawable.ic_mark)?.let { d -> d.setBounds(80, 110, 200, 230); d.draw(c) }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; typeface = kit.heavy; textSize = 58f }
+        c.drawText("Iron", 222f, 192f, p)
+        val iron = p.measureText("Iron")
+        p.color = 0xFFC9DAFF.toInt()
+        c.drawText("cue", 222f + iron, 192f, p)
+        return kit
+    }
+
+    private fun centered(k: Kit, text: String, y: Float, size: Float, face: Typeface, color: Int = android.graphics.Color.WHITE, maxWidth: Float = W - 160f) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; typeface = face; textSize = size; textAlign = Paint.Align.CENTER }
+        while (p.measureText(text) > maxWidth && p.textSize > 24f) p.textSize -= 2f
+        k.canvas.drawText(text, W / 2f, y, p)
+    }
+
+    /** Word-wraps [text] centred, at most [lines] lines. Returns the y after the last line. */
+    private fun paragraph(k: Kit, text: String, top: Float, size: Float, color: Int, lines: Int = 3): Float {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; typeface = k.regular; textSize = size; textAlign = Paint.Align.CENTER }
+        val out = mutableListOf<String>()
+        var line = ""
+        for (word in text.split(" ")) {
+            val next = if (line.isEmpty()) word else "$line $word"
+            if (p.measureText(next) > W - 200f && line.isNotEmpty()) { out += line; line = word } else line = next
+        }
+        if (line.isNotEmpty()) out += line
+        var y = top
+        out.take(lines).forEach { k.canvas.drawText(it, W / 2f, y, p); y += size * 1.35f }
+        return y
+    }
+
+    private fun footer(k: Kit) {
+        centered(k, "ironcue.app", H - 120f, 40f, k.heavy, 0xFFDBE6FF.toInt())
+    }
+
+    private fun dateText(ms: Long) = DateFormat.getDateInstance(DateFormat.LONG).format(Date(ms))
+
+    fun badge(context: Context, b: EarnedBadge): Bitmap {
+        val k = begin(context)
+        val c = k.canvas
+        val cx = W / 2f
+        val cy = 760f
+        // Soft halo, then the medal.
+        c.drawPath(hexPath(cx, cy, 330f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF })
+        val medal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tierColor(b.def.tier); style = Paint.Style.FILL; strokeJoin = Paint.Join.ROUND }
+        c.drawPath(hexPath(cx, cy, 270f), medal)
+        c.drawPath(hexPath(cx, cy, 270f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 14f; strokeJoin = Paint.Join.ROUND })
+        centered(k, b.def.medal(), cy + 70f, 210f, k.numbers, maxWidth = 380f)
+        centered(k, tr("BADGE EARNED"), 1180f, 40f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, b.def.title(), 1290f, 92f, k.heavy)
+        val y = paragraph(k, b.def.description(), 1390f, 46f, 0xFFE5EDFF.toInt())
+        centered(k, dateText(b.earnedAt), y + 40f, 40f, k.regular, 0xFFC9DAFF.toInt())
+        footer(k)
+        return k.bmp
+    }
+
+    fun record(context: Context, r: BestLift): Bitmap {
+        val k = begin(context)
+        centered(k, tr("PERSONAL RECORD"), 520f, 46f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, r.name, 650f, 96f, k.heavy)
+        val main = if (r.bodyweightOnly) tr("{0} reps", r.reps) else "${Units.num(r.weightKg)} ${Units.label} × ${r.reps}"
+        centered(k, main, 960f, 230f, k.numbers, maxWidth = W - 120f)
+        if (!r.bodyweightOnly && r.reps > 1) {
+            centered(k, tr("Estimated max {0}", Units.w(r.bestMaxKg)), 1100f, 56f, k.regular, 0xFFE5EDFF.toInt())
+        }
+        centered(k, dateText(r.at), 1220f, 40f, k.regular, 0xFFC9DAFF.toInt())
+        centered(k, tr("Planned by my coach in Ironcue"), 1500f, 44f, k.regular, 0xFFDBE6FF.toInt())
+        footer(k)
+        return k.bmp
+    }
+
+    /** Opens the share sheet with the card. */
+    fun share(context: Context, bmp: Bitmap, fileName: String, chooserTitle: String) {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val file = File(dir, fileName)
+        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, tr("Tracked with Ironcue · ironcue.app"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, chooserTitle))
+    }
+
+    fun shareBadge(context: Context, b: EarnedBadge) = share(context, badge(context, b), "ironcue-badge.png", tr("Share badge"))
+    fun shareRecord(context: Context, r: BestLift) = share(context, record(context, r), "ironcue-record.png", tr("Share record"))
+}

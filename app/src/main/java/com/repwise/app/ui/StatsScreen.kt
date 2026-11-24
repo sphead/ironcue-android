@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
+fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenTrophies: () -> Unit = {}, onOpenBody: () -> Unit = {}) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     val streak by vm.streak.collectAsStateWithLifecycle()
@@ -70,6 +70,8 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}) {
         TopAppBar(title = { Text(tr("Your progress")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             streak?.let { st -> item { StreakCard(st) } }
+            item { TrophiesCard(vm, onOpenTrophies) }
+            item { BodyCard(vm, onOpenBody) }
             if (pro) {
                 item { ProgramCard(blockStatus, onStart = { vm.startBlock(it) }, onEnd = { vm.endBlock() }) }
                 item { GoalsCard(goals, onAdd = { addGoal = true }, onRemove = { vm.removeGoal(it) }) }

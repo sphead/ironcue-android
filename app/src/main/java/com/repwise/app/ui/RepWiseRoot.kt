@@ -63,6 +63,9 @@ private const val ROUTE_TRAINING_SETTINGS = "training-settings"
 private const val ROUTE_PRO = "pro"
 private const val ROUTE_HEALTH_CHECK = "health-check"
 private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
+private const val ROUTE_TROPHIES = "trophies"
+private const val ROUTE_BODY = "body"
+private const val ROUTE_PLATES = "plates"
 
 @Composable
 fun RepWiseRoot(vm: MainViewModel) {
@@ -207,7 +210,19 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 }
             }
             composable(Tab.HISTORY.route) { key(useLbs) { HistoryScreen(vm, onOpenWorkout = { nav.navigate("workout/$it") }) } }
-            composable(Tab.STATS.route) { key(useLbs) { StatsScreen(vm, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
+            composable(Tab.STATS.route) {
+                key(useLbs) {
+                    StatsScreen(
+                        vm,
+                        onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenTrophies = { nav.navigate(ROUTE_TROPHIES) },
+                        onOpenBody = { nav.navigate(ROUTE_BODY) },
+                    )
+                }
+            }
+            composable(ROUTE_TROPHIES) { key(useLbs) { TrophiesScreen(vm, onBack = { nav.popBackStack() }) } }
+            composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
+            composable(ROUTE_PLATES) { key(useLbs) { PlateCalculatorScreen(onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
             composable(ROUTE_HEALTH_CHECK) {
                 val lastAdvised by vm.clearanceAdvised.collectAsStateWithLifecycle()
@@ -237,6 +252,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     authMessage = authMessage,
                     onBack = { nav.popBackStack() },
                     onTrainingSettings = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
+                    onPlateCalculator = { nav.navigate(ROUTE_PLATES) },
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },

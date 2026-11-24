@@ -91,8 +91,12 @@ data class GoalView(val goal: StrengthGoal, val name: String, val status: GoalSt
 
 data class ChatLine(val fromUser: Boolean, val text: String)
 
-/** Shown after finishing a workout: new personal records + a summary for the share card. */
-data class Celebration(val records: List<PersonalRecord>, val share: ShareSummary)
+/** Shown after finishing a workout: new personal records, new badges, and a summary for the share card. */
+data class Celebration(
+    val records: List<PersonalRecord>,
+    val share: ShareSummary,
+    val badges: List<com.repwise.app.engine.EarnedBadge> = emptyList(),
+)
 
 data class ShareSummary(val title: String, val subtitle: String, val lines: List<String>, val records: List<String>)
 
@@ -119,6 +123,7 @@ class MainViewModel(
     fun deleteAllData(context: android.content.Context) = viewModelScope.launch {
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
+        com.repwise.app.ui.PlatePrefs.clear(context)
         GoogleAuth.signOut(context)
         accounts?.clear()
         legal?.clear()
@@ -468,7 +473,14 @@ class MainViewModel(
             val done = activeSets.value.filter { it.completed }
             val names = exercises.value.associate { it.id to it.name }
             val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
-            val records = Records.detect(logged, RepWiseRepository.toLogged(completedRows.value), names)
+            val history = RepWiseRepository.toLogged(completedRows.value)
+            val records = Records.detect(logged, history, names)
+            val infos = allInfos().associateBy { it.id }
+            val goal = currentProfile?.daysPerWeek ?: 3
+            val newBadges = com.repwise.app.engine.Achievements.newlyEarned(
+                com.repwise.app.engine.Achievements.compute(history, infos, goal),
+                com.repwise.app.engine.Achievements.compute(history + logged, infos, goal),
+            )
             repo.finish(w.id)
             if (done.isNotEmpty()) {
                 val minutes = (System.currentTimeMillis() - w.startedAt) / 60_000
@@ -481,6 +493,7 @@ class MainViewModel(
                 _celebration.value = Celebration(
                     records,
                     ShareSummary(w.title, tr("{0} min · {1} sets · {2}", minutes, done.size, Units.whole(volume)), lines.take(6), records.map { it.text }),
+                    newBadges,
                 )
             }
         }
@@ -488,6 +501,31 @@ class MainViewModel(
         resetChoices()
         onDone()
     }
+
+    // ---------------------------------------------------------------- records, badges, body log
+
+    /** Every badge earned so far, plus progress toward the next one of each kind. */
+    val trophies: StateFlow<com.repwise.app.engine.Trophies?> = combine(repo.completedSets, localizedExercises, repo.profile, useLbs) { rows, exs, p, lbs ->
+        com.repwise.app.engine.Achievements.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.toInfo() }, p?.daysPerWeek ?: 3, lbs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Your best set on every exercise. */
+    val bestLifts: StateFlow<List<com.repwise.app.engine.BestLift>> = combine(repo.completedSets, localizedExercises) { rows, exs ->
+        com.repwise.app.engine.BestLifts.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.name })
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val bodyLog: StateFlow<List<com.repwise.app.engine.BodyEntry>> = repo.bodyLog
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** [shown] is in the unit on screen (kg/lb, cm/in or %). Returns an error message, or null when saved. */
+    fun addBody(metric: com.repwise.app.engine.BodyMetric, shown: Double?, takenAt: Long, onSaved: (Long) -> Unit = {}): String? {
+        val stored = shown?.let { metric.fromDisplay(it) } ?: return tr("Enter a number.")
+        if (stored !in metric.validStored) return tr("That number looks off. Check it and try again.")
+        viewModelScope.launch { onSaved(repo.addBody(metric, stored, takenAt)) }
+        return null
+    }
+
+    fun deleteBody(id: Long) = viewModelScope.launch { repo.deleteBody(id) }
 
     fun discardWorkout() = viewModelScope.launch {
         activeWorkout.value?.let { repo.deleteWorkout(it.id) }

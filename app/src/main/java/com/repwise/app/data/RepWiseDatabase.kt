@@ -15,8 +15,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CoachNoteEntity::class,
         ProfileEntity::class,
         FeedbackEntity::class,
+        BodyLogEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 abstract class RepWiseDatabase : RoomDatabase() {
@@ -83,9 +84,22 @@ abstract class RepWiseDatabase : RoomDatabase() {
             }
         }
 
+        /** v1.1: body weight and measurements log. */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `body_log` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`metric` TEXT NOT NULL, " +
+                        "`value` REAL NOT NULL, " +
+                        "`takenAt` INTEGER NOT NULL)",
+                )
+            }
+        }
+
         fun create(context: Context): RepWiseDatabase =
             Room.databaseBuilder(context, RepWiseDatabase::class.java, "ironcue.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
     }
 }

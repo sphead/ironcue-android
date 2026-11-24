@@ -18,7 +18,7 @@ data class WarmupSet(val weightKg: Double, val reps: Int)
 /** Ramp-up sets before a compound lift, sized from today's working weight. */
 object Warmups {
     /** Empty Olympic bar, in kg (45 lb when the user lifts in pounds). */
-    fun barKg(): Double = if (Units.lbs) 45 * Units.KG_PER_LB else 20.0
+    fun barKg(): Double = if (Units.lbs) Plates.setup.barLb * Units.KG_PER_LB else Plates.setup.barKg
 
     fun forExercise(ex: ExerciseInfo, workingKg: Double?): List<WarmupSet> {
         val w = workingKg ?: return emptyList()
@@ -55,16 +55,26 @@ data class PlateLoad(val bar: Double, val perSide: List<Double>, val remainder: 
     val exact: Boolean get() = remainder < 0.01
 }
 
+/** The user's own bar and plates (in their unit). Defaults: Olympic bar and the usual gym plates. */
+data class PlateSetup(val barKg: Double = 20.0, val barLb: Double = 45.0, val plateKg: Set<Double> = Plates.KG.toSet(), val plateLb: Set<Double> = Plates.LB.toSet()) {
+    fun bar(lbs: Boolean) = if (lbs) barLb else barKg
+    fun plates(lbs: Boolean) = (if (lbs) plateLb else plateKg).sortedDescending()
+}
+
 object Plates {
     val KG = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25)
     val LB = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5)
+    val BARS_KG = listOf(20.0, 15.0, 10.0, 7.0)
+    val BARS_LB = listOf(45.0, 35.0, 25.0, 15.0)
+    /** Set by the app from the user's saved choice. */
+    @Volatile var setup = PlateSetup()
 
-    fun load(totalKg: Double, lbs: Boolean = Units.lbs, bar: Double = if (lbs) 45.0 else 20.0): PlateLoad {
+    fun load(totalKg: Double, lbs: Boolean = Units.lbs, bar: Double = setup.bar(lbs), available: List<Double> = setup.plates(lbs)): PlateLoad {
         val total = if (lbs) round(totalKg * Units.LB_PER_KG * 10) / 10 else round(totalKg * 100) / 100
         var side = (total - bar) / 2
         val plates = mutableListOf<Double>()
         if (side > 0) {
-            for (p in if (lbs) LB else KG) {
+            for (p in available.sortedDescending()) {
                 while (side >= p - 1e-6) {
                     plates += p
                     side -= p

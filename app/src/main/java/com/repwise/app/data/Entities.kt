@@ -148,3 +148,12 @@ data class FeedbackEntity(
 ) {
     fun toFeedback() = Feedback(exerciseId, kind, createdAt)
 }
+
+/** Body log: bodyweight (kg), body fat (%) or a measurement (cm). [metric] is a BodyMetric name. */
+@Entity(tableName = "body_log")
+data class BodyLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val metric: String,
+    val value: Double,
+    val takenAt: Long,
+)

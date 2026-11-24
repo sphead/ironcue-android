@@ -63,6 +63,7 @@ fun AccountScreen(
     authMessage: String?,
     onBack: () -> Unit,
     onTrainingSettings: () -> Unit,
+    onPlateCalculator: () -> Unit = {},
     onToggleUnits: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
@@ -191,6 +192,8 @@ fun AccountScreen(
                 }
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Plate calculator"), tr("Your bar and plates"), onPlateCalculator)
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts"), onOpenPro)
             }

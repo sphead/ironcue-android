@@ -164,4 +164,20 @@ interface AppDao {
 
     @Query("SELECT * FROM feedback ORDER BY createdAt DESC")
     suspend fun allFeedback(): List<FeedbackEntity>
+
+    // ---- body log
+    @Query("SELECT * FROM body_log ORDER BY takenAt")
+    fun bodyLog(): kotlinx.coroutines.flow.Flow<List<BodyLogEntity>>
+
+    @Query("SELECT * FROM body_log ORDER BY takenAt")
+    suspend fun bodyLogOnce(): List<BodyLogEntity>
+
+    @Insert
+    suspend fun insertBody(e: BodyLogEntity): Long
+
+    @Query("DELETE FROM body_log WHERE id = :id")
+    suspend fun deleteBody(id: Long)
+
+    @Query("DELETE FROM body_log")
+    suspend fun deleteAllBody()
 }

@@ -24,6 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -178,41 +182,13 @@ fun HowToDialog(name: String, onDismiss: () -> Unit) {
 @Composable
 fun PlatesDialog(weightKg: Double, onDismiss: () -> Unit) {
     val load = Plates.load(weightKg)
-    val unit = Units.label
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("Load {0} {1}", fmtKg(load.total), unit)) },
+        title = { Text(tr("Load {0} {1}", fmtKg(load.total), Units.label)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr("Bar {0} {1} + on EACH side:", fmtKg(load.bar), unit), style = MaterialTheme.typography.bodyMedium)
-                if (load.perSide.isEmpty()) {
-                    Text(tr("No plates: just the bar."), style = MaterialTheme.typography.titleMedium)
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        load.perSide.forEach { p ->
-                            val h = (40 + p / (if (Units.lbs) 45.0 else 25.0) * 60).dp
-                            Surface(shape = RoundedCornerShape(6.dp), color = Brand.Blue, modifier = Modifier.size(width = 30.dp, height = h)) {
-                                androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                                    Text(fmtKg(p), color = Color.White, style = MaterialTheme.typography.labelSmall)
-                                }
-                            }
-                        }
-                    }
-                    Text(load.perSide.joinToString(" + ") { fmtKg(it) } + " $unit", style = MaterialTheme.typography.titleMedium)
-                }
-                if (!load.exact) {
-                    Text(
-                        tr("Can't make exactly {0} {1} with standard plates; {2} {3} short. Use the closest you can.", fmtKg(load.total), unit, fmtKg(load.remainder), unit),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Brand.Down,
-                    )
-                }
-                Text(
-                    if (Units.lbs) tr("Assumes a 45 lb bar and 45/35/25/10/5/2.5 lb plates.")
-                    else tr("Assumes a 20 kg bar and 25/20/15/10/5/2.5/1.25 kg plates."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Brand.Muted,
-                )
+                PlateLoadView(load)
+                Text(tr("Uses your bar and plates from Account → Plate calculator."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
@@ -268,22 +244,40 @@ fun CustomExerciseDialog(
 @Composable
 fun CelebrationDialog(c: Celebration, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val title = when {
+        c.badges.isNotEmpty() && c.records.isNotEmpty() -> tr("🎉 New records and badges!")
+        c.badges.isNotEmpty() -> if (c.badges.size == 1) tr("🎉 New badge!") else tr("🎉 New badges!")
+        c.records.isNotEmpty() -> tr("🎉 New personal {0}!", if (c.records.size == 1) tr("record") else tr("records"))
+        else -> tr("Workout saved")
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (c.records.isEmpty()) tr("Workout saved") else tr("🎉 New personal {0}!", if (c.records.size == 1) tr("record") else tr("records"))) },
+        title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (c.records.isEmpty()) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (c.records.isEmpty() && c.badges.isEmpty()) {
                     Text("${c.share.title} · ${c.share.subtitle}")
                     Text(tr("Nice work. Your coach has updated the next session."), color = Brand.Muted)
                 } else {
+                    c.badges.forEach { b ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            HexMedal(b.def.medal(), b.def.tier, true, 52.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(b.def.title(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                Text(b.def.description(), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            }
+                            IconButton(onClick = { ShareCards.shareBadge(context, b) }) {
+                                Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", b.def.title()), tint = Brand.Blue)
+                            }
+                        }
+                    }
                     c.records.forEach { Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
                     Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
-        dismissButton = { TextButton(onClick = { shareWorkout(context, c.share) }) { Text(tr("Share")) } },
+        dismissButton = { TextButton(onClick = { shareWorkout(context, c.share) }) { Text(tr("Share workout")) } },
     )
 }
 

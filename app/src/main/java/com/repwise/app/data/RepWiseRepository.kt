@@ -19,6 +19,7 @@ import com.repwise.app.model.Muscle
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 class RepWiseRepository(
     private val dao: AppDao,
@@ -314,7 +315,28 @@ class RepWiseRepository(
         dao.deleteAllFeedback()
         dao.deleteProfile()
         dao.deleteCustomExercises()
+        dao.deleteAllBody()
     }
+
+    // ---- body log
+    val bodyLog: Flow<List<com.repwise.app.engine.BodyEntry>> = dao.bodyLog().map { rows: List<BodyLogEntity> ->
+        rows.mapNotNull { r ->
+            runCatching { com.repwise.app.engine.BodyMetric.valueOf(r.metric) }.getOrNull()
+                ?.let { com.repwise.app.engine.BodyEntry(r.id, it, r.value, r.takenAt) }
+        }
+    }
+
+    /** Logs a value; a new bodyweight also updates the profile so starting-weight estimates stay current. */
+    suspend fun addBody(metric: com.repwise.app.engine.BodyMetric, value: Double, takenAt: Long): Long {
+        val id = dao.insertBody(BodyLogEntity(metric = metric.name, value = value, takenAt = takenAt))
+        if (metric == com.repwise.app.engine.BodyMetric.WEIGHT) {
+            val latest = dao.bodyLogOnce().filter { it.metric == metric.name }.maxByOrNull { it.takenAt }
+            if (latest?.id == id) dao.getProfile()?.let { dao.upsertProfile(it.copy(bodyweightKg = value)) }
+        }
+        return id
+    }
+
+    suspend fun deleteBody(id: Long) = dao.deleteBody(id)
 
     private fun plannedToEntity(
         workoutId: Long,

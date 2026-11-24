@@ -218,7 +218,7 @@ private fun ProTag() {
 
 /** Line or bar chart for a few dozen points, with an optional dashed target line. */
 @Composable
-private fun ValueChart(points: List<ChartPoint>, bars: Boolean, target: Double?, modifier: Modifier = Modifier, fromZero: Boolean = bars) {
+internal fun ValueChart(points: List<ChartPoint>, bars: Boolean, target: Double?, modifier: Modifier = Modifier, fromZero: Boolean = bars) {
     val line = Brand.Blue
     val good = Brand.Up
     val grid = Brand.Divider

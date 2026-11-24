@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">El entrenamiento de hoy y tu objetivo semanal</string>
-    <string name="health_rationale_title">Ironcue y Health Connect</string>
+    <string name="ironcue_widget_description">El entrenamiento de hoy y tu objetivo semanal</string>
 </resources>

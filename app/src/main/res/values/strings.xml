@@ -6,6 +6,5 @@
       Leave empty and the app hides Google sign-in and works fully offline.
     -->
     <string name="google_web_client_id" translatable="false"></string>
-    <string name="widget_description">Today's workout and your weekly goal</string>
-    <string name="health_rationale_title">Ironcue and Health Connect</string>
+    <string name="ironcue_widget_description">Today\'s workout and your weekly goal</string>
 </resources>

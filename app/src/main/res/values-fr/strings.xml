@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_description">La séance du jour et ton objectif de la semaine</string>
-    <string name="health_rationale_title">Ironcue et Santé Connect</string>
+    <string name="ironcue_widget_description">La séance du jour et ton objectif de la semaine</string>
 </resources>

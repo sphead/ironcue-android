@@ -445,6 +445,16 @@ class MainViewModel(
 
     fun updateSet(set: SetEntity) = viewModelScope.launch { repo.updateSet(set) }
 
+    /** Deletes a set; returns an undo action for the "Set deleted · Undo" bar. */
+    fun deleteSetWithUndo(set: SetEntity): () -> Unit {
+        viewModelScope.launch { repo.deleteSet(set) }
+        return { viewModelScope.launch { repo.restoreSet(set) } }
+    }
+
+    fun moveSet(set: SetEntity, targetOrder: Int) = viewModelScope.launch { repo.moveSet(set, targetOrder) }
+
+    fun moveSetToNewExercise(set: SetEntity, exerciseId: Long) = viewModelScope.launch { repo.moveSetToNewExercise(set, exerciseId) }
+
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         repo.updateSet(set.copy(completed = checked))
         if (checked) {

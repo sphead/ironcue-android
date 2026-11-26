@@ -262,6 +262,40 @@ class RepWiseRepository(
 
     fun workout(id: Long) = dao.workout(id)
     suspend fun deleteSet(set: SetEntity) = dao.deleteSet(set)
+
+    /** Puts a deleted set back (Undo). */
+    suspend fun restoreSet(set: SetEntity) { dao.insertSet(set) }
+
+    /**
+     * Moves a set to another exercise already in the same workout (fixes "logged it under the wrong
+     * exercise"). Weight, reps, effort and done state are kept; it becomes the last set of that exercise.
+     */
+    suspend fun moveSet(set: SetEntity, targetOrder: Int) {
+        if (targetOrder == set.exerciseOrder) return
+        val target = dao.setsForBlock(set.workoutId, targetOrder)
+        val first = target.firstOrNull() ?: return
+        dao.updateSet(
+            set.copy(
+                exerciseId = first.exerciseId,
+                exerciseOrder = targetOrder,
+                setIndex = (target.maxOfOrNull { it.setIndex } ?: -1) + 1,
+                supersetGroup = first.supersetGroup,
+                targetWeightKg = null, targetReps = null, targetRir = null,
+            ),
+        )
+    }
+
+    /** Moves a set to an exercise that isn't in the workout yet (it's added at the end). */
+    suspend fun moveSetToNewExercise(set: SetEntity, exerciseId: Long) {
+        if (dao.exercise(exerciseId) == null) return
+        val order = (dao.maxOrder(set.workoutId) ?: -1) + 1
+        dao.updateSet(
+            set.copy(
+                exerciseId = exerciseId, exerciseOrder = order, setIndex = 0, supersetGroup = null,
+                targetWeightKg = null, targetReps = null, targetRir = null,
+            ),
+        )
+    }
     suspend fun renameWorkout(id: Long, title: String) = dao.renameWorkout(id, title.trim().ifEmpty { tr("Workout") })
 
     // ---- custom exercises

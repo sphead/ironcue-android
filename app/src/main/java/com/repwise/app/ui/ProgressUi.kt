@@ -563,6 +563,8 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
     val history by vm.history.collectAsStateWithLifecycle()
     val names = remember(exercises) { exercises.associate { it.id to it.name } }
     val context = LocalContext.current
+    var moving by remember { mutableStateOf<SetEntity?>(null) }
+    var movingToNew by remember { mutableStateOf<SetEntity?>(null) }
     var editing by remember { mutableStateOf<SetEntity?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -626,6 +628,26 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
             onSave = { vm.editSet(it); editing = null },
             onDelete = { vm.deleteSet(s); editing = null },
             onDismiss = { editing = null },
+            onMove = { moving = s; editing = null },
+        )
+    }
+    moving?.let { s ->
+        val blocksHere = sets.groupBy { it.exerciseOrder }.toSortedMap().values.toList()
+        MoveSetDialog(
+            current = s,
+            blocks = blocksHere,
+            names = names,
+            onPick = { order -> vm.moveSet(s, order); moving = null },
+            onOther = { movingToNew = s; moving = null },
+            onDismiss = { moving = null },
+        )
+    }
+    movingToNew?.let { s ->
+        ExercisePickerDialog(
+            exercises = exercises,
+            onPick = { vm.moveSetToNewExercise(s, it.id); movingToNew = null },
+            onCreate = null,
+            onDismiss = { movingToNew = null },
         )
     }
     if (renaming) {
@@ -656,7 +678,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
 }
 
 @Composable
-private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) {
+private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit, onMove: (() -> Unit)? = null) {
     var weight by remember { mutableStateOf(if (set.weightKg > 0) Units.num(set.weightKg) else "0") }
     var reps by remember { mutableStateOf(set.reps.toString()) }
     var left by remember { mutableStateOf(set.rir?.toString() ?: "") }
@@ -673,6 +695,7 @@ private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity
                 OutlinedTextField(left, { left = it.filter(Char::isDigit).take(1) }, label = { Text(tr("Reps left (optional)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+                onMove?.let { TextButton(onClick = it) { Text(tr("Move to another exercise")) } }
                 if (canDelete) TextButton(onClick = onDelete) { Text(tr("Delete this set"), color = Brand.Down) }
             }
         },

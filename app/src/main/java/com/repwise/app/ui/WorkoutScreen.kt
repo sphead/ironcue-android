@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -155,10 +157,19 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     var howTo by remember { mutableStateOf<String?>(null) }
     var platesFor by remember { mutableStateOf<Double?>(null) }
     var showCustom by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var focusMode by remember { mutableStateOf(WorkoutViewPrefs.focus(context)) }
+    var bar by remember { mutableStateOf<UndoBar?>(null) }
+    LaunchedEffect(bar?.key) { if (bar != null) { delay(5000); bar = null } }
+    /** Focus mode: the exercise just finished, waiting for the user to tap "Next". */
+    var finishedOrder by remember { mutableStateOf<Int?>(null) }
 
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     val blocks = remember(sets) { sets.groupBy { it.exerciseOrder }.toSortedMap().values.toList() }
-    val focused = sets.firstOrNull { it.id == focusId } ?: sets.firstOrNull { !it.completed }
+    val focused = sets.firstOrNull { it.id == focusId }
+        ?: finishedOrder?.let { o -> sets.lastOrNull { it.exerciseOrder == o } }
+        ?: sets.firstOrNull { !it.completed }
+    val waitingForNext = finishedOrder != null && sets.filter { it.exerciseOrder == finishedOrder }.let { b -> b.isNotEmpty() && b.all { it.completed } } && focusId == null
     val restLeft = restEndsAt?.let { it - now }?.takeIf { it > 0 }
 
     Column(
@@ -192,6 +203,20 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 }
             }
             Surface(
+                onClick = { focusMode = !focusMode; WorkoutViewPrefs.setFocus(context, focusMode); focusId = null; finishedOrder = null },
+                shape = RoundedCornerShape(12.dp),
+                color = Focus.Control,
+                modifier = Modifier.padding(end = 8.dp).size(44.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (focusMode) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.ViewAgenda,
+                        contentDescription = if (focusMode) tr("Show as checklist") else tr("Show one set at a time"),
+                        tint = Focus.Text,
+                    )
+                }
+            }
+            Surface(
                 onClick = { showSafety = true },
                 shape = RoundedCornerShape(12.dp),
                 color = Focus.Control,
@@ -218,6 +243,16 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (!focusMode) {
+                if (restLeft != null) CompactRest(restLeft, onAdd = { vm.extendRest(30) }, onSkip = { vm.skipRest() })
+                if (sets.isEmpty()) {
+                    Text(tr("Add an exercise to start. I'll fill in the weights from your history."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
+                }
+                ChecklistBody(
+                    vm = vm, sets = sets, blocks = blocks, byId = byId, notes = notes,
+                    onSwap = { swapRef = it }, onHowTo = { howTo = it }, onPlates = { platesFor = it }, onBar = { bar = it },
+                )
+            } else {
             if (restLeft != null) {
                 RestRing(
                     leftMs = restLeft,
@@ -227,7 +262,28 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 )
             }
 
-            if (focused != null) {
+            if (waitingForNext && focused != null) {
+                val doneName = byId[focused.exerciseId]?.name ?: tr("Exercise")
+                val next = sets.firstOrNull { !it.completed }
+                Surface(shape = RoundedCornerShape(22.dp), color = Focus.Card) {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(tr("{0} done", doneName), style = MaterialTheme.typography.titleLarge, color = Focus.Done)
+                        Text(tr("All sets logged. Tap a set below to change it, or move on when you're ready."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
+                        if (next == null) {
+                            Text(tr("Tap Finish to save. Your coach will plan the next session from this."), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (next != null) {
+                            Button(
+                                onClick = { focusId = next.id; finishedOrder = null },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Focus.Accent, contentColor = Focus.OnAccent),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                            ) { Text(tr("Next: {0}", byId[next.exerciseId]?.name ?: tr("Next exercise")), style = MaterialTheme.typography.titleMedium) }
+                        }
+                        TextButton(onClick = { vm.addSet(focused.exerciseOrder); finishedOrder = null }) { Text(tr("+ Add another set"), color = Focus.Accent) }
+                    }
+                }
+            } else if (focused != null) {
                 val block = sets.filter { it.exerciseOrder == focused.exerciseOrder }
                 val ex = byId[focused.exerciseId]
                 val partner = focused.supersetGroup?.let { g ->
@@ -253,7 +309,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                         } else {
                             vm.logSet(logged)
                         }
-                        focusId = nextSetAfter(sets, focused)?.id
+                        // Stay on this exercise (or its superset partner). Never jump to a different
+                        // exercise by itself: when it's finished, show "Next" and let the user tap it.
+                        val n = nextSetAfter(sets, focused)
+                        val sameExercise = n != null && (n.exerciseOrder == focused.exerciseOrder ||
+                            (focused.supersetGroup != null && n.supersetGroup == focused.supersetGroup))
+                        if (sameExercise) { focusId = n!!.id; finishedOrder = null } else { focusId = null; finishedOrder = focused.exerciseOrder }
+                        bar = UndoBar(tr("{0}: set {1} logged", ex?.name ?: tr("Exercise"), block.indexOfFirst { it.id == focused.id } + 1), { vm.toggleSet(focused, false); focusId = focused.id; finishedOrder = null })
                     },
                     onUndo = { vm.toggleSet(focused, false) },
                     warmups = if (!focused.completed && block.firstOrNull()?.id == focused.id && block.none { it.completed } && ex != null) {
@@ -282,11 +344,12 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     name = byId[block.first().exerciseId]?.name ?: tr("Exercise"),
                     sets = block,
                     focusedId = focused?.id,
-                    onPick = { focusId = it.id },
+                    onPick = { focusId = it.id; finishedOrder = null },
                     onAddSet = { vm.addSet(block.first().exerciseOrder) },
                     onRemoveSet = { vm.removeLastSet(block.first().exerciseOrder) },
                     onRemove = { vm.removeExercise(block.first().exerciseOrder) },
                 )
+            }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
@@ -304,6 +367,16 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 }
             }
             Spacer(Modifier.height(12.dp))
+        }
+        bar?.let { b ->
+            Surface(color = Focus.Control, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(b.message, Modifier.weight(1f), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
+                    TextButton(onClick = { b.undo(); bar = null }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(tr("Undo"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
     }
 
@@ -384,6 +457,22 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     }
 }
 
+/** Slim rest timer for the checklist, so the list stays in view. */
+@Composable
+private fun CompactRest(leftMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Focus.Control) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp).semantics { contentDescription = tr("Rest, {0} left", fmtDuration(leftMs)) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(tr("Rest"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
+            Text(fmtDuration(leftMs), Modifier.weight(1f).padding(start = 10.dp), color = Focus.Accent, style = numberStyle(26))
+            TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 44.dp)) { Text("+30s", color = Focus.Text) }
+            TextButton(onClick = onSkip, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Skip"), color = Focus.Text) }
+        }
+    }
+}
+
 /** Next set to do: alternate within a superset, otherwise finish the current exercise first. */
 private fun nextSetAfter(sets: List<SetEntity>, current: SetEntity): SetEntity? {
     val remaining = sets.filter { !it.completed && it.id != current.id }
@@ -396,7 +485,7 @@ private fun nextSetAfter(sets: List<SetEntity>, current: SetEntity): SetEntity? 
 // ------------------------------------------------------------------ rest ring
 
 @Composable
-private fun RestRing(leftMs: Long, totalMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
+internal fun RestRing(leftMs: Long, totalMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
     val fraction = (leftMs.toFloat() / max(1L, totalMs)).coerceIn(0f, 1f)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
@@ -597,7 +686,7 @@ private fun FocusCard(
 }
 
 @Composable
-private fun Stepper(
+internal fun Stepper(
     label: String,
     value: String,
     onMinus: () -> Unit,
@@ -720,7 +809,7 @@ private fun OverviewBlock(
 // ------------------------------------------------------------------ dialogs
 
 @Composable
-private fun NumberDialog(title: String, initial: String, decimal: Boolean, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun NumberDialog(title: String, initial: String, decimal: Boolean, onDone: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -792,12 +881,12 @@ internal fun ExercisePickerDialog(
 }
 
 /** Barbell presses and squats: the lifts where getting stuck under the bar is the main risk. */
-private fun needsSpotter(ex: ExerciseEntity): Boolean =
+internal fun needsSpotter(ex: ExerciseEntity): Boolean =
     ex.equipType == EquipType.BARBELL && ex.isCompound &&
         ex.toInfo().pattern in setOf(Pattern.HORIZONTAL_PUSH, Pattern.SQUAT, Pattern.TRICEPS, Pattern.VERTICAL_PUSH)
 
 @Composable
-private fun DarkChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+internal fun DarkChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(10.dp), color = Focus.Control, modifier = Modifier.heightIn(min = 40.dp)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Focus.Text, modifier = Modifier.size(16.dp))

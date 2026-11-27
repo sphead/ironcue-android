@@ -121,6 +121,19 @@ class MainViewModel(
 
     /** Account → Delete account and all data: workouts, profile, feedback, account and consents. */
     fun deleteAllData(context: android.content.Context) = viewModelScope.launch {
+        // Delete the server account first: if that fails, keep everything so the user can try again.
+        accounts?.sessionToken?.let { token ->
+            when (val r = com.repwise.app.auth.IroncueApi.deleteAccount(token)) {
+                is com.repwise.app.auth.IroncueApi.Result.Ok -> Unit
+                is com.repwise.app.auth.IroncueApi.Result.Rejected ->
+                    if (r.code != 401) { _authMessage.value = tr("Couldn't delete your Ironcue account. Please try again."); return@launch }
+                com.repwise.app.auth.IroncueApi.Result.Offline -> {
+                    _authMessage.value = tr("Connect to the internet to delete your Ironcue account, then try again. Nothing was deleted.")
+                    return@launch
+                }
+            }
+        }
+        _authMessage.value = null
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
         com.repwise.app.ui.PlatePrefs.clear(context)
@@ -156,8 +169,25 @@ class MainViewModel(
         _authMessage.value = null
         when (val r = GoogleAuth.signIn(activityContext)) {
             is SignInResult.Success -> {
-                accounts?.save(r.account)
-                onDone()
+                val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
+                when (val api = com.repwise.app.auth.IroncueApi.signInWithGoogle(r.idToken, device)) {
+                    is com.repwise.app.auth.IroncueApi.Result.Ok -> {
+                        accounts?.sessionToken = api.value.token
+                        accounts?.save(r.account)
+                        onDone()
+                    }
+                    is com.repwise.app.auth.IroncueApi.Result.Rejected -> {
+                        GoogleAuth.signOut(activityContext)
+                        _authMessage.value = tr("Ironcue couldn't confirm your Google sign-in. Please try again.")
+                    }
+                    com.repwise.app.auth.IroncueApi.Result.Offline -> {
+                        // Still signed in on this phone; the server account is created next time you sign in online.
+                        accounts?.sessionToken = null
+                        accounts?.save(r.account)
+                        _authMessage.value = tr("Signed in on this phone. No connection to Ironcue right now, so sign in again later to link your account.")
+                        onDone()
+                    }
+                }
             }
             is SignInResult.Failed -> _authMessage.value = r.message
             SignInResult.Cancelled -> Unit
@@ -165,6 +195,7 @@ class MainViewModel(
     }
 
     fun signOut(context: android.content.Context) = viewModelScope.launch {
+        accounts?.sessionToken?.let { com.repwise.app.auth.IroncueApi.signOut(it) }   // best effort
         GoogleAuth.signOut(context)
         accounts?.clear()
     }

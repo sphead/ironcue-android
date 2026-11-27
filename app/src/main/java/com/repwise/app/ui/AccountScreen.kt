@@ -304,7 +304,8 @@ fun AccountScreen(
             text = {
                 Text(
                     tr("This permanently deletes your profile, workouts and feedback from this phone, ") +
-                        tr("removes your consents and signs you out. It can't be undone."),
+                        tr("removes your consents and signs you out. It can't be undone.") +
+                        (if (account != null) "\n\n" + tr("Your Ironcue account (your name and email on our server) is deleted too.") else ""),
                 )
             },
             confirmButton = {

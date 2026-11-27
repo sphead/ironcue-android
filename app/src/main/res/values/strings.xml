@@ -5,6 +5,6 @@
       (Google Cloud Console → APIs & Services → Credentials). See README "Google sign-in setup".
       Leave empty and the app hides Google sign-in and works fully offline.
     -->
-    <string name="google_web_client_id" translatable="false"></string>
+    <string name="google_web_client_id" translatable="false">355480282137-t2fosd6n757tgnj9kbjaiiq55791a96k.apps.googleusercontent.com</string>
     <string name="ironcue_widget_description">Today\'s workout and your weekly goal</string>
 </resources>

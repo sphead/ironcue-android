@@ -45,6 +45,11 @@ class AccountStore(context: Context) {
         _account.value = a
     }
 
+    /** Ironcue server session (null if the server couldn't be reached at sign-in). Kept out of backups. */
+    var sessionToken: String?
+        get() = prefs.getString("session", null)
+        set(v) { prefs.edit().putString("session", v).apply() }
+
     /** Sign out: back to the login screen. */
     fun clear() {
         prefs.edit().clear().apply()
@@ -66,8 +71,8 @@ sealed interface SignInResult {
  * and paste its client ID into res/values/strings.xml → google_web_client_id. Also create an
  * "Android" OAuth client with this app's package name and your signing SHA-1.
  *
- * The ID token is returned so a future backend can verify it (for cloud backup / sync).
- * Today the app only uses it to know who you are; all data stays on the phone.
+ * The ID token is sent once to api.ironcue.app, which verifies it with Google and returns an Ironcue
+ * session. Workouts stay on the phone.
  */
 object GoogleAuth {
 

@@ -1,0 +1,287 @@
+package com.repwise.app.partner
+
+import android.content.Context
+import com.repwise.app.auth.AccountStore
+import com.repwise.app.auth.IroncueApi
+import com.repwise.app.auth.IroncueApi.Result
+import com.repwise.app.engine.tr
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+data class PartnerState(
+    val signedIn: Boolean = false,
+    val loading: Boolean = false,
+    val myId: String? = null,
+    val partner: IroncueApi.Partner? = null,
+    val invite: IroncueApi.Invite? = null,
+    val feed: List<IroncueApi.FeedItem> = emptyList(),
+    /** An open "train together" session you can join (started by either of you). */
+    val liveAvailable: IroncueApi.LiveSession? = null,
+    val message: String? = null,
+    val busy: Boolean = false,
+)
+
+/** Something that happened in a live session (a set logged, a cheer…), from either person. */
+data class LiveEvent(
+    val type: String, val userId: String, val name: String, val at: Long,
+    val exercise: String? = null, val set: Int? = null, val weightKg: Double? = null, val reps: Int? = null,
+    val seconds: Int? = null, val sets: Int? = null, val volumeKg: Double? = null, val emoji: String? = null,
+)
+
+data class LiveState(
+    val session: IroncueApi.LiveSession,
+    val connected: Boolean = false,
+    val online: Set<String> = emptySet(),
+    val events: List<LiveEvent> = emptyList(),
+)
+
+/**
+ * Partner mode on this phone: linking, the shared feed and couple goal, and live "train together"
+ * sessions (a WebSocket to api.ironcue.app that reconnects on its own if the gym Wi-Fi drops).
+ */
+class PartnerManager(context: Context, private val accounts: AccountStore) {
+    private val prefs = context.getSharedPreferences("partner", Context.MODE_PRIVATE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).build()
+
+    private val _state = MutableStateFlow(PartnerState())
+    val state: StateFlow<PartnerState> = _state.asStateFlow()
+
+    private val _live = MutableStateFlow<LiveState?>(null)
+    val live: StateFlow<LiveState?> = _live.asStateFlow()
+
+    private var socket: WebSocket? = null
+    private var reconnect: Job? = null
+    private var poller: Job? = null
+
+    private val token get() = accounts.sessionToken
+
+    fun refresh() = scope.launch { load() }
+
+    private suspend fun load() {
+        val t = token
+        if (t == null) { _state.value = PartnerState(signedIn = false); return }
+        _state.update { it.copy(signedIn = true, loading = true) }
+        val myId = accounts.userId ?: (IroncueApi.me(t) as? Result.Ok)?.value?.also { accounts.userId = it }
+        val partners = IroncueApi.partners(t)
+        if (partners is Result.Rejected && partners.code == 401) {
+            _state.update { it.copy(loading = false, message = tr("Sign in again to use partner mode.")) }
+            return
+        }
+        val partner = (partners as? Result.Ok)?.value?.firstOrNull()
+        val feed = if (partner != null) (IroncueApi.feed(t) as? Result.Ok)?.value else emptyList()
+        val current = if (partner != null) (IroncueApi.currentLive(t) as? Result.Ok)?.value else null
+        _state.update {
+            it.copy(
+                loading = false, myId = myId, partner = partner ?: if (partners is Result.Ok) null else it.partner,
+                invite = if (partner != null) null else it.invite, feed = feed ?: it.feed, liveAvailable = current,
+                message = if (partners == Result.Offline) tr("No connection. Partner updates will show when you're back online.") else null,
+            )
+        }
+        if (partner != null) prefs.edit().putLong("linkedAt", partner.since).apply()
+        // Rejoin a session you were in (app restarted, phone locked…).
+        if (current != null && _live.value == null && prefs.getString("joined", null) == current.id) join(current)
+        if (current == null && _live.value != null) leave(end = false)
+    }
+
+    /** While the app is open: look for a partner's new session every 30 s. */
+    fun startPolling() {
+        if (poller?.isActive == true || token == null) return
+        poller = scope.launch {
+            while (isActive) {
+                if (_state.value.partner != null) {
+                    token?.let { t -> (IroncueApi.currentLive(t) as? Result.Ok)?.let { r -> _state.update { it.copy(liveAvailable = r.value) } } }
+                }
+                delay(30_000)
+            }
+        }
+    }
+
+    fun stopPolling() { poller?.cancel(); poller = null }
+
+    fun clearMessage() = _state.update { it.copy(message = null) }
+
+    fun createInvite() = action { t ->
+        when (val r = IroncueApi.createInvite(t)) {
+            is Result.Ok -> _state.update { it.copy(invite = r.value) }
+            is Result.Rejected -> if (r.code == 409) load() else fail()
+            Result.Offline -> offline()
+        }
+    }
+
+    fun accept(code: String) = action { t ->
+        when (val r = IroncueApi.acceptInvite(t, code.trim())) {
+            is Result.Ok -> { _state.update { it.copy(partner = r.value, invite = null) }; load() }
+            is Result.Rejected -> _state.update {
+                it.copy(message = when (r.code) {
+                    409 -> tr("One of you is already linked with a partner. Unlink first, then try again.")
+                    else -> tr("That code didn't work. Check it, or ask your partner for a new one (codes last 24 hours).")
+                })
+            }
+            Result.Offline -> offline()
+        }
+    }
+
+    fun unlink() = action { t ->
+        val p = _state.value.partner ?: return@action
+        when (IroncueApi.unlink(t, p.id)) {
+            is Result.Ok -> { leave(end = false); _state.update { it.copy(partner = null, feed = emptyList(), liveAvailable = null) } }
+            is Result.Rejected -> fail()
+            Result.Offline -> offline()
+        }
+    }
+
+    fun setWeeklyGoal(goal: Int) = action { t ->
+        val p = _state.value.partner ?: return@action
+        val g = goal.coerceIn(1, 28)
+        _state.update { it.copy(partner = p.copy(weeklyGoal = g)) }
+        if (IroncueApi.setWeeklyGoal(t, p.id, g) !is Result.Ok) { _state.update { it.copy(partner = p) }; fail() }
+    }
+
+    /** Shares a finished workout's summary with your partner (only stored while you have one). */
+    fun postSummary(summary: JSONObject) {
+        if (_state.value.partner == null) return
+        val t = token ?: return
+        scope.launch { if (IroncueApi.putActivity(t, summary) is Result.Ok) load() }
+    }
+
+    fun deleteSummary(startedAt: Long) {
+        if (_state.value.partner == null) return
+        val t = token ?: return
+        scope.launch { IroncueApi.deleteActivity(t, startedAt) }
+    }
+
+    // ---------------------------------------------------------------- live
+
+    fun startLive(title: String, plan: List<IroncueApi.LivePlanItem>, onStarted: (IroncueApi.LiveSession) -> Unit = {}) = action { t ->
+        when (val r = IroncueApi.startLive(t, title, plan)) {
+            is Result.Ok -> { _state.update { it.copy(liveAvailable = r.value) }; join(r.value); onStarted(r.value) }
+            is Result.Rejected -> fail()
+            Result.Offline -> offline()
+        }
+    }
+
+    fun join(session: IroncueApi.LiveSession) {
+        val t = token ?: return
+        if (_live.value?.session?.id == session.id && socket != null) return
+        socket?.close(1000, "switch")
+        prefs.edit().putString("joined", session.id).apply()
+        _live.value = LiveState(session)
+        connect(session, t, attempt = 0)
+    }
+
+    private fun connect(session: IroncueApi.LiveSession, t: String, attempt: Int) {
+        val req = Request.Builder().url("${IroncueApi.BASE.replace("https", "wss")}/v1/live/${session.id}/ws")
+            .header("authorization", "Bearer $t").build()
+        socket = http.newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                _live.update { it?.copy(connected = true) }
+            }
+
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (text == "pong") return
+                val o = runCatching { JSONObject(text) }.getOrNull() ?: return
+                when (o.optString("type")) {
+                    "snapshot" -> {
+                        val evs = o.optJSONArray("events")
+                        val list = if (evs == null) emptyList() else (0 until evs.length()).mapNotNull { evs.optJSONObject(it)?.let(::event) }
+                        _live.update { it?.copy(events = list, online = online(o)) }
+                    }
+                    "event" -> o.optJSONObject("event")?.let(::event)?.let { e -> _live.update { it?.copy(events = (it.events + e).takeLast(3000)) } }
+                    "presence" -> _live.update { it?.copy(online = online(o)) }
+                }
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = dropped(webSocket, session, t, attempt, code)
+            override fun onFailure(webSocket: WebSocket, t2: Throwable, response: Response?) =
+                dropped(webSocket, session, t, attempt, response?.code ?: 0)
+        })
+    }
+
+    private fun dropped(ws: WebSocket, session: IroncueApi.LiveSession, t: String, attempt: Int, code: Int) {
+        if (ws != socket) return            // an old socket we replaced
+        _live.update { it?.copy(connected = false) }
+        if (_live.value?.session?.id != session.id) return
+        if (code == 404 || code == 410 || code == 401) { leave(end = false); return }   // session over or not ours
+        reconnect?.cancel()
+        reconnect = scope.launch {
+            delay(listOf(1_000L, 2_000L, 5_000L, 10_000L)[attempt.coerceAtMost(3)])
+            if (_live.value?.session?.id == session.id) connect(session, t, attempt + 1)
+        }
+    }
+
+    /** Leaves the session on this phone; [end] also closes it for both (when you finish). */
+    fun leave(end: Boolean) {
+        val s = _live.value?.session
+        prefs.edit().remove("joined").apply()
+        reconnect?.cancel()
+        val ws = socket
+        socket = null
+        _live.value = null
+        ws?.close(1000, "bye")
+        if (end && s != null) token?.let { t -> scope.launch { IroncueApi.endLive(t, s.id); _state.update { it.copy(liveAvailable = null) } } }
+    }
+
+    fun sendSet(exercise: String, set: Int, weightKg: Double, reps: Int) =
+        send(JSONObject().put("type", "set").put("exercise", exercise).put("set", set).put("weightKg", weightKg).put("reps", reps))
+
+    fun sendUnset(exercise: String, set: Int) = send(JSONObject().put("type", "unset").put("exercise", exercise).put("set", set))
+    fun sendRest(seconds: Int) = send(JSONObject().put("type", "rest").put("seconds", seconds))
+    fun sendFinish(sets: Int, volumeKg: Double) = send(JSONObject().put("type", "finish").put("sets", sets).put("volumeKg", volumeKg))
+    fun cheer(emoji: String) = send(JSONObject().put("type", "cheer").put("emoji", emoji))
+
+    private fun send(o: JSONObject) { socket?.send(o.toString()) }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun action(block: suspend (String) -> Unit) {
+        val t = token ?: return
+        scope.launch {
+            _state.update { it.copy(busy = true, message = null) }
+            try { block(t) } finally { _state.update { it.copy(busy = false) } }
+        }
+    }
+
+    private fun fail() = _state.update { it.copy(message = tr("Something went wrong. Please try again.")) }
+    private fun offline() = _state.update { it.copy(message = tr("No connection. Try again when you're online.")) }
+
+    private fun online(o: JSONObject): Set<String> = o.optJSONArray("online")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
+
+    private fun event(o: JSONObject) = LiveEvent(
+        type = o.optString("type"), userId = o.optString("userId"), name = o.optString("name"), at = o.optLong("at"),
+        exercise = o.optString("exercise").takeIf { it.isNotEmpty() }, set = o.optInt("set").takeIf { o.has("set") },
+        weightKg = o.optDouble("weightKg").takeIf { o.has("weightKg") }, reps = o.optInt("reps").takeIf { o.has("reps") },
+        seconds = o.optInt("seconds").takeIf { o.has("seconds") }, sets = o.optInt("sets").takeIf { o.has("sets") },
+        volumeKg = o.optDouble("volumeKg").takeIf { o.has("volumeKg") }, emoji = o.optString("emoji").takeIf { it.isNotEmpty() },
+    )
+
+    val linkedAt: Long get() = prefs.getLong("linkedAt", 0)
+
+    /** Sign out / account deleted. */
+    fun reset() {
+        leave(end = false)
+        stopPolling()
+        prefs.edit().clear().apply()
+        _state.value = PartnerState()
+    }
+
+    companion object {
+        val CHEERS = listOf("🔥", "💪", "👏", "😅", "⏱️")
+    }
+}

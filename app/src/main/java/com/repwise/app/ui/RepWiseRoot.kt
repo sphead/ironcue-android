@@ -66,6 +66,7 @@ private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
 private const val ROUTE_TROPHIES = "trophies"
 private const val ROUTE_BODY = "body"
 private const val ROUTE_PLATES = "plates"
+private const val ROUTE_PARTNER = "partner"
 
 @Composable
 fun RepWiseRoot(vm: MainViewModel) {
@@ -225,6 +226,14 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PLATES) { key(useLbs) { PlateCalculatorScreen(onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
+            composable(ROUTE_PARTNER) {
+                PartnerScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onSignIn = { vm.signInWithGoogle(context) },
+                    onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
+                )
+            }
             composable(ROUTE_HEALTH_CHECK) {
                 val lastAdvised by vm.clearanceAdvised.collectAsStateWithLifecycle()
                 HealthCheckScreen(
@@ -254,6 +263,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onBack = { nav.popBackStack() },
                     onTrainingSettings = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onPlateCalculator = { nav.navigate(ROUTE_PLATES) },
+                    onPartner = { nav.navigate(ROUTE_PARTNER) },
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },

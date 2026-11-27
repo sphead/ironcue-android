@@ -11,7 +11,7 @@ import java.net.URL
 object IroncueApi {
     const val BASE = "https://api.ironcue.app"
 
-    data class Session(val token: String, val name: String?, val email: String?)
+    data class Session(val token: String, val userId: String, val name: String?, val email: String?)
 
     sealed interface Result<out T> {
         data class Ok<T>(val value: T) : Result<T>
@@ -27,6 +27,7 @@ object IroncueApi {
             val user = body.optJSONObject("user")
             Session(
                 token = body.getString("token"),
+                userId = user?.optString("id").orEmpty(),
                 name = user?.optString("name")?.takeIf { it.isNotBlank() },
                 email = user?.optString("email")?.takeIf { it.isNotBlank() && it != "null" },
             )
@@ -36,6 +37,73 @@ object IroncueApi {
 
     /** Permanently deletes the account on the server. */
     suspend fun deleteAccount(token: String): Result<Unit> = call("DELETE", "/v1/account", token, null) { }
+
+    // ---------------------------------------------------------------- partner mode
+
+    data class Partner(val id: String, val name: String, val since: Long, val weeklyGoal: Int)
+    data class Invite(val code: String, val expiresAt: Long)
+    data class FeedExercise(val name: String, val sets: Int, val best: String)
+    data class FeedItem(
+        val userId: String, val startedAt: Long, val finishedAt: Long, val title: String, val minutes: Int, val sets: Int,
+        val volumeKg: Double, val exercises: List<FeedExercise>, val records: List<String>,
+    )
+    data class LivePlanItem(val exercise: String, val sets: Int)
+    data class LiveSession(val id: String, val hostId: String, val hostName: String, val title: String, val plan: List<LivePlanItem>, val createdAt: Long)
+
+    suspend fun me(token: String): Result<String> = call("GET", "/v1/me", token, null) { it.getJSONObject("user").getString("id") }
+
+    suspend fun partners(token: String): Result<List<Partner>> = call("GET", "/v1/partners", token, null) { body ->
+        body.getJSONArray("partners").objects().map { Partner(it.getString("id"), it.optString("name"), it.optLong("since"), it.optInt("weeklyGoal", 6)) }
+    }
+
+    suspend fun createInvite(token: String): Result<Invite> = call("POST", "/v1/partners/invite", token, JSONObject()) {
+        Invite(it.getString("code"), it.getLong("expiresAt"))
+    }
+
+    /** Rejected codes: 400 = wrong/expired/own code, 409 = one of you already has a partner. */
+    suspend fun acceptInvite(token: String, code: String): Result<Partner> =
+        call("POST", "/v1/partners/accept", token, JSONObject().put("code", code)) { body ->
+            body.getJSONObject("partner").let { Partner(it.getString("id"), it.optString("name"), it.optLong("since"), it.optInt("weeklyGoal", 6)) }
+        }
+
+    suspend fun unlink(token: String, partnerId: String): Result<Unit> = call("DELETE", "/v1/partners/$partnerId", token, null) { }
+
+    suspend fun setWeeklyGoal(token: String, partnerId: String, goal: Int): Result<Unit> =
+        call("PUT", "/v1/partners/$partnerId/goal", token, JSONObject().put("weeklyGoal", goal)) { }
+
+    suspend fun putActivity(token: String, summary: JSONObject): Result<Unit> = call("PUT", "/v1/activity", token, summary) { }
+
+    suspend fun deleteActivity(token: String, startedAt: Long): Result<Unit> = call("DELETE", "/v1/activity/$startedAt", token, null) { }
+
+    suspend fun feed(token: String): Result<List<FeedItem>> = call("GET", "/v1/feed", token, null) { body ->
+        body.getJSONArray("items").objects().map { o ->
+            FeedItem(
+                o.getString("userId"), o.getLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
+                o.optDouble("volumeKg", 0.0),
+                o.optJSONArray("exercises")?.objects()?.map { FeedExercise(it.optString("name"), it.optInt("sets"), it.optString("best")) } ?: emptyList(),
+                o.optJSONArray("records")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+            )
+        }
+    }
+
+    suspend fun startLive(token: String, title: String, plan: List<LivePlanItem>): Result<LiveSession> =
+        call("POST", "/v1/live", token, JSONObject().put("title", title).put("plan", org.json.JSONArray(plan.map { JSONObject().put("exercise", it.exercise).put("sets", it.sets) }))) {
+            liveSession(it.getJSONObject("session"))
+        }
+
+    suspend fun currentLive(token: String): Result<LiveSession?> = call("GET", "/v1/live/current", token, null) { body ->
+        body.optJSONObject("session")?.let(::liveSession)
+    }
+
+    suspend fun endLive(token: String, id: String): Result<Unit> = call("POST", "/v1/live/$id/end", token, JSONObject()) { }
+
+    private fun liveSession(o: JSONObject) = LiveSession(
+        o.getString("id"), o.getString("hostId"), o.optString("hostName"), o.optString("title"),
+        o.optJSONArray("plan")?.objects()?.map { LivePlanItem(it.getString("exercise"), it.optInt("sets", 3)) } ?: emptyList(),
+        o.optLong("createdAt"),
+    )
+
+    private fun org.json.JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 
     data class BackupMeta(val version: Int, val updatedAt: Long)
 

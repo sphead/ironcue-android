@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -108,7 +109,57 @@ class MainViewModel(
     private val training: TrainingStore? = null,
     private val billing: com.repwise.app.billing.ProBilling? = null,
     private val backup: com.repwise.app.sync.BackupManager? = null,
+    private val partner: com.repwise.app.partner.PartnerManager? = null,
 ) : ViewModel() {
+
+    // ---------------------------------------------------------------- partner mode
+
+    val partnerState: StateFlow<com.repwise.app.partner.PartnerState> =
+        partner?.state ?: MutableStateFlow(com.repwise.app.partner.PartnerState())
+    val liveState: StateFlow<com.repwise.app.partner.LiveState?> = partner?.live ?: MutableStateFlow(null)
+    val partnerLinkedAt: Long get() = partner?.linkedAt ?: 0
+
+    fun refreshPartner() { partner?.refresh() }
+    fun createPartnerInvite() { partner?.createInvite() }
+    fun acceptPartnerInvite(code: String) { partner?.accept(code) }
+    fun unlinkPartner() { partner?.unlink() }
+    fun setCoupleGoal(goal: Int) { partner?.setWeeklyGoal(goal) }
+    fun clearPartnerMessage() { partner?.clearMessage() }
+    fun cheer(emoji: String) { partner?.cheer(emoji) }
+    fun leaveLive() { partner?.leave(end = false) }
+
+    /** English (or custom) name, so the partner's app can show it in their language. */
+    private fun canonicalName(exerciseId: Long): String? = exercises.value.firstOrNull { it.id == exerciseId }?.let {
+        if (it.isCustom) it.name else com.repwise.app.engine.I18n.english(it.name)
+    }
+
+    /** Starts today's workout if none is running, then opens a live session for both of you. */
+    fun startTrainTogether(onStarted: () -> Unit) = viewModelScope.launch {
+        if (activeWorkout.value == null) {
+            val p = _plan.value
+            if (p != null) repo.startFromPlan(p) else repo.startEmpty()
+        }
+        val sets = kotlinx.coroutines.withTimeoutOrNull(3_000) { activeSets.first { it.isNotEmpty() } } ?: activeSets.value
+        val plan = sets.groupBy { it.exerciseOrder }.toSortedMap().values.mapNotNull { g ->
+            canonicalName(g.first().exerciseId)?.let { com.repwise.app.auth.IroncueApi.LivePlanItem(it, g.size) }
+        }
+        val title = kotlinx.coroutines.withTimeoutOrNull(1_000) { activeWorkout.first { it != null } }?.title ?: tr("Train together")
+        partner?.startLive(title, plan) { viewModelScope.launch { onStarted() } }
+    }
+
+    /** Joins your partner's session: same exercises in the same order; your coach sets your own weights. */
+    fun joinTrainTogether(session: com.repwise.app.auth.IroncueApi.LiveSession, onJoined: () -> Unit) = viewModelScope.launch {
+        if (activeWorkout.value == null) {
+            repo.startEmpty()
+            val w = kotlinx.coroutines.withTimeoutOrNull(3_000) { activeWorkout.first { it != null } }
+            if (w != null) {
+                val byName = exercises.value.associateBy { canonicalName(it.id)?.lowercase() }
+                for (item in session.plan) byName[item.exercise.lowercase()]?.let { repo.addExercise(w.id, it.id) }
+            }
+        }
+        partner?.join(session)
+        onJoined()
+    }
 
     // ---------------------------------------------------------------- backup
 
@@ -145,6 +196,7 @@ class MainViewModel(
         }
         _authMessage.value = null
         backup?.reset(clearTombstones = true)
+        partner?.reset()
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
         com.repwise.app.ui.PlatePrefs.clear(context)
@@ -184,9 +236,11 @@ class MainViewModel(
                 when (val api = com.repwise.app.auth.IroncueApi.signInWithGoogle(r.idToken, device)) {
                     is com.repwise.app.auth.IroncueApi.Result.Ok -> {
                         accounts?.sessionToken = api.value.token
+                        accounts?.userId = api.value.userId.takeIf { it.isNotBlank() }
                         accounts?.save(r.account)
                         backup?.reset()
                         backup?.syncSoon(0)   // restores a previous backup on a new phone
+                        partner?.refresh()
                         onDone()
                     }
                     is com.repwise.app.auth.IroncueApi.Result.Rejected -> {
@@ -211,6 +265,7 @@ class MainViewModel(
         backup?.sync()   // last backup before signing out
         accounts?.sessionToken?.let { com.repwise.app.auth.IroncueApi.signOut(it) }   // best effort
         backup?.reset()
+        partner?.reset()
         GoogleAuth.signOut(context)
         accounts?.clear()
     }
@@ -503,6 +558,9 @@ class MainViewModel(
 
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         repo.updateSet(set.copy(completed = checked))
+        if (liveState.value != null) canonicalName(set.exerciseId)?.let { name ->
+            if (checked) partner?.sendSet(name, set.setIndex + 1, set.weightKg, set.reps) else partner?.sendUnset(name, set.setIndex + 1)
+        }
         if (checked) {
             val compound = exercises.value.firstOrNull { it.id == set.exerciseId }?.isCompound == true
             val rest = when {
@@ -512,6 +570,7 @@ class MainViewModel(
             }
             _restEndsAt.value = System.currentTimeMillis() + rest
             _restTotalMs.value = rest
+            if (liveState.value != null) partner?.sendRest((rest / 1000).toInt())
         }
     }
 
@@ -550,6 +609,16 @@ class MainViewModel(
                     tr("{0} · {1} sets · {2}", names[g.first().exerciseId] ?: tr("Exercise"), g.size, bt)
                 }
                 val volume = done.sumOf { it.weightKg * it.reps }
+                if (liveState.value != null) { partner?.sendFinish(done.size, volume); partner?.leave(end = false) }
+                partner?.postSummary(org.json.JSONObject()
+                    .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
+                    .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
+                    .put("exercises", org.json.JSONArray(done.groupBy { it.exerciseOrder }.toSortedMap().values.take(20).map { g ->
+                        val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
+                        org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
+                            .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
+                    }))
+                    .put("records", org.json.JSONArray(records.take(10).map { it.text })))
                 _celebration.value = Celebration(
                     records,
                     ShareSummary(w.title, tr("{0} min · {1} sets · {2}", minutes, done.size, Units.whole(volume)), lines.take(6), records.map { it.text }),
@@ -594,7 +663,7 @@ class MainViewModel(
         _restEndsAt.value = null
     }
 
-    fun deleteWorkout(id: Long) = viewModelScope.launch { repo.deleteWorkout(id) }
+    fun deleteWorkout(id: Long) = viewModelScope.launch { repo.deleteWorkout(id)?.let { partner?.deleteSummary(it) } }
     // ---------------------------------------------------------------- v0.8: Pro, programs, goals, streaks, recap
 
 

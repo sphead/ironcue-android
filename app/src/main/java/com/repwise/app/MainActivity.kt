@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels {
         val app = application as RepWiseApp
-        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training, app.billing, app.backup) } }
+        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training, app.billing, app.backup, app.partner) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,10 +71,13 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         com.repwise.app.notify.Notifier.cancelRest(this)
         (application as RepWiseApp).backup.syncSoon()   // bring in changes from other phones
+        (application as RepWiseApp).partner.refresh()
+        (application as RepWiseApp).partner.startPolling()
     }
 
     override fun onStop() {
         (application as RepWiseApp).backup.syncSoon()   // back up what was done in this visit
+        (application as RepWiseApp).partner.stopPolling()
         super.onStop()
         // Leaving the app: line up reminders from the latest data, and ping when a running rest ends.
         com.repwise.app.notify.Notifier.scheduleRest(this, vm.restEndsAt.value)

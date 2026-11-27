@@ -16,6 +16,7 @@ class RepWiseApp : Application() {
     val training: com.repwise.app.data.TrainingStore by lazy { com.repwise.app.data.TrainingStore(this) }
     val startingModel: StartingWeightModel by lazy { StartingWeightModel(this) }
     val billing: com.repwise.app.billing.ProBilling by lazy { com.repwise.app.billing.ProBilling(this) }
+    val partner: com.repwise.app.partner.PartnerManager by lazy { com.repwise.app.partner.PartnerManager(this, accounts) }
     val backup: com.repwise.app.sync.BackupManager by lazy { com.repwise.app.sync.BackupManager(this, repository, training, accounts) }
 
     override fun onCreate() {

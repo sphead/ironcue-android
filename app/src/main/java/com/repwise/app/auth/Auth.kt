@@ -45,6 +45,11 @@ class AccountStore(context: Context) {
         _account.value = a
     }
 
+    /** The Ironcue account id (from the server). */
+    var userId: String?
+        get() = prefs.getString("userId", null)
+        set(v) { prefs.edit().putString("userId", v).apply() }
+
     /** Ironcue server session (null if the server couldn't be reached at sign-in). Kept out of backups. */
     var sessionToken: String?
         get() = prefs.getString("session", null)

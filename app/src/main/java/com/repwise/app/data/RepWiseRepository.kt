@@ -259,9 +259,12 @@ class RepWiseRepository(
         }
     }
 
-    suspend fun deleteWorkout(workoutId: Long) {
-        dao.workoutOnce(workoutId)?.let { if (it.finishedAt != null && !it.isSample) com.repwise.app.sync.Tombstones.add(com.repwise.app.engine.BackupMerge.workoutKey(it.startedAt)) }
+    /** Returns the deleted workout's start time (its key for backup and partner sharing). */
+    suspend fun deleteWorkout(workoutId: Long): Long? {
+        val w = dao.workoutOnce(workoutId)
+        w?.let { if (it.finishedAt != null && !it.isSample) com.repwise.app.sync.Tombstones.add(com.repwise.app.engine.BackupMerge.workoutKey(it.startedAt)) }
         dao.deleteWorkout(workoutId)
+        return w?.startedAt
     }
 
     // ---- past workouts (edit after the fact)

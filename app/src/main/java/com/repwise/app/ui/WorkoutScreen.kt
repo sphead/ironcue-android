@@ -93,7 +93,10 @@ fun WorkoutScreen(vm: MainViewModel, onFinished: () -> Unit, onGoToCoach: () -> 
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val w = active
     if (w == null) {
-        NoActiveWorkout(onGoToCoach = onGoToCoach, onStartEmpty = { vm.startEmptyWorkout() })
+        Column(Modifier.fillMaxSize().background(Brand.Page)) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { JoinLiveCard(vm, onJoined = {}) }
+            Box(Modifier.weight(1f)) { NoActiveWorkout(onGoToCoach = onGoToCoach, onStartEmpty = { vm.startEmptyWorkout() }) }
+        }
     } else {
         FocusWorkout(vm, w, onFinished)
     }
@@ -243,6 +246,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            LiveStrip(vm)
             if (!focusMode) {
                 if (restLeft != null) CompactRest(restLeft, onAdd = { vm.extendRest(30) }, onSkip = { vm.skipRest() })
                 if (sets.isEmpty()) {

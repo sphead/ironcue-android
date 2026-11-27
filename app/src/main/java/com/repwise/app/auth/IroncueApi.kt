@@ -105,6 +105,18 @@ object IroncueApi {
 
     private fun org.json.JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 
+    data class ProStatus(val pro: Boolean, val expiresAt: Long?)
+
+    suspend fun proStatus(token: String): Result<ProStatus> = call("GET", "/v1/pro", token, null) {
+        ProStatus(it.optBoolean("pro"), if (it.isNull("expiresAt")) null else it.optLong("expiresAt"))
+    }
+
+    /** The server checks the purchase with Google Play and links it to this account. */
+    suspend fun linkGooglePurchase(token: String, purchaseToken: String): Result<ProStatus> =
+        call("POST", "/v1/pro/google", token, JSONObject().put("purchaseToken", purchaseToken)) {
+            ProStatus(it.optBoolean("pro"), if (it.isNull("expiresAt")) null else it.optLong("expiresAt"))
+        }
+
     data class BackupMeta(val version: Int, val updatedAt: Long)
 
     /** null = no backup yet. */

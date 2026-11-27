@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         (application as RepWiseApp).backup.syncSoon()   // bring in changes from other phones
         (application as RepWiseApp).partner.refresh()
         (application as RepWiseApp).partner.startPolling()
+        (application as RepWiseApp).billing.refreshServerPro()
     }
 
     override fun onStop() {

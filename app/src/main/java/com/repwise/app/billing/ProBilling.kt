@@ -14,6 +14,7 @@ import com.android.billingclient.api.PurchasesUpdatedListener
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -22,7 +23,51 @@ import kotlinx.coroutines.flow.asStateFlow
  * each with a 7-day free-trial offer. Set these up in Play Console > Monetize > Subscriptions.
  * Prices come from Play, in the buyer's currency (set lower regional prices there).
  */
-class ProBilling(context: Context) : PurchasesUpdatedListener {
+class ProBilling(context: Context, private val accounts: com.repwise.app.auth.AccountStore? = null) : PurchasesUpdatedListener {
+
+    private val prefs = context.getSharedPreferences("pro", Context.MODE_PRIVATE)
+    private val io = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
+    /** Pro according to the Ironcue server (follows your account to other phones). Cached for offline use. */
+    private val _serverPro = MutableStateFlow(prefs.getLong("serverUntil", 0) > System.currentTimeMillis())
+    val serverPro: StateFlow<Boolean> = _serverPro.asStateFlow()
+
+    /** Asks the server for this account's Pro status (on app start and after a purchase). */
+    fun refreshServerPro() {
+        val token = accounts?.sessionToken ?: return
+        io.launch {
+            val r = com.repwise.app.auth.IroncueApi.proStatus(token)
+            if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
+                val until = if (r.value.pro) r.value.expiresAt ?: 0 else 0
+                prefs.edit().putLong("serverUntil", until).apply()
+                _serverPro.value = until > System.currentTimeMillis()
+            } else if (r is com.repwise.app.auth.IroncueApi.Result.Rejected && r.code == 401) {
+                prefs.edit().remove("serverUntil").apply()
+                _serverPro.value = false
+            }
+        }
+    }
+
+    /** Signed out: Pro from the account no longer applies on this phone. */
+    fun clearServerPro() {
+        prefs.edit().remove("serverUntil").apply()
+        _serverPro.value = false
+    }
+
+    /** Sends Play purchases to the server, which checks them with Google and links them to the account. */
+    private fun sendToServer(purchases: List<Purchase>) {
+        val token = accounts?.sessionToken ?: return
+        if (purchases.isEmpty()) return
+        io.launch {
+            for (p in purchases) com.repwise.app.auth.IroncueApi.linkGooglePurchase(token, p.purchaseToken)
+            refreshServerPro()
+        }
+    }
+
+    /** Ties a purchase to the Ironcue account (Play's obfuscated account id): SHA-256 of "ironcue:<account id>". */
+    private fun accountTag(): String? = accounts?.userId?.let { id ->
+        java.security.MessageDigest.getInstance("SHA-256").digest("ironcue:$id".toByteArray()).joinToString("") { "%02x".format(it) }
+    }
 
     data class Plan(
         val basePlanId: String,
@@ -112,14 +157,16 @@ class ProBilling(context: Context) : PurchasesUpdatedListener {
     }
 
     fun buy(activity: Activity, plan: Plan) {
-        val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(
+        val builder = BillingFlowParams.newBuilder().setProductDetailsParamsList(
             listOf(
                 BillingFlowParams.ProductDetailsParams.newBuilder()
                     .setProductDetails(plan.details)
                     .setOfferToken(plan.offerToken)
                     .build(),
             ),
-        ).build()
+        )
+        accountTag()?.let { builder.setObfuscatedAccountId(it) }
+        val params = builder.build()
         client.launchBillingFlow(activity, params)
     }
 
@@ -153,6 +200,7 @@ class ProBilling(context: Context) : PurchasesUpdatedListener {
     private fun handle(purchases: List<Purchase>) {
         val active = purchases.filter { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
         _entitled.value = active.isNotEmpty()
+        sendToServer(active)
         active.filter { !it.isAcknowledged }.forEach { p ->
             // Unacknowledged purchases are refunded by Play after 3 days.
             client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) {}

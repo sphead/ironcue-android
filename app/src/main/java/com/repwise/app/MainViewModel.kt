@@ -197,6 +197,7 @@ class MainViewModel(
         _authMessage.value = null
         backup?.reset(clearTombstones = true)
         partner?.reset()
+        billing?.clearServerPro()
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
         com.repwise.app.ui.PlatePrefs.clear(context)
@@ -241,6 +242,7 @@ class MainViewModel(
                         backup?.reset()
                         backup?.syncSoon(0)   // restores a previous backup on a new phone
                         partner?.refresh()
+                        billing?.refreshServerPro()
                         onDone()
                     }
                     is com.repwise.app.auth.IroncueApi.Result.Rejected -> {
@@ -266,6 +268,7 @@ class MainViewModel(
         accounts?.sessionToken?.let { com.repwise.app.auth.IroncueApi.signOut(it) }   // best effort
         backup?.reset()
         partner?.reset()
+        billing?.clearServerPro()
         GoogleAuth.signOut(context)
         accounts?.clear()
     }
@@ -358,7 +361,9 @@ class MainViewModel(
     val testPro: StateFlow<Boolean> = training?.pro ?: MutableStateFlow(true)
     /** Pro is on when Google Play reports an active subscription, or the test switch is on in a test build. */
     val pro: StateFlow<Boolean> = if (training == null) MutableStateFlow(true) else
-        combine(testPro, billing?.entitled ?: MutableStateFlow(false)) { test, paid -> paid || (test && com.repwise.app.BuildConfig.TEST_TOOLS) }
+        combine(testPro, billing?.entitled ?: MutableStateFlow(false), billing?.serverPro ?: MutableStateFlow(false)) { test, paid, account ->
+            paid || account || (test && com.repwise.app.BuildConfig.TEST_TOOLS)
+        }
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
     fun setPro(on: Boolean) { training?.setPro(on) }
 

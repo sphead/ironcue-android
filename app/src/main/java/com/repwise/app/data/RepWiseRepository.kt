@@ -27,6 +27,9 @@ class RepWiseRepository(
     private val estimator: ((ProfileEntity) -> StartingEstimates?)? = null,
 ) {
 
+    /** For sync/BackupManager only. */
+    internal val backupDao: AppDao get() = dao
+
     val profile: Flow<ProfileEntity?> = dao.profile()
     val exercises: Flow<List<ExerciseEntity>> = dao.exercises()
     val activeWorkout: Flow<WorkoutEntity?> = dao.activeWorkout()
@@ -256,7 +259,10 @@ class RepWiseRepository(
         }
     }
 
-    suspend fun deleteWorkout(workoutId: Long) = dao.deleteWorkout(workoutId)
+    suspend fun deleteWorkout(workoutId: Long) {
+        dao.workoutOnce(workoutId)?.let { if (it.finishedAt != null && !it.isSample) com.repwise.app.sync.Tombstones.add(com.repwise.app.engine.BackupMerge.workoutKey(it.startedAt)) }
+        dao.deleteWorkout(workoutId)
+    }
 
     // ---- past workouts (edit after the fact)
 
@@ -370,7 +376,10 @@ class RepWiseRepository(
         return id
     }
 
-    suspend fun deleteBody(id: Long) = dao.deleteBody(id)
+    suspend fun deleteBody(id: Long) {
+        dao.bodyOnce(id)?.let { com.repwise.app.sync.Tombstones.add(com.repwise.app.engine.BackupMerge.bodyKey(com.repwise.app.engine.BBody(it.metric, it.value, it.takenAt))) }
+        dao.deleteBody(id)
+    }
 
     private fun plannedToEntity(
         workoutId: Long,

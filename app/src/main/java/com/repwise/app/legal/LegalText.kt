@@ -14,7 +14,7 @@ import com.repwise.app.engine.tr
  */
 object LegalText {
 
-    const val VERSION = "2026-11-27"
+    const val VERSION = "2026-11-28"
     const val MIN_AGE = 18
 
     const val OWNER = "Seemant Kumar Chandel"
@@ -77,17 +77,17 @@ What Ironcue stores, and where. Everything you enter stays on your phone, in the
 Body areas you choose to avoid for a session are kept only in memory for that session and are never saved.
 - Whether you completed the health check and accepted these terms (not your individual answers).
 
-Our server never receives your workouts, training profile, body measurements or health information. We do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
+Without an account, nothing you log leaves your phone. We do not sell your data, do not show ads, and do not use analytics or tracking SDKs.
 
 Purchases and notifications. Ironcue Pro is sold through Google Play, which processes the payment; the app only receives whether your subscription is active. Reminders, the weekly recap and the rest-timer alert are scheduled on your phone and can be turned off in Account → Notifications. The home-screen widget shows today's workout and your weekly goal.
 
 Health Connect (optional). If you turn it on in Account, Ironcue saves your finished workouts and bodyweight to Health Connect. Ironcue doesn't read any data from it. What's saved there is governed by Health Connect's own settings and terms, and you can remove access at any time.
 
-Google sign-in (optional). You can use Ironcue without an account. If you sign in with Google, Google shares your name, email address and profile picture with the app. The app sends Google's sign-in token to our server (api.ironcue.app), which checks it with Google and creates your Ironcue account. The server stores your name, email address, Google's identifier for your account, and a record of each sign-in (date, expiry and phone model; the sign-in key is stored only in hashed form). Your profile picture stays on your phone. The server is hosted for us by Cloudflare, and this data may be stored outside Québec and Canada, including in the United States. Sign-ins expire after 180 days; your account is kept until you delete it. Google's own privacy policy applies to your Google account.
+Google sign-in (optional). You can use Ironcue without an account. If you sign in with Google, Google shares your name, email address and profile picture with the app. The app sends Google's sign-in token to our server (api.ironcue.app), which checks it with Google and creates your Ironcue account. The server stores your name, email address, Google's identifier for your account, and a record of each sign-in (date, expiry and phone model; the sign-in key is stored only in hashed form). Backup (on while you're signed in; turn it off in Account → Backup): the app backs up your training profile (including sex, age and bodyweight if you entered them), workouts, your own programs and exercises, body log, weight feedback and a list of what you deleted, so you can restore them on a new or reinstalled phone. It isn't used for anything else. Turning backup off stops new backups; deleting your account removes what's stored. Health-check answers, Health Connect data, notification settings and your profile picture are not backed up. The server is hosted for us by Cloudflare, and this data may be stored outside Québec and Canada, including in the United States. Sign-ins expire after 180 days; your account is kept until you delete it. Google's own privacy policy applies to your Google account.
 
 On-device estimates. Starting-weight suggestions are calculated on your phone by a small model built from public, anonymous powerlifting competition results (OpenPowerlifting). Your data is not sent anywhere to do this.
 
-Your choices and rights. You can view and change your information in the Account tab. You can delete everything Ironcue stores at any time with Account → Your data → Delete account and all data: it deletes your Ironcue account on our server (if you signed in) and everything on your phone, and signs you out. Uninstalling the app removes the data on your phone but not your Ironcue account; to delete the account, sign in again and use the same option, or email $CONTACT. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at $CONTACT to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
+Your choices and rights. You can view and change your information in the Account tab. You can delete everything Ironcue stores at any time with Account → Your data → Delete account and all data: it deletes your Ironcue account and its backup on our server (if you signed in) and everything on your phone, and signs you out. Uninstalling the app removes the data on your phone but not your Ironcue account; to delete the account, sign in again and use the same option, or email $CONTACT. You can download a copy of your workouts at any time with Account → Export my workouts (CSV). Workout summary images are created and shared only when you tap Share, and go only to the app you choose. You may contact us at $CONTACT to exercise your rights of access, correction or deletion under applicable law (including Québec's Act respecting the protection of personal information in the private sector).
 
 Security. Data is kept in the app's private storage, which other apps cannot read. Connections to our server are encrypted (HTTPS). Android device backups you enable may include app data, under Google's terms; your sign-in is never included.
 

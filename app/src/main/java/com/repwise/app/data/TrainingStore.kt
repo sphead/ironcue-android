@@ -25,6 +25,12 @@ class TrainingStore(context: Context) {
     /** Your own programs (free). */
     val routines: StateFlow<List<Routine>> = _routines.asStateFlow()
 
+    /** Backup restore: adds programs from another phone, removes ones deleted there (no tombstones written). */
+    fun applyRestoredRoutines(add: List<Routine>, remove: Set<Long>) {
+        val kept = _routines.value.filter { it.id !in remove }
+        writeRoutines(kept + add.filter { r -> kept.none { it.id == r.id } })
+    }
+
     /** Saves a cleaned routine (Routines.validate); id 0 creates a new one. */
     fun saveRoutine(r: Routine) {
         val list = _routines.value
@@ -32,7 +38,10 @@ class TrainingStore(context: Context) {
         writeRoutines(if (list.any { it.id == saved.id }) list.map { if (it.id == saved.id) saved else it } else list + saved)
     }
 
-    fun deleteRoutine(id: Long) = writeRoutines(_routines.value.filter { it.id != id })
+    fun deleteRoutine(id: Long) {
+        com.repwise.app.sync.Tombstones.add(com.repwise.app.engine.BackupMerge.routineKey(id))
+        writeRoutines(_routines.value.filter { it.id != id })
+    }
 
     private fun readRoutines(): List<Routine> = runCatching {
         val arr = JSONArray(prefs.getString("routines", "[]"))

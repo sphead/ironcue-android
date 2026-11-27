@@ -37,6 +37,70 @@ object IroncueApi {
     /** Permanently deletes the account on the server. */
     suspend fun deleteAccount(token: String): Result<Unit> = call("DELETE", "/v1/account", token, null) { }
 
+    data class BackupMeta(val version: Int, val updatedAt: Long)
+
+    /** null = no backup yet. */
+    suspend fun backupMeta(token: String): Result<BackupMeta?> = call("GET", "/v1/backup/meta", token, null) { body ->
+        body.optJSONObject("backup")?.let { BackupMeta(it.getInt("version"), it.getLong("updatedAt")) }
+    }
+
+    /** The gzip backup and its version. */
+    suspend fun downloadBackup(token: String): Result<Pair<Int, ByteArray>> = withContext(Dispatchers.IO) {
+        val conn = open("GET", "/v1/backup", token)
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) return@withContext Result.Rejected(code)
+            val version = conn.getHeaderField("x-backup-version")?.toIntOrNull() ?: return@withContext Result.Rejected(-1)
+            Result.Ok(version to conn.inputStream.use { it.readBytes() })
+        } catch (e: IOException) {
+            Result.Offline
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    sealed interface Upload {
+        data class Saved(val version: Int) : Upload
+        /** Another phone uploaded first; merge [current] and try again. */
+        data class Conflict(val current: Int) : Upload
+    }
+
+    suspend fun uploadBackup(token: String, base: Int, gz: ByteArray, device: String): Result<Upload> = withContext(Dispatchers.IO) {
+        val conn = open("PUT", "/v1/backup", token)
+        try {
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(gz.size)
+            conn.setRequestProperty("content-type", "application/gzip")
+            conn.setRequestProperty("x-backup-base", base.toString())
+            conn.setRequestProperty("x-platform", "android")
+            conn.setRequestProperty("x-device", device.filter { it.code in 32..126 }.take(60))
+            conn.outputStream.use { it.write(gz) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.use { it.readBytes().decodeToString() } ?: ""
+            when (code) {
+                in 200..299 -> Result.Ok(Upload.Saved(JSONObject(text).getInt("version")))
+                409 -> Result.Ok(Upload.Conflict(JSONObject(text).optInt("version")))
+                else -> Result.Rejected(code)
+            }
+        } catch (e: IOException) {
+            Result.Offline
+        } catch (e: org.json.JSONException) {
+            Result.Rejected(-1)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun open(method: String, path: String, token: String?): HttpURLConnection =
+        (URL(BASE + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            useCaches = false
+            instanceFollowRedirects = false
+            token?.let { setRequestProperty("authorization", "Bearer $it") }
+        }
+
     private suspend fun <T> call(
         method: String,
         path: String,

@@ -138,6 +138,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val useLbs by vm.useLbs.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     val authMessage by vm.authMessage.collectAsStateWithLifecycle()
+    val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The live workout uses the dark "focus mode"; everything else is light.
     val focusMode = route == Tab.WORKOUT.route && active != null
@@ -256,6 +257,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },
+                    backup = backupStatus,
+                    onBackupEnabled = { vm.setBackupEnabled(it) },
+                    onBackupNow = { vm.backupNow() },
                     onRetakeHealthCheck = { nav.navigate(ROUTE_HEALTH_CHECK) },
                     onDeleteAll = { vm.deleteAllData(context) },
                     onOpenPro = { nav.navigate(ROUTE_PRO) },

@@ -107,7 +107,17 @@ class MainViewModel(
     private val legal: LegalStore? = null,
     private val training: TrainingStore? = null,
     private val billing: com.repwise.app.billing.ProBilling? = null,
+    private val backup: com.repwise.app.sync.BackupManager? = null,
 ) : ViewModel() {
+
+    // ---------------------------------------------------------------- backup
+
+    val backupStatus: StateFlow<com.repwise.app.sync.BackupStatus> =
+        backup?.status ?: MutableStateFlow(com.repwise.app.sync.BackupStatus(enabled = false))
+
+    fun setBackupEnabled(on: Boolean) { backup?.setEnabled(on) }
+    fun backupNow() { backup?.syncSoon(0) }
+    fun clearRestoredNotice() { backup?.clearRestoredNotice() }
 
     // ---------------------------------------------------------------- legal & safety
 
@@ -134,6 +144,7 @@ class MainViewModel(
             }
         }
         _authMessage.value = null
+        backup?.reset(clearTombstones = true)
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
         com.repwise.app.ui.PlatePrefs.clear(context)
@@ -174,6 +185,8 @@ class MainViewModel(
                     is com.repwise.app.auth.IroncueApi.Result.Ok -> {
                         accounts?.sessionToken = api.value.token
                         accounts?.save(r.account)
+                        backup?.reset()
+                        backup?.syncSoon(0)   // restores a previous backup on a new phone
                         onDone()
                     }
                     is com.repwise.app.auth.IroncueApi.Result.Rejected -> {
@@ -195,7 +208,9 @@ class MainViewModel(
     }
 
     fun signOut(context: android.content.Context) = viewModelScope.launch {
+        backup?.sync()   // last backup before signing out
         accounts?.sessionToken?.let { com.repwise.app.auth.IroncueApi.signOut(it) }   // best effort
+        backup?.reset()
         GoogleAuth.signOut(context)
         accounts?.clear()
     }
@@ -544,6 +559,7 @@ class MainViewModel(
         }
         _restEndsAt.value = null
         resetChoices()
+        backup?.changed()
         onDone()
     }
 

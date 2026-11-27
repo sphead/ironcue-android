@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -138,6 +139,37 @@ interface AppDao {
 
     @Query("SELECT * FROM coach_notes WHERE workoutId = :workoutId AND exerciseId = :exerciseId")
     suspend fun note(workoutId: Long, exerciseId: Long): CoachNoteEntity?
+
+    // ---- backup (sync/BackupManager)
+    @Query("SELECT * FROM workouts WHERE finishedAt IS NOT NULL AND isSample = 0 ORDER BY startedAt")
+    suspend fun finishedWorkoutsOnce(): List<WorkoutEntity>
+
+    @Query("SELECT * FROM workouts WHERE id = :id")
+    suspend fun workoutOnce(id: Long): WorkoutEntity?
+
+    @Query("SELECT * FROM workouts WHERE startedAt = :startedAt")
+    suspend fun workoutsStartedAt(startedAt: Long): List<WorkoutEntity>
+
+    @Query("SELECT * FROM sets WHERE workoutId = :workoutId ORDER BY exerciseOrder, setIndex")
+    suspend fun setsOnce(workoutId: Long): List<SetEntity>
+
+    @Query("SELECT * FROM coach_notes WHERE workoutId = :workoutId")
+    suspend fun notesOnce(workoutId: Long): List<CoachNoteEntity>
+
+    @Query("SELECT * FROM body_log WHERE id = :id")
+    suspend fun bodyOnce(id: Long): BodyLogEntity?
+
+    @Query("DELETE FROM body_log WHERE metric = :metric AND takenAt = :takenAt")
+    suspend fun deleteBodyAt(metric: String, takenAt: Long)
+
+    /** A restored workout with its sets and coach notes, all or nothing. */
+    @Transaction
+    suspend fun insertFullWorkout(w: WorkoutEntity, sets: List<SetEntity>, notes: List<CoachNoteEntity>): Long {
+        val id = insertWorkout(w)
+        insertSets(sets.map { it.copy(id = 0, workoutId = id) })
+        if (notes.isNotEmpty()) insertNotes(notes.map { it.copy(workoutId = id) })
+        return id
+    }
 
     // ---- delete everything (Account → Delete account and all data). Exercise library is kept.
     @Query("DELETE FROM workouts")

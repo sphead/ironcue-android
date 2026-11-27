@@ -67,6 +67,9 @@ fun AccountScreen(
     onToggleUnits: () -> Unit,
     onSignIn: () -> Unit,
     onSignOut: () -> Unit,
+    backup: com.repwise.app.sync.BackupStatus? = null,
+    onBackupEnabled: (Boolean) -> Unit = {},
+    onBackupNow: () -> Unit = {},
     onRetakeHealthCheck: () -> Unit,
     onDeleteAll: () -> Unit,
     onOpenPro: () -> Unit = {},
@@ -209,11 +212,51 @@ fun AccountScreen(
                 exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
             }
 
+            Group(tr("Backup")) {
+                if (account == null) {
+                    NavRow(tr("Sign in to back up"), tr("Keep your workouts safe if you lose or change your phone"), onSignIn)
+                } else {
+                    val b = backup ?: com.repwise.app.sync.BackupStatus(enabled = false)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Back up automatically"), style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                when {
+                                    !b.enabled -> tr("Off. Your workouts are only on this phone.")
+                                    b.running -> tr("Backing up…")
+                                    b.problem != null -> b.problem
+                                    b.lastSyncAt != null -> tr("Backed up {0}", backupTime(b.lastSyncAt))
+                                    else -> tr("Your workouts will be backed up to your account.")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (b.enabled && b.problem != null && !b.running) Brand.Down else Brand.Muted,
+                            )
+                        }
+                        Switch(checked = b.enabled, onCheckedChange = onBackupEnabled)
+                    }
+                    if (b.enabled) {
+                        HorizontalDivider(color = Brand.Divider)
+                        NavRow(tr("Back up now"), tr("Also brings in workouts from your other phones"), { if (!b.running) onBackupNow() })
+                    }
+                    if (b.restoredWorkouts > 0) {
+                        Text(
+                            tr("Restored {0} workouts from your backup.", b.restoredWorkouts),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Brand.Up,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+
             Group(tr("Sign-in")) {
                 if (account != null) {
                     NavRow(tr("Sign out"), tr("Your workouts stay on this phone"), { confirmSignOut = true })
                 } else {
-                    NavRow(tr("Sign in with Google"), tr("Link your workouts to your Google account"), onSignIn)
+                    NavRow(tr("Sign in with Google"), tr("Back up your workouts to your Ironcue account"), onSignIn)
                 }
             }
 
@@ -315,6 +358,16 @@ fun AccountScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
         )
+    }
+}
+
+private fun backupTime(ts: Long): String {
+    val mins = (System.currentTimeMillis() - ts) / 60_000
+    return when {
+        mins < 1 -> tr("just now")
+        mins < 60 -> tr("{0} min ago", mins)
+        mins < 24 * 60 -> tr("{0} h ago", mins / 60)
+        else -> DateTimeFormatter.ofPattern("d MMM", Locale.getDefault()).format(Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()))
     }
 }
 

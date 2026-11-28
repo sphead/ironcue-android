@@ -74,6 +74,8 @@ data class HistoryItem(
     val volumeKg: Double,
     val setCount: Int,
     val lines: List<String>,
+    /** Exercise names in the order they were done (for the short history row). */
+    val exercises: List<String> = emptyList(),
 )
 
 /** Today-only choices from the Coach screen. Cleared when a workout is finished. */
@@ -342,6 +344,7 @@ class MainViewModel(
                 volumeKg = ss.sumOf { it.weightKg * it.reps },
                 setCount = ss.size,
                 lines = lines,
+                exercises = ss.groupBy { it.exerciseOrder }.toSortedMap().values.map { names[it.first().exerciseId] ?: tr("Exercise") },
             )
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

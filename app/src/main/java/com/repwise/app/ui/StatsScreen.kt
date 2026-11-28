@@ -27,6 +27,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.Tab
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -65,132 +67,155 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenTrophies: (
     var addGoal by remember { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(tr("Your progress")) }, windowInsets = WindowInsets(0, 0, 0, 0))
+        // Five short tabs instead of one long page.
+        val tabs = listOf(tr("Overview"), tr("Strength"), tr("Muscles"), tr("Body"), tr("Goals"))
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
+            tabs.forEachIndexed { i, t ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1) })
+            }
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            streak?.let { st -> item { StreakCard(st) } }
-            item { TrophiesCard(vm, onOpenTrophies) }
-            item { BodyCard(vm, onOpenBody) }
-            if (pro) {
-                item { ProgramCard(blockStatus, onStart = { vm.startBlock(it) }, onEnd = { vm.endBlock() }) }
-                item { GoalsCard(goals, onAdd = { addGoal = true }, onRemove = { vm.removeGoal(it) }) }
-                recap?.let { r -> item { RecapCard(r) } }
-            } else {
-                // What Pro would show, using their own numbers where we have them.
-                val month = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
-                com.repwise.app.engine.ProTeasers.forecast(stats)?.let { t -> item { LockedCard(tr("Plateau forecast"), t, onOpenPro) } }
-                item { LockedCard(tr("Training blocks and goals"), tr("4–8 week blocks and \"Bench 100 kg by June\" tracking."), onOpenPro) }
-                item {
-                    LockedCard(
-                        tr("Monthly recap"),
-                        com.repwise.app.engine.ProTeasers.recap(recap, month) ?: tr("Your month in numbers: volume, records, biggest gains."),
-                        onOpenPro,
-                    )
-                }
-            }
-            stats.review?.let { review -> item { WeeklyReviewCard(review) } }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile(tr("Workouts"), stats.totalWorkouts.toString(), Modifier.weight(1f))
-                    StatTile(tr("This week"), stats.workoutsThisWeek.toString(), Modifier.weight(1f))
-                    StatTile(tr("Week volume"), Units.whole(stats.volumeThisWeekKg), Modifier.weight(1f))
-                }
-            }
+            when (tab) {
+                0 -> {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatTile(tr("Workouts"), stats.totalWorkouts.toString(), Modifier.weight(1f))
+                            StatTile(tr("This week"), stats.workoutsThisWeek.toString(), Modifier.weight(1f))
+                            StatTile(tr("Week volume"), Units.whole(stats.volumeThisWeekKg), Modifier.weight(1f))
+                        }
+                    }
 
-            item { MuscleBalanceCard(loggedForBalance, muscleOf, pro, onOpenPro) }
 
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tr("Sets per muscle, last 7 days"), style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            tr("Target ≈ {0} hard sets per muscle per week for your goal.", stats.weeklyTarget),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        stats.weeklySets.forEach { (muscle, count) ->
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text(muscle.label, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium)
-                                LinearProgressIndicator(
-                                    progress = { (count.toFloat() / stats.weeklyTarget).coerceIn(0f, 1f) },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    "$count",
-                                    Modifier
-                                        .width(36.dp)
-                                        .padding(start = 8.dp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
+                    streak?.let { st -> item { StreakCard(st) } }
+                    stats.review?.let { review -> item { WeeklyReviewCard(review) } }
+                    item { TrophiesCard(vm, onOpenTrophies) }
+                }
+                1 -> {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(tr("Strength trend (estimated max)"), style = MaterialTheme.typography.titleMedium)
+                                if (stats.tracked.isEmpty()) {
+                                    Text(
+                                        tr("Log a weighted exercise to see your strength trend."),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    val sel = stats.tracked.firstOrNull { it.id == selectedId } ?: stats.tracked.first()
+                                    Box {
+                                        OutlinedButton(onClick = { menuOpen = true }) {
+                                            Text(sel.name)
+                                            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                                        }
+                                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                            stats.tracked.forEach { ex ->
+                                                DropdownMenuItem(
+                                                    text = { Text(ex.name) },
+                                                    onClick = {
+                                                        selectedId = ex.id
+                                                        menuOpen = false
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                    val points = stats.e1rmSeries[sel.id].orEmpty()
+                                    if (points.size < 2) {
+                                        Text(
+                                            tr("Log one more session of this exercise to see a trend."),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        LineChart(points, Modifier.fillMaxWidth().height(160.dp))
+                                    }
+                                    if (pro) {
+                                        stats.forecasts[sel.id]?.let { ForecastText(it) }
+                                    } else if (stats.forecasts[sel.id] != null) {
+                                        TextButton(onClick = onOpenPro) { Text(tr("See when you'll hit your next milestone (Pro)")) }
+                                    }
+                                    val best = points.maxOfOrNull { it.value } ?: 0.0
+                                    val latest = points.lastOrNull()?.value ?: 0.0
+                                    Text(
+                                        tr("Latest {0} · Best {1}", Units.w(latest), Units.w(best)),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                         }
                     }
-                }
-            }
-
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tr("Strength trend (estimated max)"), style = MaterialTheme.typography.titleMedium)
-                        if (stats.tracked.isEmpty()) {
-                            Text(
-                                tr("Log a weighted exercise to see your strength trend."),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (pro) {
+                        item { AdvancedChartsSection(vm, stats) }
+                    } else if (stats.tracked.isNotEmpty()) {
+                        item {
+                            LockedCard(
+                                tr("Advanced charts"),
+                                tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar."),
+                                onOpenPro,
                             )
-                        } else {
-                            val sel = stats.tracked.firstOrNull { it.id == selectedId } ?: stats.tracked.first()
-                            Box {
-                                OutlinedButton(onClick = { menuOpen = true }) {
-                                    Text(sel.name)
-                                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
-                                }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    stats.tracked.forEach { ex ->
-                                        DropdownMenuItem(
-                                            text = { Text(ex.name) },
-                                            onClick = {
-                                                selectedId = ex.id
-                                                menuOpen = false
-                                            },
+                        }
+                    }
+
+                }
+                2 -> {
+                    item { MuscleBalanceCard(loggedForBalance, muscleOf, pro, onOpenPro) }
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(tr("Sets per muscle, last 7 days"), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    tr("Target ≈ {0} hard sets per muscle per week for your goal.", stats.weeklyTarget),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                stats.weeklySets.forEach { (muscle, count) ->
+                                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text(muscle.label, Modifier.width(96.dp), style = MaterialTheme.typography.bodyMedium)
+                                        LinearProgressIndicator(
+                                            progress = { (count.toFloat() / stats.weeklyTarget).coerceIn(0f, 1f) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Text(
+                                            "$count",
+                                            Modifier
+                                                .width(36.dp)
+                                                .padding(start = 8.dp),
+                                            style = MaterialTheme.typography.labelLarge,
                                         )
                                     }
                                 }
                             }
-                            val points = stats.e1rmSeries[sel.id].orEmpty()
-                            if (points.size < 2) {
-                                Text(
-                                    tr("Log one more session of this exercise to see a trend."),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            } else {
-                                LineChart(points, Modifier.fillMaxWidth().height(160.dp))
-                            }
-                            if (pro) {
-                                stats.forecasts[sel.id]?.let { ForecastText(it) }
-                            } else if (stats.forecasts[sel.id] != null) {
-                                TextButton(onClick = onOpenPro) { Text(tr("See when you'll hit your next milestone (Pro)")) }
-                            }
-                            val best = points.maxOfOrNull { it.value } ?: 0.0
-                            val latest = points.lastOrNull()?.value ?: 0.0
-                            Text(
-                                tr("Latest {0} · Best {1}", Units.w(latest), Units.w(best)),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                        }
+                    }
+
+
+                }
+                3 -> {
+                    item { BodyCard(vm, onOpenBody) }
+                }
+                else -> {
+                    if (pro) {
+                        item { ProgramCard(blockStatus, onStart = { vm.startBlock(it) }, onEnd = { vm.endBlock() }) }
+                        item { GoalsCard(goals, onAdd = { addGoal = true }, onRemove = { vm.removeGoal(it) }) }
+                        recap?.let { r -> item { RecapCard(r) } }
+                    } else {
+                        // What Pro would show, using their own numbers where we have them.
+                        val month = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+                        com.repwise.app.engine.ProTeasers.forecast(stats)?.let { t -> item { LockedCard(tr("Plateau forecast"), t, onOpenPro) } }
+                        item { LockedCard(tr("Training blocks and goals"), tr("4–8 week blocks and \"Bench 100 kg by June\" tracking."), onOpenPro) }
+                        item {
+                            LockedCard(
+                                tr("Monthly recap"),
+                                com.repwise.app.engine.ProTeasers.recap(recap, month) ?: tr("Your month in numbers: volume, records, biggest gains."),
+                                onOpenPro,
                             )
                         }
                     }
-                }
-            }
-            if (pro) {
-                item { AdvancedChartsSection(vm, stats) }
-            } else if (stats.tracked.isNotEmpty()) {
-                item {
-                    LockedCard(
-                        tr("Advanced charts"),
-                        tr("Heaviest weight, most reps and volume for each lift, rep maxes, weekly sets per muscle and your training calendar."),
-                        onOpenPro,
-                    )
+
                 }
             }
         }

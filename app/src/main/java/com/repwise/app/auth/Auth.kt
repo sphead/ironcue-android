@@ -10,6 +10,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -66,7 +67,7 @@ class AccountStore(context: Context) {
 sealed interface SignInResult {
     data class Success(val account: Account, val idToken: String) : SignInResult
     data object Cancelled : SignInResult
-    data class Failed(val message: String) : SignInResult
+    data class Failed(val message: String, val detail: String = message) : SignInResult
 }
 
 /**
@@ -94,7 +95,23 @@ object GoogleAuth {
                     tr("You can continue without an account for now and sign in later from Settings."),
             )
         }
-        val option = GetSignInWithGoogleOption.Builder(clientId).build()
+        // 1) The "Sign in with Google" sheet. 2) If Google refuses it (e.g. "[16] Account reauth failed"),
+        // the account-picker flow (GetGoogleIdOption), which some devices and accounts accept instead.
+        val (first, refused) = attempt(activityContext, GetSignInWithGoogleOption.Builder(clientId).build())
+        if (!refused) return first
+        val picker = GetGoogleIdOption.Builder()
+            .setServerClientId(clientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
+        val (second, refusedAgain) = attempt(activityContext, picker)
+        if (second is SignInResult.Success || second is SignInResult.Cancelled && !refusedAgain) return second
+        val detail = listOf(first, second).mapNotNull { (it as? SignInResult.Failed)?.detail }.joinToString(" / ")
+        return SignInResult.Failed(tr("Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.", detail), detail)
+    }
+
+    /** Runs one Credential Manager request. The Boolean is true when Google refused rather than the user cancelling. */
+    private suspend fun attempt(activityContext: Context, option: androidx.credentials.CredentialOption): Pair<SignInResult, Boolean> {
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
         return try {
             val result = CredentialManager.create(activityContext).getCredential(activityContext, request)
@@ -104,26 +121,26 @@ object GoogleAuth {
                 SignInResult.Success(
                     Account(google.id, google.displayName, google.profilePictureUri?.toString()),
                     google.idToken,
-                )
+                ) to false
             } else {
-                SignInResult.Failed(tr("Unexpected sign-in response. Please try again."))
+                SignInResult.Failed(tr("Unexpected sign-in response. Please try again."), "unexpected ${cred.type}") to true
             }
         } catch (e: GetCredentialCancellationException) {
-            // Google also reports a refused sign-in as a "cancellation" (e.g. "[16] Account reauth failed"
-            // when this app's SHA-1 isn't registered for the web client's project). Only a real tap on
-            // "cancel" stays silent.
+            // Google also reports a refused sign-in as a "cancellation" (e.g. "[16] Account reauth failed").
+            // Only a real tap on "cancel" stays silent.
             val msg = e.message.orEmpty()
             if (Regex("""\[\d+]""").containsMatchIn(msg) || msg.contains("reauth", ignoreCase = true)) {
-                SignInResult.Failed(tr("Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.", msg))
+                SignInResult.Failed(tr("Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.", msg), msg) to true
             } else {
-                SignInResult.Cancelled
+                SignInResult.Cancelled to false
             }
         } catch (e: NoCredentialException) {
-            SignInResult.Failed(tr("No Google account found on this phone. Add one in Settings → Accounts."))
+            SignInResult.Failed(tr("No Google account found on this phone. Add one in Settings → Accounts."), "no credential: ${e.message}") to true
         } catch (e: GoogleIdTokenParsingException) {
-            SignInResult.Failed(tr("Couldn't read the Google sign-in response. Try again."))
+            SignInResult.Failed(tr("Couldn't read the Google sign-in response. Try again."), "parse") to false
         } catch (e: GetCredentialException) {
-            SignInResult.Failed(tr("Sign-in failed: {0}", e.message ?: e.type))
+            val detail = "${e.type}: ${e.message}"
+            SignInResult.Failed(tr("Sign-in failed: {0}", e.message ?: e.type), detail) to true
         }
     }
 

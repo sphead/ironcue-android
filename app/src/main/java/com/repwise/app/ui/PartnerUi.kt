@@ -170,6 +170,8 @@ fun PartnerScreen(vm: MainViewModel, onBack: () -> Unit, onSignIn: () -> Unit, o
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val live by vm.liveState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val authMessage by vm.authMessage.collectAsStateWithLifecycle()
+    val signingIn by vm.signingIn.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshPartner() }
     var confirmUnlink by remember { mutableStateOf(false) }
 
@@ -189,7 +191,10 @@ fun PartnerScreen(vm: MainViewModel, onBack: () -> Unit, onSignIn: () -> Unit, o
                 !ps.signedIn -> Card {
                     Text(tr("Train with your partner"), style = MaterialTheme.typography.titleLarge)
                     Text(tr("Link up with one person you train with. See each other's workouts, share a weekly goal, and train together live, each with your own weights."), color = Brand.Muted)
-                    Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Sign in with Google")) }
+                    Button(onClick = onSignIn, enabled = !signingIn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(if (signingIn) tr("Signing in…") else tr("Sign in with Google"))
+                    }
+                    authMessage?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
                 }
                 partner == null -> LinkCard(vm, ps.invite, ps.busy, context)
                 else -> {

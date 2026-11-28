@@ -235,10 +235,19 @@ class MainViewModel(
 
     private val _authMessage = MutableStateFlow<String?>(null)
     val authMessage: StateFlow<String?> = _authMessage.asStateFlow()
+    private val _signingIn = MutableStateFlow(false)
+    /** True while the Google sheet is open or the server is confirming the sign-in. */
+    val signingIn: StateFlow<Boolean> = _signingIn.asStateFlow()
 
     /** [activityContext] must be the Activity (Compose's LocalContext). */
     fun signInWithGoogle(activityContext: android.content.Context, onDone: () -> Unit = {}) = viewModelScope.launch {
+        if (_signingIn.value) return@launch
         _authMessage.value = null
+        _signingIn.value = true
+        try { signInWithGoogleNow(activityContext, onDone) } finally { _signingIn.value = false }
+    }
+
+    private suspend fun signInWithGoogleNow(activityContext: android.content.Context, onDone: () -> Unit) {
         when (val r = GoogleAuth.signIn(activityContext)) {
             is SignInResult.Success -> {
                 val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
@@ -255,7 +264,8 @@ class MainViewModel(
                     }
                     is com.repwise.app.auth.IroncueApi.Result.Rejected -> {
                         GoogleAuth.signOut(activityContext)
-                        _authMessage.value = tr("Ironcue couldn't confirm your Google sign-in. Please try again.")
+                        _authMessage.value = tr("Ironcue couldn't confirm your Google sign-in. Please try again.") +
+                            " (" + tr("code {0}", api.code.toString()) + ")"
                     }
                     com.repwise.app.auth.IroncueApi.Result.Offline -> {
                         // Still signed in on this phone; the server account is created next time you sign in online.

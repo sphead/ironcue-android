@@ -52,6 +52,8 @@ data class LiveEvent(
     val type: String, val userId: String, val name: String, val at: Long,
     val exercise: String? = null, val set: Int? = null, val weightKg: Double? = null, val reps: Int? = null,
     val seconds: Int? = null, val sets: Int? = null, val volumeKg: Double? = null, val emoji: String? = null,
+    /** For a reaction to someone's set: who it's for. */
+    val to: String? = null,
 )
 
 data class LiveState(
@@ -293,7 +295,14 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
     fun sendUnset(exercise: String, set: Int) = send(JSONObject().put("type", "unset").put("exercise", exercise).put("set", set))
     fun sendRest(seconds: Int) = send(JSONObject().put("type", "rest").put("seconds", seconds))
     fun sendFinish(sets: Int, volumeKg: Double) = send(JSONObject().put("type", "finish").put("sets", sets).put("volumeKg", volumeKg))
-    fun cheer(emoji: String) = send(JSONObject().put("type", "cheer").put("emoji", emoji))
+    /** A cheer for everyone, or (with [to]) a reaction to someone's exercise or set. */
+    fun cheer(emoji: String, to: String? = null, exercise: String? = null, set: Int? = null) = send(
+        JSONObject().put("type", "cheer").put("emoji", emoji).apply {
+            if (to != null) put("to", to)
+            if (to != null && exercise != null) put("exercise", exercise)
+            if (to != null && exercise != null && set != null) put("set", set)
+        },
+    )
 
     private fun send(o: JSONObject) { socket?.send(o.toString()) }
 
@@ -318,6 +327,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         weightKg = o.optDouble("weightKg").takeIf { o.has("weightKg") }, reps = o.optInt("reps").takeIf { o.has("reps") },
         seconds = o.optInt("seconds").takeIf { o.has("seconds") }, sets = o.optInt("sets").takeIf { o.has("sets") },
         volumeKg = o.optDouble("volumeKg").takeIf { o.has("volumeKg") }, emoji = o.optString("emoji").takeIf { it.isNotEmpty() },
+        to = o.optString("to").takeIf { it.isNotEmpty() },
     )
 
     val linkedAt: Long get() = prefs.getLong("linkedAt", 0)
@@ -331,6 +341,8 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
     }
 
     companion object {
-        val CHEERS = listOf("🔥", "💪", "👏", "😅", "⏱️")
+        val CHEERS = listOf("🔥", "💪", "👏", "😅", "⏱️", "❤️", "🎉", "😮")
+        /** Reactions offered on someone's set. */
+        val REACTIONS = listOf("🔥", "💪", "👏", "❤️", "🎉", "😮")
     }
 }

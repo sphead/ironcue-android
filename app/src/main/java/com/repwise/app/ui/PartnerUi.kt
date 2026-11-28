@@ -40,6 +40,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +66,10 @@ import com.repwise.app.auth.IroncueApi
 import com.repwise.app.engine.CrewGoals
 import com.repwise.app.engine.FairFight
 import com.repwise.app.engine.FairScore
+import com.repwise.app.engine.LiveMark
+import com.repwise.app.engine.LiveProgress
+import com.repwise.app.engine.LiveSetDone
+import com.repwise.app.engine.LiveTracker
 import com.repwise.app.engine.PairSession
 import com.repwise.app.engine.Units
 import com.repwise.app.engine.tr
@@ -75,38 +82,30 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** What one crew mate has done so far in a live session. */
-data class PartnerLive(val id: String, val name: String, val online: Boolean, val setsDone: Int, val last: String?, val finished: Boolean, val resting: Int?)
-
-fun partnerLive(live: LiveState, partnerId: String?, fallbackName: String): PartnerLive {
-    val theirs = live.events.filter { it.userId == partnerId }
-    val done = mutableSetOf<String>()
-    var last: String? = null
-    var finished = false
-    var restUntil: Long? = null
-    for (e in theirs) when (e.type) {
-        "set" -> {
-            done += "${e.exercise}#${e.set}"
-            val load = if ((e.weightKg ?: 0.0) > 0) "${Units.w(e.weightKg!!)} × ${e.reps}" else tr("{0} reps", e.reps ?: 0)
-            last = tr("{0} set {1} ✓ {2}", tr(e.exercise ?: ""), e.set ?: 0, load)
-        }
-        "unset" -> done -= "${e.exercise}#${e.set}"
-        "rest" -> restUntil = e.at + (e.seconds ?: 0) * 1000L
-        "finish" -> finished = true
-    }
-    val name = theirs.lastOrNull()?.name?.takeIf { it.isNotBlank() } ?: fallbackName
-    val restLeft = restUntil?.let { ((it - System.currentTimeMillis()) / 1000).toInt() }?.takeIf { it > 0 }
-    return PartnerLive(partnerId ?: "", name, partnerId != null && partnerId in live.online, done.size, last, finished, restLeft)
-}
-
-/** Everyone else in the live session: crew mates, plus anyone who has sent something. */
-fun crewLive(live: LiveState, crew: IroncueApi.Crew?, me: String?): List<PartnerLive> {
+/** Everyone else in the live session (crew mates, plus anyone who has sent something), with where they are. */
+fun crewLive(live: LiveState, crew: IroncueApi.Crew?, me: String?, now: Long = System.currentTimeMillis()): List<Pair<LiveProgress, Boolean>> {
     val ids = (crew?.others(me)?.map { it.id }.orEmpty() + live.events.map { it.userId } + live.online).filter { it.isNotBlank() && it != me }.distinct()
-    return ids.map { id -> partnerLive(live, id, crew?.members?.firstOrNull { it.id == id }?.name ?: tr("Partner")) }
-        .filter { it.online || it.setsDone > 0 || it.finished }
+    val marks = live.events.map { LiveMark(it.type, it.userId, it.name, it.at, it.exercise, it.set, it.weightKg, it.reps, it.seconds) }
+    val plan = live.session.plan.map { it.exercise to it.sets }
+    return ids.map { id ->
+        LiveTracker.progress(marks, id, crew?.members?.firstOrNull { it.id == id }?.name ?: tr("Partner"), plan, now) to (id in live.online)
+    }.filter { (p, online) -> online || p.setsDone > 0 || p.finished }
 }
 
-/** Strip at the top of the live workout while training together: everyone's progress and cheers. */
+private fun loadText(s: LiveSetDone) = if (s.weightKg > 0) "${Units.w(s.weightKg)} × ${s.reps}" else tr("{0} reps", s.reps)
+
+/** "Bench press · set 3 of 4" */
+private fun whereText(p: LiveProgress): String {
+    val ex = p.current?.let { tr(it) } ?: return tr("Getting started")
+    val next = p.currentDone + 1
+    return when {
+        p.currentOf != null && p.currentDone >= p.currentOf -> tr("{0} · done", ex)
+        p.currentOf != null -> tr("{0} · set {1} of {2}", ex, next, p.currentOf)
+        else -> tr("{0} · set {1}", ex, next)
+    }
+}
+
+/** Strip at the top of the live workout while training together. Tap someone to see their whole workout. */
 @Composable
 fun LiveStrip(vm: MainViewModel) {
     val live by vm.liveState.collectAsStateWithLifecycle()
@@ -115,7 +114,7 @@ fun LiveStrip(vm: MainViewModel) {
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(l.events.size) { while (true) { kotlinx.coroutines.delay(1000); tick++ } }
     val others = remember(l, tick, ps.crew) { crewLive(l, ps.crew, ps.myId) }
-    val lastCheer = l.events.lastOrNull { it.type == "cheer" && it.userId != ps.myId && System.currentTimeMillis() - it.at < 6000 }
+    var open by remember { mutableStateOf<String?>(null) }
 
     Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Border)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,29 +129,183 @@ fun LiveStrip(vm: MainViewModel) {
                 )
                 TextButton(onClick = { vm.leaveLive() }) { Text(tr("Leave"), color = Focus.Muted) }
             }
-            others.forEach { p ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (p.online) Focus.Done else Focus.Muted))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (p.finished) tr("{0} finished · {1} sets", p.name, p.setsDone) else tr("{0} · {1} sets", p.name, p.setsDone),
-                            color = Focus.Text, style = MaterialTheme.typography.bodyMedium,
-                        )
-                        p.resting?.let { Text(tr("{0} is resting · {1}", p.name, fmtSeconds(it)), color = Focus.Accent, style = MaterialTheme.typography.bodySmall) }
-                            ?: p.last?.let { Text(it, color = Focus.Muted, style = MaterialTheme.typography.bodySmall) }
+            others.forEach { (p, online) ->
+                Surface(
+                    onClick = { open = p.userId }, shape = RoundedCornerShape(12.dp), color = Focus.Control,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = tr("See {0}'s workout", p.name) },
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(10.dp).clip(CircleShape).background(if (online) Focus.Done else Focus.Muted))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, color = Focus.Text, style = MaterialTheme.typography.titleSmall)
+                            Text(if (p.finished) tr("Finished · {0} sets", p.setsDone) else whereText(p), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
+                            when {
+                                p.restLeft != null -> Text(tr("Resting · {0}", fmtSeconds(p.restLeft)), color = Focus.Accent, style = MaterialTheme.typography.bodySmall)
+                                p.last != null -> Text(tr("Last set: {0}", loadText(p.last)), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Text("›", color = Focus.Muted, fontSize = 22.sp)
                     }
                 }
             }
-            lastCheer?.let { Text(tr("{0} sent {1}", it.name, it.emoji ?: ""), color = Focus.Text, fontSize = 18.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PartnerManager.CHEERS.take(3).forEach { e ->
+                listOf("🔥", "💪", "👏", "🎉").forEach { e ->
                     Surface(
                         onClick = { vm.cheer(e) }, shape = RoundedCornerShape(12.dp), color = Focus.Control,
                         modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = tr("Send {0}", e) },
                     ) { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) } }
                 }
             }
+        }
+    }
+    open?.let { id ->
+        val p = others.firstOrNull { it.first.userId == id }?.first
+        if (p == null) open = null else LiveDetailSheet(p, l.events, ps.myId, onReact = { e, ex, set -> vm.react(e, p.userId, ex, set) }) { open = null }
+    }
+}
+
+/** Someone's whole session: every exercise, each set done (weight × reps), and what's left. Tap a set to react to it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LiveDetailSheet(
+    p: LiveProgress, events: List<com.repwise.app.partner.LiveEvent>, myId: String?,
+    onReact: (emoji: String, exercise: String, set: Int?) -> Unit, onClose: () -> Unit,
+) {
+    var picking by remember { mutableStateOf<Pair<String, Int?>?>(null) }
+    // Reactions already sent to this person, per exercise#set.
+    val reactions = events.filter { it.type == "cheer" && it.to == p.userId && it.exercise != null }
+        .groupBy { "${it.exercise}#${it.set ?: 0}" }
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onClose) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(tr("{0}'s workout", p.name), style = MaterialTheme.typography.titleLarge)
+            Text(
+                when {
+                    p.finished -> tr("Finished · {0} sets", p.setsDone)
+                    p.restLeft != null -> whereText(p) + " · " + tr("Resting · {0}", fmtSeconds(p.restLeft))
+                    else -> whereText(p)
+                },
+                color = Brand.BlueInk, style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(tr("Tap a set to react to it."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+            p.exercises.forEach { ex ->
+                val isCurrent = ex.name == p.current && !p.finished
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isCurrent) Brand.BlueSoft else Brand.Card,
+                    border = BorderStroke(1.dp, if (isCurrent) Brand.BlueBorder else Brand.Line),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                (if (ex.complete) "✓ " else "") + tr(ex.name),
+                                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                                color = if (ex.complete) Brand.Up else Brand.Ink,
+                            )
+                            Text(
+                                ex.planned?.let { tr("{0}/{1} sets", ex.done.size, it) } ?: tr("{0} sets", ex.done.size),
+                                color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (ex.done.isEmpty()) Text(if (isCurrent) tr("Up now") else tr("Not started"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                        ex.done.forEach { s ->
+                            val key = ex.name to (s.set as Int?)
+                            Surface(
+                                onClick = { picking = if (picking == key) null else key },
+                                shape = RoundedCornerShape(10.dp), color = Color.Transparent,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+                            ) {
+                                Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("Set {0}: {1}", s.set, loadText(s)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    reactions["${ex.name}#${s.set}"]?.let { list ->
+                                        Text(list.mapNotNull { it.emoji }.takeLast(4).joinToString(""), fontSize = 16.sp)
+                                    }
+                                }
+                            }
+                            if (picking == key) ReactionBar { e -> onReact(e, ex.name, s.set); picking = null }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReactionBar(onPick: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        PartnerManager.REACTIONS.forEach { e ->
+            Surface(
+                onClick = { onPick(e) }, shape = CircleShape, color = Brand.BlueSoft,
+                modifier = Modifier.size(44.dp).semantics { contentDescription = tr("React with {0}", e) },
+            ) { Box(contentAlignment = Alignment.Center) { Text(e, fontSize = 22.sp) } }
+        }
+    }
+}
+
+/** Emojis from the crew float up the screen; a banner says who reacted to what. */
+@Composable
+fun LiveReactionsOverlay(vm: MainViewModel) {
+    val live by vm.liveState.collectAsStateWithLifecycle()
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val l = live ?: return
+    data class Floater(val id: Long, val emoji: String, val x: Float, val delayMs: Int, val drift: Float)
+    val floaters = remember { androidx.compose.runtime.mutableStateListOf<Floater>() }
+    var banner by remember { mutableStateOf<String?>(null) }
+    var seenUntil by remember(l.session.id) { mutableStateOf(System.currentTimeMillis()) }
+    val newest = l.events.lastOrNull { it.type == "cheer" }
+    LaunchedEffect(newest?.at, newest?.userId) {
+        val fresh = l.events.filter { it.type == "cheer" && it.at > seenUntil && it.userId != ps.myId }
+        seenUntil = maxOf(seenUntil, newest?.at ?: 0)
+        fresh.takeLast(3).forEach { e ->
+            val emoji = e.emoji ?: return@forEach
+            val base = System.nanoTime()
+            repeat(7) { i ->
+                floaters += Floater(base + i, emoji, 0.15f + kotlin.random.Random.nextFloat() * 0.7f, i * 90, kotlin.random.Random.nextFloat() * 60f - 30f)
+            }
+            banner = when {
+                e.to == ps.myId && e.exercise != null && e.set != null -> tr("{0} {1} your {2}, set {3}", e.name, emoji, tr(e.exercise), e.set)
+                e.to == ps.myId && e.exercise != null -> tr("{0} {1} your {2}", e.name, emoji, tr(e.exercise))
+                e.to != null -> null      // a reaction to someone else: just the floating emoji
+                else -> tr("{0} sent {1}", e.name, emoji)
+            } ?: banner
+        }
+        if (fresh.isNotEmpty()) {
+            kotlinx.coroutines.delay(2600)
+            banner = null
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        floaters.forEach { f ->
+            key(f.id) {
+                val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(Unit) {
+                    kotlinx.coroutines.delay(f.delayMs.toLong())
+                    progress.animateTo(1f, androidx.compose.animation.core.tween(2200, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                    floaters.remove(f)
+                }
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val v = progress.value
+                    Text(
+                        f.emoji,
+                        fontSize = (28 + 14 * kotlin.math.sin(v * Math.PI).toFloat()).sp,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(bottom = 90.dp)
+                            .offset(x = maxWidth * f.x + (f.drift * v).dp, y = -(maxHeight * 0.6f * v))
+                            .graphicsLayer { alpha = if (v < 0.75f) 1f else (1f - v) * 4f },
+                    )
+                }
+            }
+        }
+        banner?.let {
+            Surface(
+                shape = RoundedCornerShape(20.dp), color = Brand.Ink.copy(alpha = 0.9f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp, start = 24.dp, end = 24.dp),
+            ) { Text(it, color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }
         }
     }
 }

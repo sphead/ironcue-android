@@ -136,6 +136,7 @@ class MainViewModel(
     fun setPendingJoinCode(code: String?) { partner?.setPendingCode(code) }
     fun clearPartnerMessage() { partner?.clearMessage() }
     fun cheer(emoji: String) { partner?.cheer(emoji) }
+    fun react(emoji: String, to: String, exercise: String, set: Int?) { partner?.cheer(emoji, to, exercise, set) }
     fun leaveLive() { partner?.leave(end = false) }
 
     /** English (or custom) name, so the partner's app can show it in their language. */

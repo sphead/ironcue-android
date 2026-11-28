@@ -161,6 +161,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         containerColor = if (focusMode) Focus.Bg else Brand.Page,
         bottomBar = {
@@ -291,6 +292,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 )
             }
         }
+    }
+    // Emoji reactions from your crew float up over whatever screen you're on.
+    LiveReactionsOverlay(vm)
     }
     val celebration by vm.celebration.collectAsStateWithLifecycle()
     celebration?.let { CelebrationDialog(it) { vm.dismissCelebration() } }

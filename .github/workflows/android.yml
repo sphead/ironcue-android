@@ -75,3 +75,15 @@ jobs:
         with:
           name: Ironcue-play-bundle
           path: app/build/outputs/bundle/release/*.aab
+      - name: Upload to Play internal testing
+        if: env.HAS_KEY == 'true'
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          COMMIT_TITLE: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "::notice::Add PLAY_SERVICE_ACCOUNT_JSON to upload each build to Play internal testing automatically."
+            exit 0
+          fi
+          pip install --quiet google-api-python-client google-auth
+          python3 scripts/play_upload.py app/build/outputs/bundle/release/*.aab internal "$(printf '%s' "$COMMIT_TITLE" | head -1)"

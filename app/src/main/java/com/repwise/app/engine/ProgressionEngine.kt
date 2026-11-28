@@ -100,7 +100,7 @@ object ProgressionEngine {
         val avoid = options.avoid
         val notes = mutableListOf<String>()
 
-        val day = dayOptions(profile.daysPerWeek)
+        val day = options.forcedDay ?: dayOptions(profile.daysPerWeek)
             .maxBy { d -> d.muscles.map { freshness(it, lastTrained, now) }.average() }
         val readiness = (day.muscles.map { freshness(it, lastTrained, now) }.average() * 100).roundToInt()
 
@@ -153,22 +153,45 @@ object ProgressionEngine {
             planned
         }
 
-        // ---- coming back after a break from a lift: start lighter, the deload-return rule restores it next time
+        // ---- comeback mode: back after a break from training. Weights restart at a share of what you lifted
+        // before the break and rise over the next few sessions (longer break = lighter start, slower return).
+        val comeback = Comeback.status(history.values.flatten().map { it.timestamp }, now)
         items = items.map { p ->
-            val days = Comeback.daysSince(history[p.exercise.id].orEmpty(), now) ?: return@map p
-            val f = Comeback.factor(days)
-            if (f >= 1.0) return@map p
             val step = stepOf(p.exercise)
-            p.copy(
-                sets = p.sets.map { s ->
-                    s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) max(step, roundTo(w * f, step)) else w })
-                },
-                reason = p.reason + tr(" Back after {0} weeks off this lift: {1}% lighter today to ease back in.", days / 7, ((1 - f) * 100).roundToInt()),
-            )
+            val sessions = history[p.exercise.id].orEmpty()
+            if (comeback != null) {
+                val ref = Comeback.referenceKg(sessions, comeback.lastBefore) ?: return@map p
+                val target = max(step, roundTo(ref * comeback.factor, step))
+                p.copy(
+                    sets = p.sets.map { s ->
+                        // Never above today's comeback weight; if the usual rule came out lower, rise at most 2 steps.
+                        s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) minOf(target, maxOf(w, minOf(target, w + 2 * step))) else w })
+                    },
+                    reason = p.reason + tr(" Comeback: {0}% of your pre-break weight ({1}).", (comeback.factor * 100).roundToInt(), Units.w(ref)),
+                )
+            } else {
+                // Back on one lift after weeks away from it (while training others): one lighter session.
+                val days = Comeback.daysSince(sessions, now) ?: return@map p
+                val f = Comeback.factor(days)
+                if (f >= 1.0) return@map p
+                p.copy(
+                    sets = p.sets.map { s ->
+                        s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) max(step, roundTo(w * f, step)) else w })
+                    },
+                    reason = p.reason + tr(" Back after {0} weeks off this lift: {1}% lighter today to ease back in.", days / 7, ((1 - f) * 100).roundToInt()),
+                )
+            }
         }
         val sinceAny = history.values.flatten().maxOfOrNull { it.timestamp }?.let { (now - it) / (24 * HOUR_MS) }
-        if (sinceAny != null && sinceAny >= 14) {
+        if (comeback == null && sinceAny != null && sinceAny >= 14) {
             notes += tr("Welcome back! It's been {0} weeks, so weights start lighter today and return to normal next session.", sinceAny / 7)
+        }
+        if (comeback != null) {
+            notes += if (comeback.sessionsDone == 0) {
+                tr("Welcome back! {0} days off, so comeback mode is on: weights start at {1}% of what you lifted before and rise over your next {2} sessions.", comeback.breakDays, (comeback.factor * 100).roundToInt(), comeback.sessionsTotal)
+            } else {
+                tr("Comeback mode: session {0} of {1} back after {2} days off. Weights at {3}% today, back to full after session {1}.", comeback.sessionsDone + 1, comeback.sessionsTotal, comeback.breakDays, (comeback.factor * 100).roundToInt())
+            }
         }
 
         // ---- "too heavy" / "too light" taps for today
@@ -254,9 +277,11 @@ object ProgressionEngine {
                     tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log.")
                 }
             } else {
-                tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
+                options.syncedWith?.let { tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, it) }
+                    ?: tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
             },
         )
+        if (!hasAnyHistory) options.syncedWith?.let { notes.add(1, tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, it)) }
         if (hasAnyHistory && readiness < 60) notes += tr("Recovery is still low. Consider a lighter session or a rest day.")
         if (items.isEmpty()) notes += tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")
         return WorkoutPlan(day, readiness, items, notes, minutes)

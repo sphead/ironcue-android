@@ -40,7 +40,26 @@ object IroncueApi {
 
     // ---------------------------------------------------------------- partner mode
 
-    data class Partner(val id: String, val name: String, val since: Long, val weeklyGoal: Int)
+    data class PairSync(val split: String, val days: List<Int>, val anchor: String, val by: String?)
+    data class Partner(val id: String, val name: String, val since: Long, val weeklyGoal: Int, val sync: PairSync? = null)
+    data class Score(val userId: String, val period: String, val pct: Double?, val lifts: Int, val sessions: Int)
+    data class Feed(val items: List<FeedItem>, val scores: List<Score>)
+
+    private fun partnerOf(it: JSONObject) = Partner(
+        it.getString("id"), it.optString("name"), it.optLong("since"), it.optInt("weeklyGoal", 6),
+        it.optJSONObject("sync")?.let { s ->
+            PairSync(s.getString("split"), s.getJSONArray("days").let { a -> (0 until a.length()).map { i -> a.getInt(i) } }, s.getString("anchor"), s.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
+        },
+    )
+
+    /** split = null turns syncing off. */
+    suspend fun setSync(token: String, partnerId: String, split: String?, days: List<Int>, anchor: String): Result<Unit> =
+        call("PUT", "/v1/partners/$partnerId/sync", token,
+            if (split == null) JSONObject().put("split", JSONObject.NULL)
+            else JSONObject().put("split", split).put("days", org.json.JSONArray(days)).put("anchor", anchor)) { }
+
+    suspend fun putScore(token: String, period: String, pct: Double?, lifts: Int, sessions: Int): Result<Unit> =
+        call("PUT", "/v1/scores", token, JSONObject().put("period", period).put("pct", pct ?: JSONObject.NULL).put("lifts", lifts).put("sessions", sessions)) { }
     data class Invite(val code: String, val expiresAt: Long)
     data class FeedExercise(val name: String, val sets: Int, val best: String)
     data class FeedItem(
@@ -53,7 +72,7 @@ object IroncueApi {
     suspend fun me(token: String): Result<String> = call("GET", "/v1/me", token, null) { it.getJSONObject("user").getString("id") }
 
     suspend fun partners(token: String): Result<List<Partner>> = call("GET", "/v1/partners", token, null) { body ->
-        body.getJSONArray("partners").objects().map { Partner(it.getString("id"), it.optString("name"), it.optLong("since"), it.optInt("weeklyGoal", 6)) }
+        body.getJSONArray("partners").objects().map(::partnerOf)
     }
 
     suspend fun createInvite(token: String): Result<Invite> = call("POST", "/v1/partners/invite", token, JSONObject()) {
@@ -63,7 +82,7 @@ object IroncueApi {
     /** Rejected codes: 400 = wrong/expired/own code, 409 = one of you already has a partner. */
     suspend fun acceptInvite(token: String, code: String): Result<Partner> =
         call("POST", "/v1/partners/accept", token, JSONObject().put("code", code)) { body ->
-            body.getJSONObject("partner").let { Partner(it.getString("id"), it.optString("name"), it.optLong("since"), it.optInt("weeklyGoal", 6)) }
+            partnerOf(body.getJSONObject("partner"))
         }
 
     suspend fun unlink(token: String, partnerId: String): Result<Unit> = call("DELETE", "/v1/partners/$partnerId", token, null) { }
@@ -75,15 +94,17 @@ object IroncueApi {
 
     suspend fun deleteActivity(token: String, startedAt: Long): Result<Unit> = call("DELETE", "/v1/activity/$startedAt", token, null) { }
 
-    suspend fun feed(token: String): Result<List<FeedItem>> = call("GET", "/v1/feed", token, null) { body ->
-        body.getJSONArray("items").objects().map { o ->
+    suspend fun feed(token: String): Result<Feed> = call("GET", "/v1/feed", token, null) { body ->
+        Feed(body.getJSONArray("items").objects().map { o ->
             FeedItem(
                 o.getString("userId"), o.getLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
                 o.optDouble("volumeKg", 0.0),
                 o.optJSONArray("exercises")?.objects()?.map { FeedExercise(it.optString("name"), it.optInt("sets"), it.optString("best")) } ?: emptyList(),
                 o.optJSONArray("records")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
             )
-        }
+        }, body.optJSONArray("scores")?.objects()?.map { s ->
+            Score(s.getString("userId"), s.getString("period"), if (s.isNull("pct")) null else s.optDouble("pct"), s.optInt("lifts"), s.optInt("sessions"))
+        } ?: emptyList())
     }
 
     suspend fun startLive(token: String, title: String, plan: List<LivePlanItem>): Result<LiveSession> =

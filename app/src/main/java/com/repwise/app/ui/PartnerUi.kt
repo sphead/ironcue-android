@@ -225,6 +225,10 @@ fun PartnerScreen(vm: MainViewModel, onBack: () -> Unit, onSignIn: () -> Unit, o
                             Button(onClick = onGoToWorkout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Back to the workout")) }
                         }
                     }
+                    // ---- synced program
+                    SyncCard(vm, partner, ps.myId, ps.busy)
+                    // ---- fair fight
+                    FairFightCard(vm, partner, ps.myId, ps.scores)
                     // ---- couple goals
                     GoalCard(vm, partner, ps.myId, ps.feed)
                     // ---- their recent workouts
@@ -347,3 +351,146 @@ private fun FeedRow(item: IroncueApi.FeedItem) {
 
 private fun shortDate(ts: Long): String =
     DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()).format(Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()))
+
+
+private val WEEK = java.time.DayOfWeek.entries
+
+private fun dayShort(d: java.time.DayOfWeek): String = d.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SyncCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: String?, busy: Boolean) {
+    val profile by vm.profile.collectAsStateWithLifecycle()
+    val myDays = ((profile as? com.repwise.app.ProfileLoad.Ready)?.profile?.daysPerWeek) ?: 3
+    val sync = partner.sync
+    var editing by remember(sync) { mutableStateOf(false) }
+    val currentSplit = com.repwise.app.engine.SyncSplit.parse(sync?.split)
+    var split by remember(sync, editing) { mutableStateOf(currentSplit ?: com.repwise.app.engine.SyncSplit.suggested(myDays, myDays)) }
+    var days by remember(sync, editing) {
+        mutableStateOf(sync?.days?.map { java.time.DayOfWeek.of(it) }?.toSet() ?: defaultDays(myDays))
+    }
+    Card {
+        Text(tr("Synced program"), style = MaterialTheme.typography.titleMedium)
+        if (sync != null && currentSplit != null && !editing) {
+            Text(tr("Same days, same muscles: {0}. Each of you keeps your own weights and progress.", currentSplit.label), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
+            val anchor = runCatching { java.time.LocalDate.parse(sync.anchor) }.getOrNull()
+            if (anchor != null) {
+                val up = com.repwise.app.engine.SyncedSchedule.upcoming(currentSplit, sync.days.map { java.time.DayOfWeek.of(it) }.toSet(), anchor, java.time.LocalDate.now(), 4)
+                up.forEach { d ->
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()).format(d.date), modifier = Modifier.width(110.dp), style = MaterialTheme.typography.bodyMedium)
+                        Text(d.day.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            Text(
+                if (sync.by == myId) tr("You set this up. {0} sees the same plan.", partner.name) else tr("{0} set this up. You both see the same plan.", partner.name),
+                color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { editing = true }, enabled = !busy) { Text(tr("Change")) }
+                TextButton(onClick = { vm.setProgramSync(null, emptySet()) }, enabled = !busy) { Text(tr("Stop syncing"), color = Brand.Down) }
+            }
+        } else {
+            Text(tr("Line up your programs with {0}: you train the same muscles on the same days, each with your own weights. Pick a split and your shared days.", partner.name), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.repwise.app.engine.SyncSplit.entries.forEach { sp ->
+                    androidx.compose.material3.FilterChip(selected = split == sp, onClick = { split = sp }, label = { Text(sp.label) })
+                }
+            }
+            Text(tr("Training days"), style = MaterialTheme.typography.labelLarge)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                WEEK.forEach { d ->
+                    androidx.compose.material3.FilterChip(
+                        selected = d in days,
+                        onClick = { days = if (d in days) days - d else days + d },
+                        label = { Text(dayShort(d)) },
+                    )
+                }
+            }
+            Button(
+                onClick = { vm.setProgramSync(split, days); editing = false },
+                enabled = !busy && days.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(if (sync == null) tr("Sync our programs") else tr("Save")) }
+            if (editing) TextButton(onClick = { editing = false }) { Text(tr("Cancel")) }
+        }
+    }
+}
+
+private fun defaultDays(perWeek: Int): Set<java.time.DayOfWeek> = when (perWeek.coerceIn(1, 7)) {
+    1 -> setOf(java.time.DayOfWeek.MONDAY)
+    2 -> setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.THURSDAY)
+    3 -> setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.FRIDAY)
+    4 -> setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.THURSDAY, java.time.DayOfWeek.FRIDAY)
+    5 -> setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.TUESDAY, java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.FRIDAY, java.time.DayOfWeek.SATURDAY)
+    else -> WEEK.take(perWeek).toSet()
+}
+
+@Composable
+private fun FairFightCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: String?, scores: List<IroncueApi.Score>) {
+    val mineLocal by vm.myFairScore.collectAsStateWithLifecycle()
+    val month = java.time.YearMonth.now()
+    val period = month.toString()
+    val theirs = scores.firstOrNull { it.userId == partner.id && it.period == period }?.let { com.repwise.app.engine.FairScore(it.pct, it.lifts, it.sessions) }
+    val mine = mineLocal ?: scores.firstOrNull { it.userId == myId && it.period == period }?.let { com.repwise.app.engine.FairScore(it.pct, it.lifts, it.sessions) }
+    val monthName = month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    Card {
+        Text(tr("Fair fight · {0}", monthName), style = MaterialTheme.typography.titleMedium)
+        Text(tr("Who improved more on their own lifts this month: not who lifts more."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        FairRow(tr("You"), mine, Brand.Blue)
+        FairRow(partner.name, theirs, Brand.Up)
+        val verdict = com.repwise.app.engine.FairFight.verdict(mine, theirs)
+        Text(
+            when (verdict) {
+                com.repwise.app.engine.FairFight.Verdict.ME -> tr("You're ahead this month. 💪")
+                com.repwise.app.engine.FairFight.Verdict.PARTNER -> tr("{0} is ahead this month. Your move!", partner.name)
+                com.repwise.app.engine.FairFight.Verdict.TIE -> tr("Dead even. 🤝")
+                com.repwise.app.engine.FairFight.Verdict.NOT_YET -> tr("Not enough training yet this month to compare. Keep logging.")
+            },
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+        )
+        val last = month.minusMonths(1).toString()
+        val lastMine = scores.firstOrNull { it.userId == myId && it.period == last }
+        val lastTheirs = scores.firstOrNull { it.userId == partner.id && it.period == last }
+        if (lastMine != null && lastTheirs != null) {
+            val v = com.repwise.app.engine.FairFight.verdict(
+                com.repwise.app.engine.FairScore(lastMine.pct, lastMine.lifts, lastMine.sessions),
+                com.repwise.app.engine.FairScore(lastTheirs.pct, lastTheirs.lifts, lastTheirs.sessions),
+            )
+            val lastName = month.minusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+            Text(
+                when (v) {
+                    com.repwise.app.engine.FairFight.Verdict.ME -> tr("{0}: you won.", lastName)
+                    com.repwise.app.engine.FairFight.Verdict.PARTNER -> tr("{0}: {1} won.", lastName, partner.name)
+                    com.repwise.app.engine.FairFight.Verdict.TIE -> tr("{0}: a draw.", lastName)
+                    com.repwise.app.engine.FairFight.Verdict.NOT_YET -> ""
+                },
+                color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Text(
+            tr("How it works: for each lift you did both this month and in the 12 weeks before, your best set this month is compared with your best before. Your score is the average change. One lift can count for at most ±50%."),
+            color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun FairRow(name: String, score: com.repwise.app.engine.FairScore?, color: Color) {
+    val pct = score?.pct
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (pct == null) "—" else (if (pct > 0) "+" else "") + "%.1f%%".format(Locale.getDefault(), pct),
+                style = MaterialTheme.typography.titleMedium, color = if (pct == null) Brand.Muted else color,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { ((pct ?: 0.0) / 20.0).toFloat().coerceIn(0f, 1f) },
+            color = color, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+        )
+        if (score != null) Text(tr("{0} lifts compared · {1} workouts", score.lifts, score.sessions), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}

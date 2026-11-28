@@ -73,6 +73,10 @@ data class SessionOptions(
     val starting: StartingEstimates? = null,
     /** Current program-block week, if the user is running a program. */
     val block: BlockStatus? = null,
+    /** Synced program with a partner: today's day type is set by the shared schedule. */
+    val forcedDay: DayType? = null,
+    /** Partner's name, for the coach note. */
+    val syncedWith: String? = null,
 ) {
 }
 

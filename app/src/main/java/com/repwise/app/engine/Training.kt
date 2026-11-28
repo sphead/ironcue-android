@@ -199,4 +199,47 @@ object Comeback {
 
     fun daysSince(sessions: List<ExerciseSession>, now: Long): Long? =
         sessions.maxOfOrNull { it.timestamp }?.let { (now - it) / DAY_MS }
+
+    /** A break from training is this many days with no workout at all. */
+    const val BREAK_DAYS = 10
+
+    /** Comeback mode: where you are in the return after a break from training (null = not coming back). */
+    data class Status(
+        /** Days between the last workout before the break and the first one after (or today). */
+        val breakDays: Int,
+        /** Workouts done since the break (0 = today is the first one back). */
+        val sessionsDone: Int,
+        /** Workouts the return takes; after that, weights are back to normal. */
+        val sessionsTotal: Int,
+        /** Share of your pre-break weights for today's session. */
+        val factor: Double,
+        /** Time of the last workout before the break (weights from then are the reference). */
+        val lastBefore: Long,
+    )
+
+    /** Longer breaks start lighter and take more sessions to get back to full weights. */
+    fun plan(breakDays: Int): Pair<Double, Int> = when {
+        breakDays > 90 -> 0.65 to 6
+        breakDays > 42 -> 0.75 to 4
+        breakDays > 20 -> 0.85 to 3
+        else -> 0.9 to 2
+    }
+
+    /** [workoutTimes] = start time of every finished workout. Needs at least 3 workouts before the break. */
+    fun status(workoutTimes: List<Long>, now: Long): Status? {
+        val t = workoutTimes.distinct().sorted()
+        if (t.size < 3) return null
+        val gaps = t.indices.map { i -> (if (i + 1 < t.size) t[i + 1] else now) - t[i] }
+        val i = gaps.indices.lastOrNull { gaps[it] >= BREAK_DAYS * DAY_MS } ?: return null
+        if (i + 1 < 3) return null                       // not enough training before the break to return to
+        val done = t.size - (i + 1)
+        val days = (gaps[i] / DAY_MS).toInt()
+        val (start, total) = plan(days)
+        if (done >= total) return null
+        return Status(days, done, total, start + (1 - start) * done / total, t[i])
+    }
+
+    /** Heaviest working weight in the last session of this lift before the break. */
+    fun referenceKg(sessions: List<ExerciseSession>, lastBefore: Long): Double? =
+        sessions.filter { it.timestamp <= lastBefore }.maxByOrNull { it.timestamp }?.sets?.maxOfOrNull { it.weightKg }?.takeIf { it > 0 }
 }

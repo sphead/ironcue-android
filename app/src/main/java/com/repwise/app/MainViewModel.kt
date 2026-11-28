@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -118,6 +119,11 @@ class MainViewModel(
         partner?.state ?: MutableStateFlow(com.repwise.app.partner.PartnerState())
     val liveState: StateFlow<com.repwise.app.partner.LiveState?> = partner?.live ?: MutableStateFlow(null)
     val partnerLinkedAt: Long get() = partner?.linkedAt ?: 0
+
+    /** Your fair-fight score this month, from your full history (shown right away, sent to your partner). */
+    private val _myFairScore = MutableStateFlow<com.repwise.app.engine.FairScore?>(null)
+    val myFairScore: StateFlow<com.repwise.app.engine.FairScore?> = _myFairScore
+
 
     fun refreshPartner() { partner?.refresh() }
     fun createPartnerInvite() { partner?.createInvite() }
@@ -391,11 +397,50 @@ class MainViewModel(
                     _plan.value = if (p == null) null else repo.generatePlan(c.toOptions())
                 }
         }
+        // Re-plan when the synced program is turned on, changed or off; refresh the fair-fight score when linked.
+        viewModelScope.launch {
+            partnerState.map { it.partner?.sync to it.partner?.id }.distinctUntilChanged().collect { (_, id) ->
+                refreshPlan()
+                if (id != null) refreshFairScore()
+            }
+        }
     }
 
-    private fun SessionChoices.toOptions() =
-        SessionOptions(feelingOff = feelingOff, swaps = swaps, loadAdjust = loadAdjust, avoid = avoid,
-            block = if (pro.value) blockStatus.value else null)
+    private fun SessionChoices.toOptions(): SessionOptions {
+        val synced = syncedToday()
+        return SessionOptions(feelingOff = feelingOff, swaps = swaps, loadAdjust = loadAdjust, avoid = avoid,
+            block = if (pro.value) blockStatus.value else null,
+            forcedDay = synced?.day, syncedWith = synced?.let { partnerState.value.partner?.name })
+    }
+
+    /** Today's shared day type when your program is synced with your partner. */
+    fun syncedToday(date: java.time.LocalDate = java.time.LocalDate.now()): com.repwise.app.engine.SyncedDay? {
+        val s = partnerState.value.partner?.sync ?: return null
+        val split = com.repwise.app.engine.SyncSplit.parse(s.split) ?: return null
+        val anchor = runCatching { java.time.LocalDate.parse(s.anchor) }.getOrNull() ?: return null
+        return com.repwise.app.engine.SyncedSchedule.dayFor(split, s.days.map { java.time.DayOfWeek.of(it) }.toSet(), anchor, date)
+    }
+
+    fun setProgramSync(split: com.repwise.app.engine.SyncSplit?, days: Set<java.time.DayOfWeek>) {
+        partner?.setSync(split?.name, days.map { it.value })
+    }
+
+    fun refreshFairScore() = viewModelScope.launch {
+        val history = repo.coachHistory()
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        fun score(month: java.time.YearMonth): com.repwise.app.engine.FairScore {
+            val start = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val end = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            return com.repwise.app.engine.FairFight.score(history, start, end)
+        }
+        val now = java.time.YearMonth.from(today)
+        val mine = score(now)
+        _myFairScore.value = mine
+        partner?.postScore(now.toString(), mine.pct, mine.lifts, mine.sessions)
+        // Early in a month, also settle last month's final score.
+        if (today.dayOfMonth <= 7) score(now.minusMonths(1)).let { partner?.postScore(now.minusMonths(1).toString(), it.pct, it.lifts, it.sessions) }
+    }
 
     fun refreshPlan() = viewModelScope.launch { _plan.value = repo.generatePlan(_choices.value.toOptions()) }
 
@@ -634,6 +679,7 @@ class MainViewModel(
         _restEndsAt.value = null
         resetChoices()
         backup?.changed()
+        refreshFairScore()
         onDone()
     }
 

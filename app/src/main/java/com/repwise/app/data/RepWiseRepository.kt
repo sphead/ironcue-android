@@ -36,6 +36,9 @@ class RepWiseRepository(
     val finishedWorkouts: Flow<List<WorkoutEntity>> = dao.finishedWorkouts()
     val completedSets: Flow<List<SetWithDate>> = dao.completedSetsFlow()
     suspend fun completedSetsOnce(): List<SetWithDate> = dao.completedSets()
+
+    /** Every lift's sessions (for the fair-fight score). */
+    suspend fun coachHistory(): Map<Long, List<com.repwise.app.engine.ExerciseSession>> = buildHistory(dao.completedSets())
     val feedback: Flow<List<FeedbackEntity>> = dao.feedback()
 
     fun setsFor(workoutId: Long) = dao.setsForWorkout(workoutId)

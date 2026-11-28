@@ -31,6 +31,8 @@ data class PartnerState(
     val partner: IroncueApi.Partner? = null,
     val invite: IroncueApi.Invite? = null,
     val feed: List<IroncueApi.FeedItem> = emptyList(),
+    /** Fair-fight scores (yours and your partner's), newest month first. */
+    val scores: List<IroncueApi.Score> = emptyList(),
     /** An open "train together" session you can join (started by either of you). */
     val liveAvailable: IroncueApi.LiveSession? = null,
     val message: String? = null,
@@ -85,12 +87,12 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
             return
         }
         val partner = (partners as? Result.Ok)?.value?.firstOrNull()
-        val feed = if (partner != null) (IroncueApi.feed(t) as? Result.Ok)?.value else emptyList()
+        val feed = if (partner != null) (IroncueApi.feed(t) as? Result.Ok)?.value else IroncueApi.Feed(emptyList(), emptyList())
         val current = if (partner != null) (IroncueApi.currentLive(t) as? Result.Ok)?.value else null
         _state.update {
             it.copy(
                 loading = false, myId = myId, partner = partner ?: if (partners is Result.Ok) null else it.partner,
-                invite = if (partner != null) null else it.invite, feed = feed ?: it.feed, liveAvailable = current,
+                invite = if (partner != null) null else it.invite, feed = feed?.items ?: it.feed, scores = feed?.scores ?: it.scores, liveAvailable = current,
                 message = if (partners == Result.Offline) tr("No connection. Partner updates will show when you're back online.") else null,
             )
         }
@@ -141,7 +143,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
     fun unlink() = action { t ->
         val p = _state.value.partner ?: return@action
         when (IroncueApi.unlink(t, p.id)) {
-            is Result.Ok -> { leave(end = false); _state.update { it.copy(partner = null, feed = emptyList(), liveAvailable = null) } }
+            is Result.Ok -> { leave(end = false); _state.update { it.copy(partner = null, feed = emptyList(), scores = emptyList(), liveAvailable = null) } }
             is Result.Rejected -> fail()
             Result.Offline -> offline()
         }
@@ -152,6 +154,28 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         val g = goal.coerceIn(1, 28)
         _state.update { it.copy(partner = p.copy(weeklyGoal = g)) }
         if (IroncueApi.setWeeklyGoal(t, p.id, g) !is Result.Ok) { _state.update { it.copy(partner = p) }; fail() }
+    }
+
+    /** Synced program: [split] null turns it off. The rotation starts on this week's Monday. */
+    fun setSync(split: String?, days: List<Int>) = action { t ->
+        val p = _state.value.partner ?: return@action
+        val anchor = com.repwise.app.engine.SyncedSchedule.mondayOf(java.time.LocalDate.now()).toString()
+        when (IroncueApi.setSync(t, p.id, split, days.sorted(), anchor)) {
+            is Result.Ok -> load()
+            is Result.Rejected -> fail()
+            Result.Offline -> offline()
+        }
+    }
+
+    /** Sends your fair-fight score for a month (only kept while you have a partner). */
+    fun postScore(period: String, pct: Double?, lifts: Int, sessions: Int) {
+        if (_state.value.partner == null) return
+        val t = token ?: return
+        scope.launch {
+            if (IroncueApi.putScore(t, period, pct, lifts, sessions) is Result.Ok) {
+                (IroncueApi.feed(t) as? Result.Ok)?.value?.let { f -> _state.update { it.copy(scores = f.scores, feed = f.items) } }
+            }
+        }
     }
 
     /** Shares a finished workout's summary with your partner (only stored while you have one). */

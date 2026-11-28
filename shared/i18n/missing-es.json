@@ -1,19 +1,11 @@
 {
- "Finished · {0} sets": "",
- "Getting started": "",
- "Last set: {0}": "",
- "Not started": "",
- "React with {0}": "",
- "Resting · {0}": "",
- "See {0}'s workout": "",
- "Tap a set to react to it.": "",
- "They've left the session.": "",
- "Up now": "",
- "{0} {1} your {2}": "",
- "{0} {1} your {2}, set {3}": "",
- "{0} · done": "",
- "{0} · set {1}": "",
- "{0} · set {1} of {2}": "",
- "{0}'s workout": "",
- "{0}/{1} sets": ""
+ "Do this next": "",
+ "Done editing": "",
+ "EDITING": "",
+ "Hide why": "",
+ "NOW": "",
+ "NOW · BACK TO BACK · PAIR {0}": "",
+ "NOW · {0} OF {1} SETS": "",
+ "Why this weight?": "",
+ "Why?": ""
 }

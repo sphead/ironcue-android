@@ -7,6 +7,7 @@ import com.repwise.app.engine.ProgressionEngine
 import com.repwise.app.engine.Warmups
 import com.repwise.app.engine.ExerciseHowTo
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -343,15 +344,25 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             if (blocks.isNotEmpty()) {
                 Text(tr("YOUR WORKOUT"), color = Focus.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
             }
+            // Only the current exercise (and its back-to-back partner) is open; the rest are one-line rows.
+            val currentOrder = focused?.exerciseOrder
+            val currentGroup = focused?.supersetGroup
             blocks.forEach { block ->
+                val first = block.first()
+                val isCurrent = first.exerciseOrder == currentOrder || (currentGroup != null && first.supersetGroup == currentGroup)
                 OverviewBlock(
-                    name = byId[block.first().exerciseId]?.name ?: tr("Exercise"),
+                    name = byId[first.exerciseId]?.name ?: tr("Exercise"),
                     sets = block,
                     focusedId = focused?.id,
+                    state = when {
+                        isCurrent -> BlockState.CURRENT
+                        block.all { it.completed } -> BlockState.DONE
+                        else -> BlockState.UPCOMING
+                    },
                     onPick = { focusId = it.id; finishedOrder = null },
-                    onAddSet = { vm.addSet(block.first().exerciseOrder) },
-                    onRemoveSet = { vm.removeLastSet(block.first().exerciseOrder) },
-                    onRemove = { vm.removeExercise(block.first().exerciseOrder) },
+                    onAddSet = { vm.addSet(first.exerciseOrder) },
+                    onRemoveSet = { vm.removeLastSet(first.exerciseOrder) },
+                    onRemove = { vm.removeExercise(first.exerciseOrder) },
                 )
             }
             }
@@ -555,6 +566,7 @@ private fun FocusCard(
     var reps by remember(set.id) { mutableIntStateOf(if (set.reps > 0) set.reps else set.targetReps ?: 8) }
     var left by remember(set.id) { mutableStateOf(set.rir ?: set.targetRir) }
     var typing by remember { mutableStateOf<String?>(null) } // "kg" or "reps"
+    var showWhy by remember(set.exerciseId) { mutableStateOf(false) }
 
     Surface(shape = RoundedCornerShape(22.dp), color = Focus.Card) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -595,6 +607,12 @@ private fun FocusCard(
                 if (exercise?.equipType == EquipType.BARBELL && weight > 0) {
                     DarkChip(tr("Plates"), Icons.Filled.FitnessCenter) { onPlates(weight) }
                 }
+                if (note != null) {
+                    DarkChip(if (showWhy) tr("Hide why") else tr("Why?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
+                }
+            }
+            if (note != null && showWhy) {
+                Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
             }
             if (warmups.isNotEmpty()) WarmupStrip(warmups, set.id)
 
@@ -669,9 +687,7 @@ private fun FocusCard(
             if (nextLabel != null) {
                 Text(nextLabel, color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth())
             }
-            if (note != null) {
-                Text(tr("Coach: {0}", plainLanguage(note)), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
-            }
+
         }
     }
 
@@ -744,23 +760,62 @@ private fun RoundButton(symbol: String, label: String, onClick: () -> Unit) {
 
 // ------------------------------------------------------------------ overview
 
+private enum class BlockState { CURRENT, DONE, UPCOMING }
+
+/**
+ * One exercise in the "Your workout" list. The current one is open and highlighted (set buttons, + / − set);
+ * finished and upcoming ones are a single row: "Edit" reopens a finished one, "Do this next" jumps to an
+ * upcoming one (machine busy). Nothing else can be changed from the list.
+ */
 @Composable
 private fun OverviewBlock(
     name: String,
     sets: List<SetEntity>,
     focusedId: Long?,
+    state: BlockState,
     onPick: (SetEntity) -> Unit,
     onAddSet: () -> Unit,
     onRemoveSet: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card) {
+    val done = sets.count { it.completed }
+    if (state != BlockState.CURRENT) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card.copy(alpha = if (state == BlockState.DONE) 0.6f else 1f)) {
+            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (state == BlockState.DONE) {
+                    Icon(Icons.Filled.Check, contentDescription = tr("Done"), tint = Focus.Done, modifier = Modifier.size(18.dp).padding(end = 2.dp))
+                    Spacer(Modifier.width(8.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = if (state == BlockState.DONE) Focus.Muted else Focus.Text, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (state == BlockState.DONE) {
+                            sets.joinToString("  ") { if (it.weightKg > 0) "${Units.num(it.weightKg)}×${it.reps}" else "${it.reps}" }
+                        } else tr("{0} sets", sets.size),
+                        color = Focus.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    )
+                }
+                if (state == BlockState.DONE) {
+                    TextButton(onClick = { onPick(sets.first()) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(tr("Edit"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    TextButton(onClick = { onPick(sets.firstOrNull { !it.completed } ?: sets.first()) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(tr("Do this next"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        return
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card, border = BorderStroke(2.dp, Focus.Accent)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    sets.first().supersetGroup?.let {
-                        Text(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), color = Focus.Accent, style = MaterialTheme.typography.labelSmall)
-                    }
+                    Text(
+                        sets.first().supersetGroup?.let { tr("NOW · BACK TO BACK · PAIR {0}", 'A' + (it - 1)) } ?: tr("NOW · {0} OF {1} SETS", done, sets.size),
+                        color = Focus.Accent, style = MaterialTheme.typography.labelSmall,
+                    )
                     Text(name, color = Focus.Text, style = MaterialTheme.typography.titleSmall)
                 }
                 Surface(onClick = onRemove, shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(44.dp)) {

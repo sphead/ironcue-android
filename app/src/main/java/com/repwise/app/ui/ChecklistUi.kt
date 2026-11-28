@@ -38,6 +38,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -116,21 +117,62 @@ fun ChecklistBody(
     var moving by remember { mutableStateOf<SetEntity?>(null) }
     var movingToNew by remember { mutableStateOf<SetEntity?>(null) }
     var justLogged by remember { mutableStateOf<Long?>(null) }
+    // The exercise you're on: the one you picked ("Do this next") while it has sets left, otherwise the
+    // first one with sets left. Only it (and its back-to-back partner) is open; a finished one opens with "Edit".
+    var chosenOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
+    var editOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
+    var whyFor by remember { mutableStateOf<Int?>(null) }
+    val currentBlock = blocks.firstOrNull { b -> b.first().exerciseOrder == chosenOrder && b.any { !it.completed } }
+        ?: blocks.firstOrNull { b -> b.any { !it.completed } }
+    val currentOrder = currentBlock?.first()?.exerciseOrder
+    val currentGroup = currentBlock?.first()?.supersetGroup
 
     blocks.forEach { block ->
         val first = block.first()
         val ex = byId[first.exerciseId]
         val name = ex?.name ?: tr("Exercise")
+        val isCurrent = first.exerciseOrder == currentOrder || (currentGroup != null && first.supersetGroup == currentGroup)
+        val isEditing = first.exerciseOrder == editOrder
+        val allDone = block.all { it.completed }
+        if (!isCurrent && !isEditing) {
+            // One line: finished ("Edit") or still to do ("Do this next").
+            Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card.copy(alpha = if (allDone) 0.6f else 1f)) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (allDone) {
+                        Icon(Icons.Filled.Check, contentDescription = tr("Done"), tint = Focus.Done, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(name, color = if (allDone) Focus.Muted else Focus.Text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (allDone) block.joinToString("  ") { if (it.weightKg > 0) "${Units.num(it.weightKg)}×${it.reps}" else "${it.reps}" }
+                            else tr("{0} of {1} sets", block.count { it.completed }, block.size),
+                            color = Focus.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                        )
+                    }
+                    if (allDone) {
+                        TextButton(onClick = { editOrder = first.exerciseOrder }) { Text(tr("Edit"), color = Focus.Muted) }
+                    } else {
+                        TextButton(onClick = { chosenOrder = first.exerciseOrder; editOrder = null }) { Text(tr("Do this next"), color = Focus.Accent) }
+                    }
+                }
+            }
+            return@forEach
+        }
         val partner = first.supersetGroup?.let { g -> sets.firstOrNull { it.supersetGroup == g && it.exerciseId != first.exerciseId }?.let { byId[it.exerciseId]?.name } }
         val target = first.targetWeightKg ?: first.weightKg.takeIf { it > 0 }
         val warmups = if (ex != null && block.none { it.completed }) Warmups.forExercise(ex.toInfo(), target) else emptyList()
         var menuOpen by remember(first.exerciseOrder) { mutableStateOf(false) }
 
-        Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card) {
+        Surface(
+            shape = RoundedCornerShape(18.dp), color = Focus.Card,
+            border = BorderStroke(2.dp, if (isCurrent) Focus.Accent else Focus.Border),
+        ) {
             Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 8.dp)) {
                 // Header: name, done count, menu
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
+                        Text(if (isCurrent) tr("NOW") else tr("EDITING"), color = if (isCurrent) Focus.Accent else Focus.Muted, style = MaterialTheme.typography.labelSmall)
                         Text(name, color = Focus.Text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         val done = block.count { it.completed }
                         Text(
@@ -154,7 +196,14 @@ fun ChecklistBody(
                         }
                     }
                 }
-                notes[first.exerciseId]?.let { Text(tr("Coach: {0}", plainLanguage(it)), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp)) }
+                notes[first.exerciseId]?.let { note ->
+                    if (whyFor == first.exerciseOrder) {
+                        Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp))
+                    }
+                    TextButton(onClick = { whyFor = if (whyFor == first.exerciseOrder) null else first.exerciseOrder }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        Text(if (whyFor == first.exerciseOrder) tr("Hide why") else tr("Why this weight?"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
                 if (warmups.isNotEmpty()) {
                     Text(
                         tr("Warm-up: {0}", warmups.joinToString(", ") { "${Units.num(it.weightKg)}×${it.reps}" }),
@@ -195,6 +244,10 @@ fun ChecklistBody(
                 }
                 Row {
                     TextButton(onClick = { vm.addSet(first.exerciseOrder) }) { Text(tr("+ Add set"), color = Focus.Accent) }
+                    if (isEditing && !isCurrent) {
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { editOrder = null }) { Text(tr("Done editing"), color = Focus.Muted) }
+                    }
                 }
             }
         }

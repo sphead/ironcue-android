@@ -28,16 +28,24 @@ data class PartnerState(
     val signedIn: Boolean = false,
     val loading: Boolean = false,
     val myId: String? = null,
-    val partner: IroncueApi.Partner? = null,
+    /** Your crew (a partner is a crew of two). Null until someone has joined. */
+    val crew: IroncueApi.Crew? = null,
     val invite: IroncueApi.Invite? = null,
     val feed: List<IroncueApi.FeedItem> = emptyList(),
-    /** Fair-fight scores (yours and your partner's), newest month first. */
+    /** Fair-fight scores (everyone's), newest month first. */
     val scores: List<IroncueApi.Score> = emptyList(),
-    /** An open "train together" session you can join (started by either of you). */
+    /** An open "train together" session you can join (started by anyone in the crew). */
     val liveAvailable: IroncueApi.LiveSession? = null,
     val message: String? = null,
     val busy: Boolean = false,
-)
+    /** A code from an invite link, waiting for you to confirm joining. */
+    val pendingCode: String? = null,
+    /** You're Pro (crews of up to 6). */
+    val pro: Boolean = false,
+) {
+    val isOwner: Boolean get() = crew != null && crew.ownerId == myId
+    val hasRoom: Boolean get() = crew == null || crew.members.size < crew.maxMembers
+}
 
 /** Something that happened in a live session (a set logged, a cheer…), from either person. */
 data class LiveEvent(
@@ -54,7 +62,7 @@ data class LiveState(
 )
 
 /**
- * Partner mode on this phone: linking, the shared feed and couple goal, and live "train together"
+ * Crews (training partners) on this phone: invites, the shared feed and goal, and live "train together"
  * sessions (a WebSocket to api.ironcue.app that reconnects on its own if the gym Wi-Fi drops).
  */
 class PartnerManager(context: Context, private val accounts: AccountStore) {
@@ -78,36 +86,37 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
 
     private suspend fun load() {
         val t = token
-        if (t == null) { _state.value = PartnerState(signedIn = false); return }
+        if (t == null) { _state.update { PartnerState(signedIn = false, pendingCode = it.pendingCode) }; return }
         _state.update { it.copy(signedIn = true, loading = true) }
         val myId = accounts.userId ?: (IroncueApi.me(t) as? Result.Ok)?.value?.also { accounts.userId = it }
-        val partners = IroncueApi.partners(t)
-        if (partners is Result.Rejected && partners.code == 401) {
+        val crewR = IroncueApi.crew(t)
+        if (crewR is Result.Rejected && crewR.code == 401) {
             _state.update { it.copy(loading = false, message = tr("Sign in again to use partner mode.")) }
             return
         }
-        val partner = (partners as? Result.Ok)?.value?.firstOrNull()
-        val feed = if (partner != null) (IroncueApi.feed(t) as? Result.Ok)?.value else IroncueApi.Feed(emptyList(), emptyList())
-        val current = if (partner != null) (IroncueApi.currentLive(t) as? Result.Ok)?.value else null
+        val crew = (crewR as? Result.Ok)?.value
+        val feed = if (crew != null) (IroncueApi.feed(t) as? Result.Ok)?.value else IroncueApi.Feed(emptyList(), emptyList())
+        val current = if (crew != null) (IroncueApi.currentLive(t) as? Result.Ok)?.value else null
         _state.update {
             it.copy(
-                loading = false, myId = myId, partner = partner ?: if (partners is Result.Ok) null else it.partner,
-                invite = if (partner != null) null else it.invite, feed = feed?.items ?: it.feed, scores = feed?.scores ?: it.scores, liveAvailable = current,
-                message = if (partners == Result.Offline) tr("No connection. Partner updates will show when you're back online.") else null,
+                loading = false, myId = myId, crew = if (crewR is Result.Ok) crew else it.crew,
+                invite = if (crew != null && crew.members.size >= crew.maxMembers) null else it.invite,
+                feed = feed?.items ?: it.feed, scores = feed?.scores ?: it.scores, liveAvailable = current,
+                message = if (crewR == Result.Offline) tr("No connection. Partner updates will show when you're back online.") else null,
             )
         }
-        if (partner != null) prefs.edit().putLong("linkedAt", partner.since).apply()
+        if (crew != null) prefs.edit().putLong("linkedAt", crew.members.firstOrNull { m -> m.id == myId }?.since ?: crew.createdAt).apply()
         // Rejoin a session you were in (app restarted, phone locked…).
         if (current != null && _live.value == null && prefs.getString("joined", null) == current.id) join(current)
         if (current == null && _live.value != null) leave(end = false)
     }
 
-    /** While the app is open: look for a partner's new session every 30 s. */
+    /** While the app is open: look for a new crew session every 30 s. */
     fun startPolling() {
         if (poller?.isActive == true || token == null) return
         poller = scope.launch {
             while (isActive) {
-                if (_state.value.partner != null) {
+                if (_state.value.crew != null) {
                     token?.let { t -> (IroncueApi.currentLive(t) as? Result.Ok)?.let { r -> _state.update { it.copy(liveAvailable = r.value) } } }
                 }
                 delay(30_000)
@@ -119,57 +128,73 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
 
     fun clearMessage() = _state.update { it.copy(message = null) }
 
-    fun createInvite() = action { t ->
-        when (val r = IroncueApi.createInvite(t)) {
+    fun setPro(pro: Boolean) = _state.update { it.copy(pro = pro) }
+
+    /** From an invite link (ironcue://join/CODE or ironcue.app/join/?c=CODE). */
+    fun setPendingCode(code: String?) = _state.update { it.copy(pendingCode = code?.uppercase()?.filter { c -> c.isLetterOrDigit() }?.takeIf { c -> c.length == 8 }) }
+
+    fun createInvite(fresh: Boolean = false) = action { t ->
+        when (val r = IroncueApi.createInvite(t, fresh)) {
             is Result.Ok -> _state.update { it.copy(invite = r.value) }
-            is Result.Rejected -> if (r.code == 409) load() else fail()
+            is Result.Rejected -> if (r.code == 409) {
+                _state.update { it.copy(message = tr("Your crew is full. Ironcue Pro lets the crew's owner have up to 6 people.")) }
+                load()
+            } else fail()
             Result.Offline -> offline()
         }
     }
 
-    fun accept(code: String) = action { t ->
-        when (val r = IroncueApi.acceptInvite(t, code.trim())) {
-            is Result.Ok -> { _state.update { it.copy(partner = r.value, invite = null) }; load() }
+    fun join(code: String) = action { t ->
+        when (val r = IroncueApi.joinCrew(t, code.trim())) {
+            is Result.Ok -> { _state.update { it.copy(crew = r.value, invite = null, pendingCode = null) }; load() }
             is Result.Rejected -> _state.update {
-                it.copy(message = when (r.code) {
-                    409 -> tr("One of you is already linked with a partner. Unlink first, then try again.")
-                    else -> tr("That code didn't work. Check it, or ask your partner for a new one (codes last 24 hours).")
-                })
+                it.copy(message = when (r.error) {
+                    "already_in_crew" -> tr("You're already in a crew. Leave it first, then try again.")
+                    "crew_full" -> tr("That crew is full.")
+                    "own_crew" -> tr("That's your own invite. Share it with the people you train with.")
+                    else -> tr("That code didn't work. Check it, or ask for a new link (codes last 7 days).")
+                }, pendingCode = null)
             }
             Result.Offline -> offline()
         }
     }
 
-    fun unlink() = action { t ->
-        val p = _state.value.partner ?: return@action
-        when (IroncueApi.unlink(t, p.id)) {
-            is Result.Ok -> { leave(end = false); _state.update { it.copy(partner = null, feed = emptyList(), scores = emptyList(), liveAvailable = null) } }
-            is Result.Rejected -> fail()
+    fun leaveCrew() = action { t ->
+        when (IroncueApi.leaveCrew(t)) {
+            is Result.Ok, is Result.Rejected -> { leave(end = false); _state.update { it.copy(crew = null, invite = null, feed = emptyList(), scores = emptyList(), liveAvailable = null) }; load() }
             Result.Offline -> offline()
         }
     }
 
-    fun setWeeklyGoal(goal: Int) = action { t ->
-        val p = _state.value.partner ?: return@action
-        val g = goal.coerceIn(1, 28)
-        _state.update { it.copy(partner = p.copy(weeklyGoal = g)) }
-        if (IroncueApi.setWeeklyGoal(t, p.id, g) !is Result.Ok) { _state.update { it.copy(partner = p) }; fail() }
-    }
-
-    /** Synced program: [split] null turns it off. The rotation starts on this week's Monday. */
-    fun setSync(split: String?, days: List<Int>) = action { t ->
-        val p = _state.value.partner ?: return@action
-        val anchor = com.repwise.app.engine.SyncedSchedule.mondayOf(java.time.LocalDate.now()).toString()
-        when (IroncueApi.setSync(t, p.id, split, days.sorted(), anchor)) {
+    fun removeMember(memberId: String) = action { t ->
+        when (IroncueApi.removeMember(t, memberId)) {
             is Result.Ok -> load()
             is Result.Rejected -> fail()
             Result.Offline -> offline()
         }
     }
 
-    /** Sends your fair-fight score for a month (only kept while you have a partner). */
+    fun setWeeklyGoal(goal: Int) = action { t ->
+        val c = _state.value.crew ?: return@action
+        val g = goal.coerceIn(1, 42)
+        _state.update { it.copy(crew = c.copy(weeklyGoal = g)) }
+        if (IroncueApi.setWeeklyGoal(t, g) !is Result.Ok) { _state.update { it.copy(crew = c) }; fail() }
+    }
+
+    /** Synced program: [split] null turns it off. The rotation starts on this week's Monday. */
+    fun setSync(split: String?, days: List<Int>) = action { t ->
+        if (_state.value.crew == null) return@action
+        val anchor = com.repwise.app.engine.SyncedSchedule.mondayOf(java.time.LocalDate.now()).toString()
+        when (IroncueApi.setSync(t, split, days.sorted(), anchor)) {
+            is Result.Ok -> load()
+            is Result.Rejected -> fail()
+            Result.Offline -> offline()
+        }
+    }
+
+    /** Sends your fair-fight score for a month (only kept while you're in a crew). */
     fun postScore(period: String, pct: Double?, lifts: Int, sessions: Int) {
-        if (_state.value.partner == null) return
+        if (_state.value.crew == null) return
         val t = token ?: return
         scope.launch {
             if (IroncueApi.putScore(t, period, pct, lifts, sessions) is Result.Ok) {
@@ -178,15 +203,15 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         }
     }
 
-    /** Shares a finished workout's summary with your partner (only stored while you have one). */
+    /** Shares a finished workout's summary with your crew (only stored while you're in one). */
     fun postSummary(summary: JSONObject) {
-        if (_state.value.partner == null) return
+        if (_state.value.crew == null) return
         val t = token ?: return
         scope.launch { if (IroncueApi.putActivity(t, summary) is Result.Ok) load() }
     }
 
     fun deleteSummary(startedAt: Long) {
-        if (_state.value.partner == null) return
+        if (_state.value.crew == null) return
         val t = token ?: return
         scope.launch { IroncueApi.deleteActivity(t, startedAt) }
     }
@@ -250,7 +275,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         }
     }
 
-    /** Leaves the session on this phone; [end] also closes it for both (when you finish). */
+    /** Leaves the session on this phone; [end] also closes it for everyone (when the host finishes). */
     fun leave(end: Boolean) {
         val s = _live.value?.session
         prefs.edit().remove("joined").apply()

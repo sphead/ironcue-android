@@ -16,7 +16,7 @@ object IroncueApi {
     sealed interface Result<out T> {
         data class Ok<T>(val value: T) : Result<T>
         /** The server said no (for example an expired or rejected sign-in). */
-        data class Rejected(val code: Int) : Result<Nothing>
+        data class Rejected(val code: Int, val error: String = "") : Result<Nothing>
         /** No connection or the server couldn't be reached. */
         data object Offline : Result<Nothing>
     }
@@ -38,29 +38,47 @@ object IroncueApi {
     /** Permanently deletes the account on the server. */
     suspend fun deleteAccount(token: String): Result<Unit> = call("DELETE", "/v1/account", token, null) { }
 
-    // ---------------------------------------------------------------- partner mode
+    // ---------------------------------------------------------------- crew (training partners)
 
-    data class PairSync(val split: String, val days: List<Int>, val anchor: String, val by: String?)
-    data class Partner(val id: String, val name: String, val since: Long, val weeklyGoal: Int, val sync: PairSync? = null)
+    data class CrewSync(val split: String, val days: List<Int>, val anchor: String, val by: String?)
+    data class Member(val id: String, val name: String, val since: Long)
+    data class Crew(
+        val id: String, val ownerId: String, val createdAt: Long, val weeklyGoal: Int, val sync: CrewSync?,
+        /** Everyone, you included, oldest member first. */
+        val members: List<Member>, val maxMembers: Int,
+    ) {
+        fun others(me: String?): List<Member> = members.filter { it.id != me }
+        /** "Priya" for a pair, "Priya, Alex and Sam" for a crew. */
+        fun othersLabel(me: String?): String {
+            val names = others(me).map { it.name }
+            return when (names.size) {
+                0 -> ""
+                1 -> names[0]
+                else -> com.repwise.app.engine.tr("{0} and {1}", names.dropLast(1).joinToString(", "), names.last())
+            }
+        }
+    }
     data class Score(val userId: String, val period: String, val pct: Double?, val lifts: Int, val sessions: Int)
     data class Feed(val items: List<FeedItem>, val scores: List<Score>)
 
-    private fun partnerOf(it: JSONObject) = Partner(
-        it.getString("id"), it.optString("name"), it.optLong("since"), it.optInt("weeklyGoal", 6),
-        it.optJSONObject("sync")?.let { s ->
-            PairSync(s.getString("split"), s.getJSONArray("days").let { a -> (0 until a.length()).map { i -> a.getInt(i) } }, s.getString("anchor"), s.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
+    private fun crewOf(it: JSONObject) = Crew(
+        id = it.getString("id"), ownerId = it.getString("ownerId"), createdAt = it.optLong("createdAt"), weeklyGoal = it.optInt("weeklyGoal", 6),
+        sync = it.optJSONObject("sync")?.let { s ->
+            CrewSync(s.getString("split"), s.getJSONArray("days").let { a -> (0 until a.length()).map { i -> a.getInt(i) } }, s.getString("anchor"), s.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
         },
+        members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since")) }.orEmpty(),
+        maxMembers = it.optInt("maxMembers", 2),
     )
 
     /** split = null turns syncing off. */
-    suspend fun setSync(token: String, partnerId: String, split: String?, days: List<Int>, anchor: String): Result<Unit> =
-        call("PUT", "/v1/partners/$partnerId/sync", token,
+    suspend fun setSync(token: String, split: String?, days: List<Int>, anchor: String): Result<Unit> =
+        call("PUT", "/v1/crew/sync", token,
             if (split == null) JSONObject().put("split", JSONObject.NULL)
             else JSONObject().put("split", split).put("days", org.json.JSONArray(days)).put("anchor", anchor)) { }
 
     suspend fun putScore(token: String, period: String, pct: Double?, lifts: Int, sessions: Int): Result<Unit> =
         call("PUT", "/v1/scores", token, JSONObject().put("period", period).put("pct", pct ?: JSONObject.NULL).put("lifts", lifts).put("sessions", sessions)) { }
-    data class Invite(val code: String, val expiresAt: Long)
+    data class Invite(val code: String, val expiresAt: Long, val url: String, val maxMembers: Int, val members: Int)
     data class FeedExercise(val name: String, val sets: Int, val best: String)
     data class FeedItem(
         val userId: String, val startedAt: Long, val finishedAt: Long, val title: String, val minutes: Int, val sets: Int,
@@ -71,24 +89,28 @@ object IroncueApi {
 
     suspend fun me(token: String): Result<String> = call("GET", "/v1/me", token, null) { it.getJSONObject("user").getString("id") }
 
-    suspend fun partners(token: String): Result<List<Partner>> = call("GET", "/v1/partners", token, null) { body ->
-        body.getJSONArray("partners").objects().map(::partnerOf)
+    /** Your crew (null until someone has joined you). */
+    suspend fun crew(token: String): Result<Crew?> = call("GET", "/v1/crew", token, null) { body ->
+        body.optJSONObject("crew")?.let(::crewOf)
     }
 
-    suspend fun createInvite(token: String): Result<Invite> = call("POST", "/v1/partners/invite", token, JSONObject()) {
-        Invite(it.getString("code"), it.getLong("expiresAt"))
-    }
-
-    /** Rejected codes: 400 = wrong/expired/own code, 409 = one of you already has a partner. */
-    suspend fun acceptInvite(token: String, code: String): Result<Partner> =
-        call("POST", "/v1/partners/accept", token, JSONObject().put("code", code)) { body ->
-            partnerOf(body.getJSONObject("partner"))
+    /** The crew's invite link and code (starts a crew if you don't have one). 409 = the crew is full. */
+    suspend fun createInvite(token: String, fresh: Boolean = false): Result<Invite> =
+        call("POST", "/v1/crew/invite", token, JSONObject().put("fresh", fresh)) {
+            Invite(it.getString("code"), it.getLong("expiresAt"), it.optString("url"), it.optInt("maxMembers", 2), it.optInt("members", 1))
         }
 
-    suspend fun unlink(token: String, partnerId: String): Result<Unit> = call("DELETE", "/v1/partners/$partnerId", token, null) { }
+    /** Rejected errors: invalid_code, own_crew (400); already_in_crew, crew_full (409). */
+    suspend fun joinCrew(token: String, code: String): Result<Crew> =
+        call("POST", "/v1/crew/join", token, JSONObject().put("code", code)) { body -> crewOf(body.getJSONObject("crew")) }
 
-    suspend fun setWeeklyGoal(token: String, partnerId: String, goal: Int): Result<Unit> =
-        call("PUT", "/v1/partners/$partnerId/goal", token, JSONObject().put("weeklyGoal", goal)) { }
+    suspend fun leaveCrew(token: String): Result<Unit> = call("POST", "/v1/crew/leave", token, JSONObject()) { }
+
+    /** Owner only. */
+    suspend fun removeMember(token: String, memberId: String): Result<Unit> = call("DELETE", "/v1/crew/members/$memberId", token, null) { }
+
+    suspend fun setWeeklyGoal(token: String, goal: Int): Result<Unit> =
+        call("PUT", "/v1/crew/goal", token, JSONObject().put("weeklyGoal", goal)) { }
 
     suspend fun putActivity(token: String, summary: JSONObject): Result<Unit> = call("PUT", "/v1/activity", token, summary) { }
 
@@ -150,7 +172,10 @@ object IroncueApi {
         val conn = open("GET", "/v1/backup", token)
         try {
             val code = conn.responseCode
-            if (code !in 200..299) return@withContext Result.Rejected(code)
+            if (code !in 200..299) {
+                val err = runCatching { conn.errorStream?.use { JSONObject(it.readBytes().decodeToString()).optString("error") } }.getOrNull().orEmpty()
+                return@withContext Result.Rejected(code, err)
+            }
             val version = conn.getHeaderField("x-backup-version")?.toIntOrNull() ?: return@withContext Result.Rejected(-1)
             Result.Ok(version to conn.inputStream.use { it.readBytes() })
         } catch (e: IOException) {
@@ -224,7 +249,10 @@ object IroncueApi {
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val code = conn.responseCode
-            if (code !in 200..299) return@withContext Result.Rejected(code)
+            if (code !in 200..299) {
+                val err = runCatching { conn.errorStream?.use { JSONObject(it.readBytes().decodeToString()).optString("error") } }.getOrNull().orEmpty()
+                return@withContext Result.Rejected(code, err)
+            }
             val text = conn.inputStream.use { it.readBytes().decodeToString() }
             Result.Ok(parse(JSONObject(text.ifBlank { "{}" })))
         } catch (e: IOException) {

@@ -62,3 +62,52 @@ object CoupleGoals {
         )
     }
 }
+
+/** The crew's week: everyone's sessions count towards one shared goal. */
+data class CrewProgress(
+    val weeklyGoal: Int,
+    /** Sessions this week (Monday to Sunday) per member id. */
+    val perMember: Map<String, Int>,
+    /** Weeks in a row the crew reached the goal (this week counts once it's reached). */
+    val streakWeeks: Int,
+    val monthTotal: Int,
+    val monthTarget: Int,
+    /** Days this week when at least two members trained. */
+    val sharedDays: Int,
+) {
+    val total: Int get() = perMember.values.sum()
+    val weekDone: Boolean get() = total >= weeklyGoal
+}
+
+object CrewGoals {
+    fun compute(
+        sessions: List<PairSession>, members: List<String>, weeklyGoal: Int, now: Long, zone: ZoneId = ZoneId.systemDefault(),
+        since: Long = 0,
+    ): CrewProgress {
+        val goal = weeklyGoal.coerceIn(1, 42)
+        val ids = members.toSet()
+        val ours = sessions.filter { it.userId in ids && it.startedAt <= now }.distinct()
+        fun day(ts: Long): LocalDate = Instant.ofEpochMilli(ts).atZone(zone).toLocalDate()
+        fun weekOf(d: LocalDate): LocalDate = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val today = day(now)
+        val thisWeek = weekOf(today)
+        val byWeek = ours.groupBy { weekOf(day(it.startedAt)) }
+        val week = byWeek[thisWeek].orEmpty()
+
+        val firstWeek = weekOf(day(maxOf(since, ours.minOfOrNull { it.startedAt } ?: now)))
+        var streak = 0
+        var w = thisWeek.minusWeeks(1)
+        while (!w.isBefore(firstWeek) && (byWeek[w]?.size ?: 0) >= goal) { streak++; w = w.minusWeeks(1) }
+        if (week.size >= goal) streak++
+
+        val monthStart = today.withDayOfMonth(1)
+        return CrewProgress(
+            weeklyGoal = goal,
+            perMember = members.associateWith { id -> week.count { it.userId == id } },
+            streakWeeks = streak,
+            monthTotal = ours.count { !day(it.startedAt).isBefore(monthStart) },
+            monthTarget = kotlin.math.ceil(goal * today.lengthOfMonth() / 7.0).toInt(),
+            sharedDays = week.groupBy { day(it.startedAt) }.count { (_, s) -> s.map { it.userId }.toSet().size >= 2 },
+        )
+    }
+}

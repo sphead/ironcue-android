@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
         (application as RepWiseApp).billing.start()
+        handleInvite(intent)
         enableEdgeToEdge()
         setContent {
             RepWiseTheme {
@@ -65,6 +66,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        handleInvite(intent)
+    }
+
+    /** ironcue://join/CODE, or an ironcue.app/join/?c=CODE link. */
+    private fun handleInvite(intent: android.content.Intent?) {
+        val uri = intent?.data ?: return
+        val code = when {
+            uri.scheme == "ironcue" && uri.host == "join" -> uri.lastPathSegment
+            uri.host == "ironcue.app" && uri.path?.startsWith("/join") == true -> uri.getQueryParameter("c")
+            else -> null
+        }
+        if (code != null) vm.setPendingJoinCode(code)
     }
 
     override fun onStart() {

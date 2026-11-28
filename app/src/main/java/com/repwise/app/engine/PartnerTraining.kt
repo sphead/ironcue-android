@@ -40,6 +40,20 @@ object FairFight {
         return FairScore(pct, changes.size, sessions)
     }
 
+    /**
+     * Crew leaderboard: highest improvement first; scores within 0.2% rank by who trained more often.
+     * People without a score yet go last, in the given order.
+     */
+    fun <K> ranking(entries: List<Pair<K, FairScore?>>): List<Pair<K, FairScore?>> {
+        val scored = entries.filter { it.second?.pct != null }
+        val cmp = Comparator<Pair<K, FairScore?>> { a, b ->
+            val pa = a.second!!.pct!!
+            val pb = b.second!!.pct!!
+            if (kotlin.math.abs(pa - pb) >= 0.2) pb.compareTo(pa) else b.second!!.sessions.compareTo(a.second!!.sessions)
+        }
+        return scored.sortedWith(cmp) + entries.filter { it.second?.pct == null }
+    }
+
     enum class Verdict { ME, PARTNER, TIE, NOT_YET }
 
     /** Higher improvement wins; within 0.2% it's a tie, decided by who trained more often. */

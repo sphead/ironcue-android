@@ -199,7 +199,6 @@ fun AccountScreen(
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Plate calculator"), tr("Your bar and plates"), onPlateCalculator)
                 HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Training partner"), tr("Link up, share a weekly goal, train together live"), onPartner)
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts"), onOpenPro)
             }

@@ -354,6 +354,7 @@ fun proBenefits(): List<String> = listOf(
     tr("Goals and plateau forecasts"),
     tr("Monthly recap"),
     tr("Ask the coach about your training"),
+    tr("Training crews of up to 6 (members join free)"),
 )
 
 private fun Context.findActivity(): Activity? = when (this) {

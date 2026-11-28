@@ -21,12 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -55,7 +60,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.MainViewModel
 import com.repwise.app.auth.IroncueApi
-import com.repwise.app.engine.CoupleGoals
+import com.repwise.app.engine.CrewGoals
+import com.repwise.app.engine.FairFight
+import com.repwise.app.engine.FairScore
 import com.repwise.app.engine.PairSession
 import com.repwise.app.engine.Units
 import com.repwise.app.engine.tr
@@ -68,8 +75,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** What your partner has done so far in a live session. */
-data class PartnerLive(val name: String, val online: Boolean, val setsDone: Int, val last: String?, val finished: Boolean, val resting: Int?)
+/** What one crew mate has done so far in a live session. */
+data class PartnerLive(val id: String, val name: String, val online: Boolean, val setsDone: Int, val last: String?, val finished: Boolean, val resting: Int?)
 
 fun partnerLive(live: LiveState, partnerId: String?, fallbackName: String): PartnerLive {
     val theirs = live.events.filter { it.userId == partnerId }
@@ -89,41 +96,55 @@ fun partnerLive(live: LiveState, partnerId: String?, fallbackName: String): Part
     }
     val name = theirs.lastOrNull()?.name?.takeIf { it.isNotBlank() } ?: fallbackName
     val restLeft = restUntil?.let { ((it - System.currentTimeMillis()) / 1000).toInt() }?.takeIf { it > 0 }
-    return PartnerLive(name, partnerId != null && partnerId in live.online, done.size, last, finished, restLeft)
+    return PartnerLive(partnerId ?: "", name, partnerId != null && partnerId in live.online, done.size, last, finished, restLeft)
 }
 
+/** Everyone else in the live session: crew mates, plus anyone who has sent something. */
+fun crewLive(live: LiveState, crew: IroncueApi.Crew?, me: String?): List<PartnerLive> {
+    val ids = (crew?.others(me)?.map { it.id }.orEmpty() + live.events.map { it.userId } + live.online).filter { it.isNotBlank() && it != me }.distinct()
+    return ids.map { id -> partnerLive(live, id, crew?.members?.firstOrNull { it.id == id }?.name ?: tr("Partner")) }
+        .filter { it.online || it.setsDone > 0 || it.finished }
+}
 
-/** Strip at the top of the live workout while training together: partner's progress and cheers. */
+/** Strip at the top of the live workout while training together: everyone's progress and cheers. */
 @Composable
 fun LiveStrip(vm: MainViewModel) {
     val live by vm.liveState.collectAsStateWithLifecycle()
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val l = live ?: return
-    val partnerId = ps.partner?.id
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(l.events.size) { while (true) { kotlinx.coroutines.delay(1000); tick++ } }
-    val p = remember(l, tick) { partnerLive(l, partnerId, ps.partner?.name ?: tr("Partner")) }
-    val lastCheer = l.events.lastOrNull { it.type == "cheer" && it.userId == partnerId && System.currentTimeMillis() - it.at < 6000 }
+    val others = remember(l, tick, ps.crew) { crewLive(l, ps.crew, ps.myId) }
+    val lastCheer = l.events.lastOrNull { it.type == "cheer" && it.userId != ps.myId && System.currentTimeMillis() - it.at < 6000 }
 
     Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Border)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(if (p.online) Focus.Done else Focus.Muted))
-                Spacer(Modifier.width(8.dp))
                 Text(
                     when {
-                        p.finished -> tr("{0} finished · {1} sets", p.name, p.setsDone)
                         !l.connected -> tr("Reconnecting…")
-                        p.online -> tr("Training with {0} · {1} sets", p.name, p.setsDone)
-                        else -> tr("Waiting for {0} to join", p.name)
+                        others.isEmpty() -> tr("Waiting for {0} to join", ps.crew?.othersLabel(ps.myId)?.ifBlank { null } ?: tr("your crew"))
+                        else -> tr("Training together")
                     },
                     color = Focus.Text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { vm.leaveLive() }) { Text(tr("Leave"), color = Focus.Muted) }
             }
-            p.last?.let { Text(it, color = Focus.Muted, style = MaterialTheme.typography.bodyMedium) }
-            p.resting?.let { Text(tr("{0} is resting · {1}", p.name, fmtSeconds(it)), color = Focus.Accent, style = MaterialTheme.typography.bodySmall) }
-            lastCheer?.let { Text(tr("{0} sent {1}", p.name, it.emoji ?: ""), color = Focus.Text, fontSize = 18.sp) }
+            others.forEach { p ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(if (p.online) Focus.Done else Focus.Muted))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (p.finished) tr("{0} finished · {1} sets", p.name, p.setsDone) else tr("{0} · {1} sets", p.name, p.setsDone),
+                            color = Focus.Text, style = MaterialTheme.typography.bodyMedium,
+                        )
+                        p.resting?.let { Text(tr("{0} is resting · {1}", p.name, fmtSeconds(it)), color = Focus.Accent, style = MaterialTheme.typography.bodySmall) }
+                            ?: p.last?.let { Text(it, color = Focus.Muted, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
+            }
+            lastCheer?.let { Text(tr("{0} sent {1}", it.name, it.emoji ?: ""), color = Focus.Text, fontSize = 18.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PartnerManager.CHEERS.take(3).forEach { e ->
                     Surface(
@@ -138,18 +159,18 @@ fun LiveStrip(vm: MainViewModel) {
 
 private fun fmtSeconds(s: Int) = "%d:%02d".format(s / 60, s % 60)
 
-/** Shown when your partner has started a session you haven't joined. */
+/** Shown when someone in your crew has started a session you haven't joined. */
 @Composable
 fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val live by vm.liveState.collectAsStateWithLifecycle()
     val s = ps.liveAvailable ?: return
     if (live?.session?.id == s.id) return
-    val fromPartner = s.hostId != ps.myId
+    val fromOther = s.hostId != ps.myId
     Surface(shape = RoundedCornerShape(18.dp), color = if (dark) Focus.Card else Brand.BlueSoft, border = BorderStroke(1.dp, if (dark) Focus.Border else Brand.BlueBorder)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (fromPartner) tr("{0} started training together", s.hostName.ifBlank { ps.partner?.name ?: tr("Your partner") })
+                if (fromOther) tr("{0} started training together", s.hostName.ifBlank { tr("Your partner") })
                 else tr("Your train-together session is open"),
                 style = MaterialTheme.typography.titleMedium, color = if (dark) Focus.Text else Brand.BlueInk,
             )
@@ -157,104 +178,103 @@ fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false)
                 Text(s.plan.joinToString(" · ") { tr(it.exercise) }, style = MaterialTheme.typography.bodySmall, color = if (dark) Focus.Muted else Brand.Muted, maxLines = 2)
             }
             Button(onClick = { vm.joinTrainTogether(s, onJoined) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(if (fromPartner) tr("Join") else tr("Rejoin"))
+                Text(if (fromOther) tr("Join") else tr("Rejoin"))
             }
         }
     }
 }
 
+/** The Together tab: your training partner or crew, in one place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PartnerScreen(vm: MainViewModel, onBack: () -> Unit, onSignIn: () -> Unit, onGoToWorkout: () -> Unit) {
+fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val live by vm.liveState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val pro by vm.pro.collectAsStateWithLifecycle()
     val authMessage by vm.authMessage.collectAsStateWithLifecycle()
     val signingIn by vm.signingIn.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshPartner() }
-    var confirmUnlink by remember { mutableStateOf(false) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<IroncueApi.Member?>(null) }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        TopAppBar(
-            title = { Text(tr("Training partner")) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
-            windowInsets = WindowInsets(0, 0, 0, 0),
-        )
+        TopAppBar(title = { Text(tr("Together")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ps.message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodyMedium) }
-            val partner = ps.partner
+            val crew = ps.crew
             when {
                 !ps.signedIn -> Card {
-                    Text(tr("Train with your partner"), style = MaterialTheme.typography.titleLarge)
-                    Text(tr("Link up with one person you train with. See each other's workouts, share a weekly goal, and train together live, each with your own weights."), color = Brand.Muted)
+                    Text(tr("Train together"), style = MaterialTheme.typography.titleLarge)
+                    Text(tr("Train with your partner or a small crew. See each other's workouts, share a weekly goal, and train together live, each with your own weights."), color = Brand.Muted)
                     Button(onClick = onSignIn, enabled = !signingIn, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(if (signingIn) tr("Signing in…") else tr("Sign in with Google"))
                     }
                     authMessage?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+                    ps.pendingCode?.let { Text(tr("Sign in to join the crew you were invited to."), color = Brand.BlueInk, style = MaterialTheme.typography.bodySmall) }
                 }
-                partner == null -> LinkCard(vm, ps.invite, ps.busy, context)
                 else -> {
-                    Card {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(48.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
-                                Text(partner.name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    ps.pendingCode?.let { code -> PendingJoinCard(vm, code, ps.busy, inCrew = crew != null) }
+                    if (crew == null) {
+                        StartCard(vm, ps, pro, onPro)
+                    } else {
+                        MembersCard(ps, crew, pro, onPro, onRemove = { removing = it }, onInvite = { vm.createCrewInvite() })
+                        if (ps.invite != null && ps.hasRoom) InviteCard(ps.invite!!, onNewLink = { vm.createCrewInvite(fresh = true) }, busy = ps.busy)
+                        // ---- train together
+                        JoinLiveCard(vm, onJoined = onGoToWorkout)
+                        if (live == null && ps.liveAvailable == null) {
+                            Card {
+                                Text(tr("Train together"), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (active != null) tr("Your crew can join your current workout: same exercises, their own weights. You'll see each other's sets live.")
+                                    else tr("Starts today's workout and invites your crew: same exercises, each with your own weights. You'll see each other's sets live."),
+                                    color = Brand.Muted, style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Button(onClick = { vm.startTrainTogether(onGoToWorkout) }, enabled = !ps.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                    Text(tr("Start training together"))
+                                }
                             }
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text(partner.name, style = MaterialTheme.typography.titleLarge)
-                                Text(tr("Partners since {0}", shortDate(partner.since)), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                        } else if (live != null) {
+                            Card {
+                                Text(tr("You're training together now."), style = MaterialTheme.typography.titleMedium)
+                                Button(onClick = onGoToWorkout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Back to the workout")) }
                             }
                         }
-                    }
-                    // ---- train together
-                    JoinLiveCard(vm, onJoined = onGoToWorkout)
-                    if (live == null && ps.liveAvailable == null) {
+                        GoalCard(vm, crew, ps.myId, ps.feed)
+                        LeaderboardCard(vm, crew, ps.myId, ps.scores)
+                        SyncCard(vm, crew, ps.myId, ps.busy)
+                        // ---- everyone's recent workouts
+                        val others = ps.feed.filter { it.userId != ps.myId }.take(12)
                         Card {
-                            Text(tr("Train together"), style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                if (active != null) tr("{0} joins your current workout: same exercises, their own weights. You'll see each other's sets live.", partner.name)
-                                else tr("Starts today's workout and invites {0}: same exercises, each with your own weights. You'll see each other's sets live.", partner.name),
-                                color = Brand.Muted, style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Button(
-                                onClick = { vm.startTrainTogether(onGoToWorkout) }, enabled = !ps.busy,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) { Text(tr("Start training together")) }
+                            Text(tr("Recent workouts"), style = MaterialTheme.typography.titleMedium)
+                            if (others.isEmpty()) Text(tr("Nothing yet. Workouts show here once they finish one."), color = Brand.Muted)
+                            others.forEach { item -> FeedRow(item, crew.members.firstOrNull { it.id == item.userId }?.name) }
                         }
-                    } else if (live != null) {
-                        Card {
-                            Text(tr("You're training together now."), style = MaterialTheme.typography.titleMedium)
-                            Button(onClick = onGoToWorkout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Back to the workout")) }
-                        }
+                        TextButton(onClick = { confirmLeave = true }) { Text(if (crew.members.size <= 2) tr("Unlink {0}", crew.othersLabel(ps.myId)) else tr("Leave the crew"), color = Brand.Down) }
                     }
-                    // ---- synced program
-                    SyncCard(vm, partner, ps.myId, ps.busy)
-                    // ---- fair fight
-                    FairFightCard(vm, partner, ps.myId, ps.scores)
-                    // ---- couple goals
-                    GoalCard(vm, partner, ps.myId, ps.feed)
-                    // ---- their recent workouts
-                    val theirs = ps.feed.filter { it.userId == partner.id }.take(10)
-                    Card {
-                        Text(tr("{0}'s recent workouts", partner.name), style = MaterialTheme.typography.titleMedium)
-                        if (theirs.isEmpty()) Text(tr("Nothing yet. Workouts show here once they finish one."), color = Brand.Muted)
-                        theirs.forEach { FeedRow(it) }
-                    }
-                    TextButton(onClick = { confirmUnlink = true }) { Text(tr("Unlink {0}", partner.name), color = Brand.Down) }
                 }
             }
         }
     }
-    if (confirmUnlink) {
+    if (confirmLeave) {
         AlertDialog(
-            onDismissRequest = { confirmUnlink = false },
-            title = { Text(tr("Unlink your partner?")) },
-            text = { Text(tr("You'll stop seeing each other's workouts and goals, and any live session ends. Your own workouts aren't affected.")) },
-            confirmButton = { TextButton(onClick = { confirmUnlink = false; vm.unlinkPartner() }) { Text(tr("Unlink"), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmUnlink = false }) { Text(tr("Cancel")) } },
+            onDismissRequest = { confirmLeave = false },
+            title = { Text(tr("Leave the crew?")) },
+            text = { Text(tr("You'll stop seeing each other's workouts and goals, and your shared summaries and scores are deleted. Your own workouts aren't affected.")) },
+            confirmButton = { TextButton(onClick = { confirmLeave = false; vm.leaveCrew() }) { Text(tr("Leave"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text(tr("Cancel")) } },
+        )
+    }
+    removing?.let { m ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(tr("Remove {0}?", m.name)) },
+            text = { Text(tr("{0} leaves the crew and their shared summaries are deleted. They can join again with a new link.", m.name)) },
+            confirmButton = { TextButton(onClick = { removing = null; vm.removeCrewMember(m.id) }) { Text(tr("Remove"), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(tr("Cancel")) } },
         )
     }
 }
@@ -267,70 +287,168 @@ private fun Card(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LinkCard(vm: MainViewModel, invite: IroncueApi.Invite?, busy: Boolean, context: android.content.Context) {
-    var code by remember { mutableStateOf("") }
-    Card {
-        Text(tr("Link with your partner"), style = MaterialTheme.typography.titleLarge)
-        Text(tr("One of you shares a code, the other types it in. You can unlink at any time."), color = Brand.Muted)
-        if (invite == null) {
-            Button(onClick = { vm.createPartnerInvite() }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Get my code")) }
-        } else {
-            val shown = invite.code.chunked(4).joinToString("-")
-            Text(shown, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = Brand.Blue, modifier = Modifier.semantics { contentDescription = invite.code.toCharArray().joinToString(" ") })
-            Text(tr("Valid for 24 hours, for one person."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = {
-                val text = tr("Train with me on Ironcue: open Account → Training partner and enter {0}", shown)
-                runCatching {
-                    context.startActivity(android.content.Intent.createChooser(
-                        android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null,
-                    ))
-                }
-            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Share code")) }
+private fun PendingJoinCard(vm: MainViewModel, code: String, busy: Boolean, inCrew: Boolean) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(tr("You've been invited to a crew"), style = MaterialTheme.typography.titleMedium, color = Brand.BlueInk)
+            Text(
+                if (inCrew) tr("You're already in a crew. Leave it first to join this one.") else tr("Join to share workouts, a weekly goal and live sessions."),
+                color = Brand.Muted, style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.joinCrew(code) }, enabled = !busy && !inCrew, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(tr("Join")) }
+                OutlinedButton(onClick = { vm.setPendingJoinCode(null) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(tr("Not now")) }
+            }
         }
     }
+}
+
+/** Not in a crew yet: invite people, or join with a code. */
+@Composable
+private fun StartCard(vm: MainViewModel, ps: com.repwise.app.partner.PartnerState, pro: Boolean, onPro: () -> Unit) {
+    var code by remember { mutableStateOf("") }
+    Card {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Groups, contentDescription = null, tint = Brand.Blue)
+        }
+        Text(tr("Train together"), style = MaterialTheme.typography.titleLarge)
+        Text(tr("Invite your training partner, or a crew of up to 6 with Pro. Everyone keeps their own weights."), color = Brand.Muted)
+        val invite = ps.invite
+        if (invite == null) {
+            Button(onClick = { vm.createCrewInvite() }, enabled = !ps.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Invite someone")) }
+        }
+        if (!pro) {
+            TextButton(onClick = onPro) { Text(tr("Free: 1 partner. Pro: crews of up to 6."), color = Brand.Link) }
+        }
+    }
+    ps.invite?.let { InviteCard(it, onNewLink = { vm.createCrewInvite(fresh = true) }, busy = ps.busy) }
     Card {
         Text(tr("Have a code?"), style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(
-            value = code, onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' }.take(9) },
-            singleLine = true, label = { Text(tr("Partner's code")) },
+            value = code, onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() || c == '-' || c == ' ' }.take(9) },
+            singleLine = true, label = { Text(tr("Invite code")) },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
             modifier = Modifier.fillMaxWidth(),
         )
         Button(
-            onClick = { vm.acceptPartnerInvite(code) }, enabled = !busy && code.count { it.isLetterOrDigit() } == 8,
+            onClick = { vm.joinCrew(code) }, enabled = !ps.busy && code.count { it.isLetterOrDigit() } == 8,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(tr("Link")) }
+        ) { Text(tr("Join")) }
+    }
+}
+
+/** The invite: share the link, show a QR code to scan at the gym, or read out the code. */
+@Composable
+private fun InviteCard(invite: IroncueApi.Invite, onNewLink: () -> Unit, busy: Boolean) {
+    val context = LocalContext.current
+    var showQr by remember { mutableStateOf(false) }
+    val shown = invite.code.chunked(4).joinToString("-")
+    val url = invite.url.ifBlank { "https://ironcue.app/join/?c=${invite.code}" }
+    Card {
+        Text(tr("Invite to your crew"), style = MaterialTheme.typography.titleMedium)
+        Text(tr("Send the link, or let them scan the QR code. It works for 7 days, for {0} more people.", (invite.maxMembers - invite.members).coerceAtLeast(1)), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        Button(onClick = {
+            val text = tr("Train with me on Ironcue! Join my crew: {0}", url)
+            runCatching {
+                context.startActivity(android.content.Intent.createChooser(
+                    android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null,
+                ))
+            }
+        }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Filled.Share, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tr("Share invite link"))
+        }
+        OutlinedButton(onClick = { showQr = !showQr }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Filled.QrCode2, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(if (showQr) tr("Hide QR code") else tr("Show QR code"))
+        }
+        if (showQr) {
+            val qr = remember(url) { qrBitmap(url, 640) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Surface(shape = RoundedCornerShape(16.dp), color = Color.White) {
+                    Image(qr, contentDescription = tr("QR code for the invite link"), modifier = Modifier.size(240.dp).padding(12.dp))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Code"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp))
+            Text(shown, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.Blue, modifier = Modifier.weight(1f).semantics { contentDescription = invite.code.toCharArray().joinToString(" ") })
+            TextButton(onClick = onNewLink, enabled = !busy) { Text(tr("New link")) }
+        }
+    }
+}
+
+/** QR code for [text] as a black-on-white bitmap. */
+fun qrBitmap(text: String, size: Int): ImageBitmap {
+    val m = com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, size, size, mapOf(com.google.zxing.EncodeHintType.MARGIN to 1))
+    val px = IntArray(m.width * m.height) { i -> if (m.get(i % m.width, i / m.width)) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+    return android.graphics.Bitmap.createBitmap(px, m.width, m.height, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+@Composable
+private fun MembersCard(
+    ps: com.repwise.app.partner.PartnerState, crew: IroncueApi.Crew, pro: Boolean, onPro: () -> Unit,
+    onRemove: (IroncueApi.Member) -> Unit, onInvite: () -> Unit,
+) {
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (crew.members.size <= 2) tr("Your training partner") else tr("Your crew"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(tr("{0} of {1}", crew.members.size, crew.maxMembers), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        crew.members.forEach { m ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Avatar(m.name)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(if (m.id == ps.myId) tr("{0} (you)", m.name) else m.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        (if (m.id == crew.ownerId) tr("Owner") + " · " else "") + tr("Joined {0}", shortDate(m.since)),
+                        color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (ps.isOwner && m.id != ps.myId) TextButton(onClick = { onRemove(m) }) { Text(tr("Remove"), color = Brand.Down) }
+            }
+        }
+        when {
+            ps.hasRoom && ps.invite == null -> OutlinedButton(onClick = onInvite, enabled = !ps.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Invite someone")) }
+            !ps.hasRoom && ps.isOwner && !pro -> TextButton(onClick = onPro) { Text(tr("Want a bigger crew? Pro lets you have up to 6 people."), color = Brand.Link) }
+        }
     }
 }
 
 @Composable
-private fun GoalCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: String?, feed: List<IroncueApi.FeedItem>) {
-    val me = myId ?: return
-    val p = remember(feed, partner.weeklyGoal) {
-        CoupleGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, me, partner.id, partner.weeklyGoal, System.currentTimeMillis(), linkedAt = partner.since)
+private fun Avatar(name: String) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
+        Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun GoalCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, feed: List<IroncueApi.FeedItem>) {
+    val p = remember(feed, crew) {
+        CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
     }
     Card {
-        Text(tr("Couple goal"), style = MaterialTheme.typography.titleMedium)
+        Text(tr("Weekly goal"), style = MaterialTheme.typography.titleMedium)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("{0} sessions a week together", p.weeklyGoal), modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { vm.setCoupleGoal(p.weeklyGoal - 1) }, enabled = p.weeklyGoal > 1, modifier = Modifier.size(44.dp),
+            OutlinedButton(onClick = { vm.setCrewGoal(p.weeklyGoal - 1) }, enabled = p.weeklyGoal > 1, modifier = Modifier.size(44.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("−") }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { vm.setCoupleGoal(p.weeklyGoal + 1) }, enabled = p.weeklyGoal < 28, modifier = Modifier.size(44.dp),
+            OutlinedButton(onClick = { vm.setCrewGoal(p.weeklyGoal + 1) }, enabled = p.weeklyGoal < 42, modifier = Modifier.size(44.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("+") }
         }
-        LinearProgressIndicator(progress = { (p.together.toFloat() / p.weeklyGoal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)))
+        LinearProgressIndicator(progress = { (p.total.toFloat() / p.weeklyGoal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)))
         Text(
-            if (p.weekDone) tr("Goal reached this week: {0} of {1}!", p.together, p.weeklyGoal)
-            else tr("This week: {0} of {1} · you {2}, {3} {4}", p.together, p.weeklyGoal, p.mine, partner.name, p.theirs),
+            if (p.weekDone) tr("Goal reached this week: {0} of {1}!", p.total, p.weeklyGoal) else tr("This week: {0} of {1}", p.total, p.weeklyGoal),
             color = if (p.weekDone) Brand.Up else Brand.Muted, style = MaterialTheme.typography.bodyMedium,
         )
-        if (p.sameDays > 0) Text(tr("Trained on the same day {0} times this week", p.sameDays), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        Text(
+            crew.members.joinToString(" · ") { m -> "${if (m.id == myId) tr("you") else m.name} ${p.perMember[m.id] ?: 0}" },
+            color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
+        )
+        if (p.sharedDays > 0) Text(tr("Trained on the same day {0} times this week", p.sharedDays), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Stat("🔥 ${p.streakWeeks}", tr("week streak"), Modifier.weight(1f))
-            Stat("${p.monthTogether}/${p.monthTarget}", tr("monthly challenge"), Modifier.weight(1f))
+            Stat("${p.monthTotal}/${p.monthTarget}", tr("monthly challenge"), Modifier.weight(1f))
         }
-        Text(tr("Monthly challenge: {0} sessions between you this month.", p.monthTarget), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -345,9 +463,9 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
 }
 
 @Composable
-private fun FeedRow(item: IroncueApi.FeedItem) {
+private fun FeedRow(item: IroncueApi.FeedItem, who: String?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("${item.title.ifBlank { tr("Workout") }} · ${shortDate(item.startedAt)}", style = MaterialTheme.typography.titleSmall)
+        Text(listOfNotNull(who, item.title.ifBlank { tr("Workout") }, shortDate(item.startedAt)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
         Text(tr("{0} min · {1} sets", item.minutes, item.sets), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         item.exercises.take(4).forEach { e -> Text("${tr(e.name)} · ${e.best}", style = MaterialTheme.typography.bodySmall) }
         item.records.take(3).forEach { r -> Text("🏆 $r", color = Brand.Up, style = MaterialTheme.typography.bodySmall) }
@@ -357,17 +475,17 @@ private fun FeedRow(item: IroncueApi.FeedItem) {
 private fun shortDate(ts: Long): String =
     DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()).format(Instant.ofEpochMilli(ts).atZone(ZoneId.systemDefault()))
 
-
 private val WEEK = java.time.DayOfWeek.entries
 
 private fun dayShort(d: java.time.DayOfWeek): String = d.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault())
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun SyncCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: String?, busy: Boolean) {
+private fun SyncCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, busy: Boolean) {
     val profile by vm.profile.collectAsStateWithLifecycle()
     val myDays = ((profile as? com.repwise.app.ProfileLoad.Ready)?.profile?.daysPerWeek) ?: 3
-    val sync = partner.sync
+    val sync = crew.sync
+    val names = crew.othersLabel(myId)
     var editing by remember(sync) { mutableStateOf(false) }
     val currentSplit = com.repwise.app.engine.SyncSplit.parse(sync?.split)
     var split by remember(sync, editing) { mutableStateOf(currentSplit ?: com.repwise.app.engine.SyncSplit.suggested(myDays, myDays)) }
@@ -388,8 +506,9 @@ private fun SyncCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: Strin
                     }
                 }
             }
+            val by = crew.members.firstOrNull { it.id == sync.by }?.name
             Text(
-                if (sync.by == myId) tr("You set this up. {0} sees the same plan.", partner.name) else tr("{0} set this up. You both see the same plan.", partner.name),
+                if (sync.by == myId) tr("You set this up. {0} sees the same plan.", names) else tr("{0} set this up. You all see the same plan.", by ?: names),
                 color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -397,7 +516,7 @@ private fun SyncCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: Strin
                 TextButton(onClick = { vm.setProgramSync(null, emptySet()) }, enabled = !busy) { Text(tr("Stop syncing"), color = Brand.Down) }
             }
         } else {
-            Text(tr("Line up your programs with {0}: you train the same muscles on the same days, each with your own weights. Pick a split and your shared days.", partner.name), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
+            Text(tr("Line up your programs with {0}: you train the same muscles on the same days, each with your own weights. Pick a split and your shared days.", names), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.repwise.app.engine.SyncSplit.entries.forEach { sp ->
                     androidx.compose.material3.FilterChip(selected = split == sp, onClick = { split = sp }, label = { Text(sp.label) })
@@ -432,45 +551,37 @@ private fun defaultDays(perWeek: Int): Set<java.time.DayOfWeek> = when (perWeek.
     else -> WEEK.take(perWeek).toSet()
 }
 
+/** Fair fight for the crew: everyone against their own past, ranked. */
 @Composable
-private fun FairFightCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: String?, scores: List<IroncueApi.Score>) {
+private fun LeaderboardCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, scores: List<IroncueApi.Score>) {
     val mineLocal by vm.myFairScore.collectAsStateWithLifecycle()
     val month = java.time.YearMonth.now()
-    val period = month.toString()
-    val theirs = scores.firstOrNull { it.userId == partner.id && it.period == period }?.let { com.repwise.app.engine.FairScore(it.pct, it.lifts, it.sessions) }
-    val mine = mineLocal ?: scores.firstOrNull { it.userId == myId && it.period == period }?.let { com.repwise.app.engine.FairScore(it.pct, it.lifts, it.sessions) }
+    fun scoreOf(id: String, period: String): FairScore? =
+        (if (id == myId && period == month.toString()) mineLocal else null)
+            ?: scores.firstOrNull { it.userId == id && it.period == period }?.let { FairScore(it.pct, it.lifts, it.sessions) }
+    val ranked = FairFight.ranking(crew.members.map { it to scoreOf(it.id, month.toString()) })
     val monthName = month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
     Card {
         Text(tr("Fair fight · {0}", monthName), style = MaterialTheme.typography.titleMedium)
-        Text(tr("Who improved more on their own lifts this month: not who lifts more."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-        FairRow(tr("You"), mine, Brand.Blue)
-        FairRow(partner.name, theirs, Brand.Up)
-        val verdict = com.repwise.app.engine.FairFight.verdict(mine, theirs)
+        Text(tr("Who improved most on their own lifts this month: not who lifts most."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        ranked.forEachIndexed { i, (m, sc) ->
+            FairRow(if (sc?.pct != null) "${i + 1}. ${if (m.id == myId) tr("You") else m.name}" else if (m.id == myId) tr("You") else m.name, sc, if (m.id == myId) Brand.Blue else Brand.Up)
+        }
+        val leader = ranked.firstOrNull()?.takeIf { it.second?.pct != null }
         Text(
-            when (verdict) {
-                com.repwise.app.engine.FairFight.Verdict.ME -> tr("You're ahead this month. 💪")
-                com.repwise.app.engine.FairFight.Verdict.PARTNER -> tr("{0} is ahead this month. Your move!", partner.name)
-                com.repwise.app.engine.FairFight.Verdict.TIE -> tr("Dead even. 🤝")
-                com.repwise.app.engine.FairFight.Verdict.NOT_YET -> tr("Not enough training yet this month to compare. Keep logging.")
+            when {
+                leader == null -> tr("Not enough training yet this month to compare. Keep logging.")
+                leader.first.id == myId -> tr("You're ahead this month. 💪")
+                else -> tr("{0} is ahead this month. Your move!", leader.first.name)
             },
             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
         )
         val last = month.minusMonths(1).toString()
-        val lastMine = scores.firstOrNull { it.userId == myId && it.period == last }
-        val lastTheirs = scores.firstOrNull { it.userId == partner.id && it.period == last }
-        if (lastMine != null && lastTheirs != null) {
-            val v = com.repwise.app.engine.FairFight.verdict(
-                com.repwise.app.engine.FairScore(lastMine.pct, lastMine.lifts, lastMine.sessions),
-                com.repwise.app.engine.FairScore(lastTheirs.pct, lastTheirs.lifts, lastTheirs.sessions),
-            )
+        val lastWinner = FairFight.ranking(crew.members.map { it to scoreOf(it.id, last) }).firstOrNull()?.takeIf { it.second?.pct != null }
+        if (lastWinner != null) {
             val lastName = month.minusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
             Text(
-                when (v) {
-                    com.repwise.app.engine.FairFight.Verdict.ME -> tr("{0}: you won.", lastName)
-                    com.repwise.app.engine.FairFight.Verdict.PARTNER -> tr("{0}: {1} won.", lastName, partner.name)
-                    com.repwise.app.engine.FairFight.Verdict.TIE -> tr("{0}: a draw.", lastName)
-                    com.repwise.app.engine.FairFight.Verdict.NOT_YET -> ""
-                },
+                if (lastWinner.first.id == myId) tr("{0}: you won.", lastName) else tr("{0}: {1} won.", lastName, lastWinner.first.name),
                 color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -482,7 +593,7 @@ private fun FairFightCard(vm: MainViewModel, partner: IroncueApi.Partner, myId: 
 }
 
 @Composable
-private fun FairRow(name: String, score: com.repwise.app.engine.FairScore?, color: Color) {
+private fun FairRow(name: String, score: FairScore?, color: Color) {
     val pct = score?.pct
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth()) {

@@ -30,10 +30,18 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Crew invite links: ironcue://join/CODE (opened from the ironcue.app/join page). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ironcue" android:host="join" />
             </intent-filter>
         </activity>
         <receiver android:name=".widget.TodayWidgetReceiver" android:exported="true" android:label="@string/app_name">

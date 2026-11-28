@@ -98,6 +98,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.zxing:core:3.5.3")   // QR codes for crew invites (encoding only)
     // WebSocket for live "train together" sessions
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 

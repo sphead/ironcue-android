@@ -128,10 +128,12 @@ class MainViewModel(
 
 
     fun refreshPartner() { partner?.refresh() }
-    fun createPartnerInvite() { partner?.createInvite() }
-    fun acceptPartnerInvite(code: String) { partner?.accept(code) }
-    fun unlinkPartner() { partner?.unlink() }
-    fun setCoupleGoal(goal: Int) { partner?.setWeeklyGoal(goal) }
+    fun createCrewInvite(fresh: Boolean = false) { partner?.createInvite(fresh) }
+    fun joinCrew(code: String) { partner?.join(code) }
+    fun leaveCrew() { partner?.leaveCrew() }
+    fun removeCrewMember(id: String) { partner?.removeMember(id) }
+    fun setCrewGoal(goal: Int) { partner?.setWeeklyGoal(goal) }
+    fun setPendingJoinCode(code: String?) { partner?.setPendingCode(code) }
     fun clearPartnerMessage() { partner?.clearMessage() }
     fun cheer(emoji: String) { partner?.cheer(emoji) }
     fun leaveLive() { partner?.leave(end = false) }
@@ -412,7 +414,7 @@ class MainViewModel(
         }
         // Re-plan when the synced program is turned on, changed or off; refresh the fair-fight score when linked.
         viewModelScope.launch {
-            partnerState.map { it.partner?.sync to it.partner?.id }.distinctUntilChanged().collect { (_, id) ->
+            partnerState.map { it.crew?.sync to it.crew?.id }.distinctUntilChanged().collect { (_, id) ->
                 refreshPlan()
                 if (id != null) refreshFairScore()
             }
@@ -423,12 +425,12 @@ class MainViewModel(
         val synced = syncedToday()
         return SessionOptions(feelingOff = feelingOff, swaps = swaps, loadAdjust = loadAdjust, avoid = avoid,
             block = if (pro.value) blockStatus.value else null,
-            forcedDay = synced?.day, syncedWith = synced?.let { partnerState.value.partner?.name })
+            forcedDay = synced?.day, syncedWith = synced?.let { partnerState.value.crew?.othersLabel(partnerState.value.myId) })
     }
 
     /** Today's shared day type when your program is synced with your partner. */
     fun syncedToday(date: java.time.LocalDate = java.time.LocalDate.now()): com.repwise.app.engine.SyncedDay? {
-        val s = partnerState.value.partner?.sync ?: return null
+        val s = partnerState.value.crew?.sync ?: return null
         val split = com.repwise.app.engine.SyncSplit.parse(s.split) ?: return null
         val anchor = runCatching { java.time.LocalDate.parse(s.anchor) }.getOrNull() ?: return null
         return com.repwise.app.engine.SyncedSchedule.dayFor(split, s.days.map { java.time.DayOfWeek.of(it) }.toSet(), anchor, date)

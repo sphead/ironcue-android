@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +24,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -50,6 +52,7 @@ import com.repwise.app.ui.theme.Focus
 private enum class Tab(val route: String, private val labelEn: String, val icon: ImageVector) {
     COACH("coach", "Coach", Icons.Filled.ChatBubbleOutline),
     WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
+    TOGETHER("together", "Together", Icons.Filled.Groups),
     HISTORY("history", "History", Icons.Filled.History),
     STATS("stats", "Progress", Icons.Filled.Insights),
     ;
@@ -66,7 +69,6 @@ private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
 private const val ROUTE_TROPHIES = "trophies"
 private const val ROUTE_BODY = "body"
 private const val ROUTE_PLATES = "plates"
-private const val ROUTE_PARTNER = "partner"
 
 @Composable
 fun RepWiseRoot(vm: MainViewModel) {
@@ -144,6 +146,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // The live workout uses the dark "focus mode"; everything else is light.
     val focusMode = route == Tab.WORKOUT.route && active != null
     val showTabs = route in Tab.entries.map { it.route }
+    // An invite link was opened: go to Together, where the join prompt waits.
+    val pendingJoin = vm.partnerState.collectAsStateWithLifecycle().value.pendingCode
+    LaunchedEffect(pendingJoin) { if (pendingJoin != null) nav.switchTab(Tab.TOGETHER.route) }
 
     val view = LocalView.current
     val themeDark = com.repwise.app.ui.theme.ThemePrefs.isDark
@@ -226,12 +231,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PLATES) { key(useLbs) { PlateCalculatorScreen(onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
-            composable(ROUTE_PARTNER) {
-                PartnerScreen(
+            composable(Tab.TOGETHER.route) {
+                TogetherScreen(
                     vm,
-                    onBack = { nav.popBackStack() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
+                    onPro = { nav.navigate(ROUTE_PRO) },
                 )
             }
             composable(ROUTE_HEALTH_CHECK) {
@@ -263,7 +268,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onBack = { nav.popBackStack() },
                     onTrainingSettings = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onPlateCalculator = { nav.navigate(ROUTE_PLATES) },
-                    onPartner = { nav.navigate(ROUTE_PARTNER) },
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },

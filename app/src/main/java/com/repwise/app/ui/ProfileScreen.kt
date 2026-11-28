@@ -72,6 +72,7 @@ fun ProfileScreen(
     var lbs by remember { mutableStateOf(initial?.useLbs ?: false) }
     var sex by remember { mutableStateOf(initial?.sex) }
     var age by remember { mutableStateOf(initial?.age?.toString() ?: "") }
+    // Units.num shows kg in the app's current unit (the profile's); converted back to kg on save.
     var bodyweight by remember { mutableStateOf(initial?.bodyweightKg?.let { Units.num(it) } ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -136,7 +137,10 @@ fun ProfileScreen(
                 Equipment.entries.forEach { e -> ChoiceRow(equipment == e, e.label, e.blurb) { equipment = e } }
             }
             Section(tr("Weight units")) {
-                UnitSwitch(useLbs = lbs, onToggle = { lbs = !lbs }, dark = false)
+                UnitSwitch(useLbs = lbs, onToggle = {
+                    bodyweight = convertWeightText(bodyweight, toLbs = !lbs)
+                    lbs = !lbs
+                }, dark = false)
             }
             Section(tr("About you (optional)")) {
                 Text(

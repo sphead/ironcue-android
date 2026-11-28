@@ -73,7 +73,7 @@ fun UnitSwitch(useLbs: Boolean, onToggle: () -> Unit, dark: Boolean, modifier: M
 }
 
 /** "Step 2 of 4 · Health check" with a 4-segment progress bar, shown on every onboarding step. */
-const val ONBOARDING_STEPS = 4
+const val ONBOARDING_STEPS = 3
 
 @Composable
 fun StepHeader(step: Int, title: String, modifier: Modifier = Modifier, onDark: Boolean = false) {

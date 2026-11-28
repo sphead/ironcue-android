@@ -83,6 +83,7 @@ fun RepWiseRoot(vm: MainViewModel) {
     val load by vm.profile.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     val authMessage by vm.authMessage.collectAsStateWithLifecycle()
+    val signingIn by vm.signingIn.collectAsStateWithLifecycle()
     val loginSkipped by vm.loginSkipped.collectAsStateWithLifecycle()
     val termsAccepted by vm.termsAccepted.collectAsStateWithLifecycle()
     val healthDone by vm.healthCheckDone.collectAsStateWithLifecycle()
@@ -106,6 +107,7 @@ fun RepWiseRoot(vm: MainViewModel) {
             onGoogle = { vm.signInWithGoogle(context) },
             onSkip = { vm.skipLogin() },
             modifier = safeArea,
+            signingIn = signingIn,
         )
         AppStage.SAFETY -> ConsentScreen(
             onAccept = { vm.acceptTerms() },
@@ -113,11 +115,9 @@ fun RepWiseRoot(vm: MainViewModel) {
             modifier = safeArea,
         )
         AppStage.HEALTH_CHECK -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = safeArea)
-        AppStage.DETAILS -> ProfileScreen(
-            initial = null,
+        AppStage.DETAILS -> OnboardingDetails(
             suggestedName = account?.name,
             onSave = { vm.saveProfile(it) },
-            onBack = null,
             modifier = safeArea,
         )
         AppStage.MAIN -> MainScaffold(vm, profile!!)

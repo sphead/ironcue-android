@@ -31,7 +31,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,7 +61,7 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            StepHeader(step = 2, title = tr("Health and safety"))
+            StepHeader(step = 1, title = tr("Health and safety"))
             Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium)
             Text(tr("Please read this health and safety notice. It matters."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             LegalText.healthSafetySummary.forEach { (title, body) ->
@@ -107,8 +106,8 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
     showDoc?.let { (title, body) -> LegalDocDialog(title, body) { showDoc = null } }
 }
 
-/** Step 3 of onboarding: a short pre-exercise health check. Only the outcome is stored, never the answers.
- *  With onCancel set it is the "Retake health check" screen from Account: no step header, Save + Cancel. */
+/** Step 2 of onboarding: a one-question pre-exercise health check. Only the outcome is stored, never the answer.
+ *  With onCancel set it is the "Update health check" screen from Account: no step header, Save + Cancel. */
 @Composable
 fun HealthCheckScreen(
     onDone: (clearanceAdvised: Boolean) -> Unit,
@@ -117,15 +116,9 @@ fun HealthCheckScreen(
     lastClearanceAdvised: Boolean = false,
 ) {
     val updating = onCancel != null
-    // Answers are never stored, but a last result of "no doctor needed" means every answer was No.
-    val answers = remember {
-        mutableStateListOf<Boolean?>().apply {
-            repeat(LegalText.healthQuestions.size) { add(if (updating && !lastClearanceAdvised) false else null) }
-        }
-    }
+    var applies by remember { mutableStateOf<Boolean?>(if (updating) lastClearanceAdvised else null) }
     var acknowledged by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    val anyYes = answers.any { it == true }
 
     Column(modifier.fillMaxSize().background(Brand.Page)) {
         Column(
@@ -133,37 +126,29 @@ fun HealthCheckScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (updating) {
                 TextButton(onClick = onCancel!!) { Text(tr("Cancel")) }
-                Text(tr("Update your health check"), style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    if (lastClearanceAdvised) tr("Last time, Ironcue recommended seeing a doctor. Answer again to update that.")
-                    else tr("Your last answers were all No. Change only what's different now."),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
             } else {
-                StepHeader(step = 3, title = tr("Health check"))
-                Text(tr("Quick health check"), style = MaterialTheme.typography.headlineMedium)
+                StepHeader(step = 2, title = tr("Health check"))
             }
-            Text(
-                tr("Answer honestly. Your answers aren't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."),
-                style = MaterialTheme.typography.bodySmall,
-                color = Brand.Muted,
-            )
-            LegalText.healthQuestions.forEachIndexed { i, q ->
-                Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(q, style = MaterialTheme.typography.bodyMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            YesNo(tr("No"), answers[i] == false) { answers[i] = false; error = null }
-                            YesNo(tr("Yes"), answers[i] == true) { answers[i] = true; error = null }
+            Text(tr("Does any of this apply to you?"), style = MaterialTheme.typography.headlineMedium)
+            Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LegalText.healthSigns.forEach { sign ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("•", style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                            Text(sign, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
             }
-            if (anyYes) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                YesNo(tr("No, none of these"), applies == false, Modifier.weight(1f)) { applies = false; error = null }
+                YesNo(tr("Yes, at least one"), applies == true, Modifier.weight(1f)) { applies = true; error = null }
+            }
+            if (applies == true) {
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.PainBg) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,6 +165,11 @@ fun HealthCheckScreen(
                     }
                 }
             }
+            Text(
+                tr("Your answer isn't saved or sent anywhere; Ironcue only remembers whether it recommended seeing a doctor."),
+                style = MaterialTheme.typography.bodySmall,
+                color = Brand.Muted,
+            )
         }
         Surface(color = Brand.Card) {
             Column(Modifier.padding(16.dp)) {
@@ -187,9 +177,9 @@ fun HealthCheckScreen(
                 Button(
                     onClick = {
                         when {
-                            answers.any { it == null } -> error = tr("Please answer every question.")
-                            anyYes && !acknowledged -> error = tr("Please confirm you'll talk to a doctor.")
-                            else -> onDone(anyYes)
+                            applies == null -> error = tr("Please choose Yes or No.")
+                            applies == true && !acknowledged -> error = tr("Please confirm you'll talk to a doctor.")
+                            else -> onDone(applies == true)
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
@@ -201,15 +191,15 @@ fun HealthCheckScreen(
 }
 
 @Composable
-private fun YesNo(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun YesNo(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
         color = if (selected) Brand.Blue else Brand.Card,
         border = BorderStroke(1.dp, if (selected) Brand.Blue else Brand.Line),
-        modifier = Modifier.heightIn(min = 44.dp),
+        modifier = modifier.heightIn(min = 52.dp),
     ) {
-        Box(Modifier.padding(horizontal = 22.dp, vertical = 11.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), contentAlignment = Alignment.Center) {
             Text(label, color = if (selected) Color.White else Brand.Ink, style = MaterialTheme.typography.labelLarge)
         }
     }

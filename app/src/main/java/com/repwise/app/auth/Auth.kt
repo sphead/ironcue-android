@@ -109,7 +109,15 @@ object GoogleAuth {
                 SignInResult.Failed(tr("Unexpected sign-in response. Please try again."))
             }
         } catch (e: GetCredentialCancellationException) {
-            SignInResult.Cancelled
+            // Google also reports a refused sign-in as a "cancellation" (e.g. "[16] Account reauth failed"
+            // when this app's SHA-1 isn't registered for the web client's project). Only a real tap on
+            // "cancel" stays silent.
+            val msg = e.message.orEmpty()
+            if (Regex("""\[\d+]""").containsMatchIn(msg) || msg.contains("reauth", ignoreCase = true)) {
+                SignInResult.Failed(tr("Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.", msg))
+            } else {
+                SignInResult.Cancelled
+            }
         } catch (e: NoCredentialException) {
             SignInResult.Failed(tr("No Google account found on this phone. Add one in Settings → Accounts."))
         } catch (e: GoogleIdTokenParsingException) {

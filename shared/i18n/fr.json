@@ -375,6 +375,7 @@
  "Goblet Squat": "Squat gobelet",
  "Going too heavy and dropping too deep at the shoulder.": "Prendre trop lourd et descendre trop bas au niveau de l'épaule.",
  "Google Play billing is added before launch. For testing, switch Pro on here. Nothing is charged.": "La facturation Google Play sera ajoutée avant le lancement. Pour tester, active Pro ici. Rien n'est facturé.",
+ "Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.": "Google n'a pas autorisé la connexion ({0}). La configuration Google de l'app doit être corrigée.",
  "Google sign-in isn't connected yet: this build needs its Google client ID (see README, \"Google sign-in setup\"). ": "La connexion Google n'est pas encore configurée : cette version a besoin de son identifiant client Google (voir le README, « Google sign-in setup »). ",
  "Got it": "Compris",
  "Got it: weight {0} for today. I'll remember this next time.": "Compris : charge {0} pour aujourd'hui. Je m'en souviendrai la prochaine fois.",

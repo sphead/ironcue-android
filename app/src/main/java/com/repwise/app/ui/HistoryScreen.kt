@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,13 +67,21 @@ fun HistoryScreen(vm: MainViewModel, onOpenWorkout: (Long) -> Unit = {}) {
                 Text(tr("Finished workouts will show up here."), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(tr("List"), tr("Calendar")).forEachIndexed { i, label ->
-                    androidx.compose.material3.SegmentedButton(
-                        selected = calendar == (i == 1),
+                    val on = calendar == (i == 1)
+                    Surface(
                         onClick = { calendar = i == 1 },
-                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2),
-                    ) { Text(label) }
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                        color = if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        border = if (on) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp).semantics { selected = on },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(label, style = MaterialTheme.typography.labelLarge,
+                                color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                 }
             }
             if (calendar) {

@@ -107,7 +107,29 @@ object GoogleAuth {
         val (second, refusedAgain) = attempt(activityContext, picker)
         if (second is SignInResult.Success || second is SignInResult.Cancelled && !refusedAgain) return second
         val detail = listOf(first, second).mapNotNull { (it as? SignInResult.Failed)?.detail }.joinToString(" / ")
-        return SignInResult.Failed(tr("Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.", detail), detail)
+        val who = "${activityContext.packageName} · SHA-1 ${signingSha1s(activityContext).joinToString(" | ")}"
+        return SignInResult.Failed(tr("Google didn't allow the sign-in ({0}). The app's Google setup needs a fix.", "$detail · $who"), detail)
+    }
+
+    /** The certificate fingerprints this installed copy is signed with: what Google compares with the Android OAuth clients. */
+    fun signingSha1s(context: Context): List<String> = try {
+        val pm = context.packageManager
+        val certs: List<android.content.pm.Signature> = if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val info = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+            when {
+                info == null -> emptyList()
+                info.hasMultipleSigners() -> info.apkContentsSigners.toList()
+                else -> info.signingCertificateHistory.toList().reversed()   // current signer first
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures?.toList().orEmpty()
+        }
+        certs.map { sig ->
+            java.security.MessageDigest.getInstance("SHA-1").digest(sig.toByteArray()).joinToString(":") { "%02X".format(it) }
+        }
+    } catch (e: Exception) {
+        listOf("unknown (${e.javaClass.simpleName})")
     }
 
     /** Runs one Credential Manager request. The Boolean is true when Google refused rather than the user cancelling. */

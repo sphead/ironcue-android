@@ -43,7 +43,7 @@ def collect():
             keys.setdefault(unescape_swift(m.group(1)), set()).add("ios")
 
     # Enum labels written as constructor arguments (Kotlin) are translated through tr(labelEn).
-    for f in [ANDROID + "/model/Enums.kt", ANDROID + "/engine/CoachModels.kt"]:
+    for f in [ANDROID + "/model/Enums.kt", ANDROID + "/engine/CoachModels.kt", ANDROID + "/engine/ProgramCatalog.kt"]:
         src = open(f, encoding="utf-8").read()
         for m in re.finditer(r'^\s+[A-Z_]+\(\s*"([^"]+)"(?:,\s*"([^"]+)")?', src, re.M):
             for g in m.groups():
@@ -51,6 +51,14 @@ def collect():
                     keys.setdefault(g, set()).add("android")
     for label in ["Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight"]:
         keys.setdefault(label, set()).update({"android", "ios"})
+
+    # Ironcue programs: names, blurbs, goals, day titles and phase names.
+    prog = open(ANDROID + "/engine/ProgramCatalog.kt", encoding="utf-8").read()
+    found = re.findall(r'ProgramDay\("([^"]+)"', prog) + re.findall(r'ProgramPhase\(\d+, "([^"]+)"', prog)
+    for t in re.findall(r'TrainingProgram\(\s*"[^"]+", "([^"]+)",\s*"([^"]+)",\s*"([^"]+)"', prog):
+        found += list(t)
+    for t in found:
+        keys.setdefault(t, set()).update({"android", "ios"})
 
     # Exercise names and how-tos.
     cat = open(ANDROID + "/engine/ExerciseCatalog.kt", encoding="utf-8").read()

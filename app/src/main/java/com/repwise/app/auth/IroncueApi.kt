@@ -11,7 +11,7 @@ import java.net.URL
 object IroncueApi {
     const val BASE = "https://api.ironcue.app"
 
-    data class Session(val token: String, val userId: String, val name: String?, val email: String?)
+    data class Session(val token: String, val userId: String, val name: String?, val email: String?, val termsVersion: String? = null)
 
     sealed interface Result<out T> {
         data class Ok<T>(val value: T) : Result<T>
@@ -30,8 +30,13 @@ object IroncueApi {
                 userId = user?.optString("id").orEmpty(),
                 name = user?.optString("name")?.takeIf { it.isNotBlank() },
                 email = user?.optString("email")?.takeIf { it.isNotBlank() && it != "null" },
+                termsVersion = user?.takeIf { !it.isNull("termsVersion") }?.optString("termsVersion"),
             )
         }
+
+    /** Records on the account that this version of the terms was accepted. */
+    suspend fun acceptTerms(token: String, version: String): Result<Unit> =
+        call("PUT", "/v1/me/terms", token, JSONObject().put("version", version)) { }
 
     suspend fun signOut(token: String): Result<Unit> = call("POST", "/v1/auth/signout", token, null) { }
 

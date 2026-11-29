@@ -4,7 +4,9 @@ import com.repwise.app.engine.tr
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -27,8 +29,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -118,11 +124,24 @@ fun RepWiseRoot(vm: MainViewModel) {
             modifier = safeArea,
         )
         AppStage.HEALTH_CHECK -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = safeArea)
-        AppStage.DETAILS -> OnboardingDetails(
-            suggestedName = account?.name,
-            onSave = { vm.saveProfile(it) },
-            modifier = safeArea,
-        )
+        AppStage.DETAILS -> {
+            // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
+            val looking by vm.lookingForBackup.collectAsStateWithLifecycle()
+            var gaveUp by remember { mutableStateOf(false) }
+            LaunchedEffect(looking) { if (looking) { kotlinx.coroutines.delay(12_000); gaveUp = true } }
+            if (looking && !gaveUp) {
+                Column(safeArea.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text(tr("Looking for your backup…"), Modifier.padding(top = 16.dp), color = Brand.Muted)
+                }
+            } else {
+                OnboardingDetails(
+                    suggestedName = account?.name,
+                    onSave = { vm.saveProfile(it) },
+                    modifier = safeArea,
+                )
+            }
+        }
         AppStage.MAIN -> MainScaffold(vm, profile!!)
     }
 }

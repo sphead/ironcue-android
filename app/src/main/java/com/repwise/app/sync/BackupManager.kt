@@ -76,6 +76,10 @@ class BackupManager(
     )
     val status: StateFlow<BackupStatus> = _status.asStateFlow()
 
+    private val _checked = MutableStateFlow(prefs.getLong("lastSyncAt", 0) > 0)
+    /** False right after signing in until the first sync has looked for a backup (to restore setup answers). */
+    val checked: StateFlow<Boolean> = _checked.asStateFlow()
+
     init { instance = this }
 
     fun setEnabled(on: Boolean) {
@@ -100,6 +104,7 @@ class BackupManager(
     fun reset(clearTombstones: Boolean = false) {
         pending?.cancel()
         prefs.edit().remove("lastVersion").remove("lastHash").remove("lastSyncAt").apply()
+        _checked.value = false
         if (clearTombstones) Tombstones.replace(emptySet())
         _status.value = BackupStatus(enabled = _status.value.enabled)
     }
@@ -161,6 +166,7 @@ class BackupManager(
     }
 
     private fun finish(restored: Int, problem: String?) {
+        _checked.value = true
         _status.value = _status.value.copy(
             running = false,
             problem = problem,

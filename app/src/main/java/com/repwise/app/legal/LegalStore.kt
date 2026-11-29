@@ -35,6 +35,17 @@ class LegalStore(context: Context) {
         _accepted.value = true
     }
 
+    /** This account already accepted the current terms (on another install): no need to ask again. */
+    fun acceptedOnAccount() {
+        if (_accepted.value) { markSynced(); return }
+        accept()
+        markSynced()
+    }
+
+    /** Whether the server has the current acceptance on the account. */
+    val synced: Boolean get() = prefs.getString("synced_version", null) == LegalText.VERSION
+    fun markSynced() { prefs.edit().putString("synced_version", LegalText.VERSION).apply() }
+
     fun completeHealthCheck(clearanceAdvised: Boolean) {
         prefs.edit()
             .putBoolean("health_done", true)

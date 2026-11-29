@@ -183,6 +183,12 @@ class MainViewModel(
 
     // ---------------------------------------------------------------- backup
 
+    /** Signed in, backup on, and the first look for a backup hasn't finished: hold setup questions briefly. */
+    val lookingForBackup: StateFlow<Boolean> =
+        (backup?.checked ?: MutableStateFlow(true)).map { checked ->
+            !checked && accounts?.sessionToken != null && backup?.status?.value?.enabled == true
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val backupStatus: StateFlow<com.repwise.app.sync.BackupStatus> =
         backup?.status ?: MutableStateFlow(com.repwise.app.sync.BackupStatus(enabled = false))
 
@@ -196,7 +202,17 @@ class MainViewModel(
     val healthCheckDone: StateFlow<Boolean> = legal?.healthCheckDone ?: MutableStateFlow(true)
     val clearanceAdvised: StateFlow<Boolean> = legal?.clearanceAdvised ?: MutableStateFlow(false)
 
-    fun acceptTerms() { legal?.accept() }
+    fun acceptTerms() { legal?.accept(); syncTerms() }
+
+    /** Saves the acceptance on the account (once per terms version), so a reinstall doesn't ask again. */
+    fun syncTerms() {
+        val token = accounts?.sessionToken ?: return
+        val l = legal ?: return
+        if (!l.accepted.value || l.synced) return
+        viewModelScope.launch {
+            if (com.repwise.app.auth.IroncueApi.acceptTerms(token, com.repwise.app.legal.LegalText.VERSION) is com.repwise.app.auth.IroncueApi.Result.Ok) l.markSynced()
+        }
+    }
     fun completeHealthCheck(clearanceAdvised: Boolean) { legal?.completeHealthCheck(clearanceAdvised) }
     fun retakeHealthCheck() { legal?.resetHealthCheck() }
 
@@ -268,6 +284,7 @@ class MainViewModel(
                         accounts?.sessionToken = api.value.token
                         accounts?.userId = api.value.userId.takeIf { it.isNotBlank() }
                         accounts?.save(r.account)
+                        if (api.value.termsVersion == com.repwise.app.legal.LegalText.VERSION) legal?.acceptedOnAccount() else syncTerms()
                         backup?.reset()
                         backup?.syncSoon(0)   // restores a previous backup on a new phone
                         partner?.refresh()
@@ -414,6 +431,7 @@ class MainViewModel(
 
     init {
         viewModelScope.launch { repo.ensureSeeded() }
+        syncTerms()   // accepted before this was saved on accounts, or while offline
         // Re-plan whenever profile, history, feedback or today's choices change.
         viewModelScope.launch {
             combine(repo.profile, repo.completedSets, repo.feedback, _choices, blockStatus) { p, _, _, c, _ -> p to c }

@@ -55,13 +55,13 @@ import com.repwise.app.MainViewModel
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun HistoryScreen(vm: MainViewModel, onOpenWorkout: (Long) -> Unit = {}) {
+fun HistoryScreen(vm: MainViewModel, onOpenWorkout: (Long) -> Unit = {}, header: Boolean = true) {
     val history by vm.history.collectAsStateWithLifecycle()
     var toDelete by remember { mutableStateOf<HistoryItem?>(null) }
     var calendar by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(tr("Your history")) }, windowInsets = WindowInsets(0, 0, 0, 0))
+        if (header) TopAppBar(title = { Text(tr("Your history")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(tr("Finished workouts will show up here."), color = MaterialTheme.colorScheme.onSurfaceVariant)

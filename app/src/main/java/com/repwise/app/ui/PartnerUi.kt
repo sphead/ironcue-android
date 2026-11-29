@@ -21,6 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
@@ -115,20 +118,39 @@ fun LiveStrip(vm: MainViewModel) {
     LaunchedEffect(l.events.size) { while (true) { kotlinx.coroutines.delay(1000); tick++ } }
     val others = remember(l, tick, ps.crew) { crewLive(l, ps.crew, ps.myId) }
     var open by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
 
     Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Border)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Collapsed: one line ("Priya · Squat · set 3 of 4"). Tap to see everyone, reactions and Leave.
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.semantics {
+                    contentDescription = if (expanded) tr("Hide training together") else tr("Show training together")
+                },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     when {
                         !l.connected -> tr("Reconnecting…")
                         others.isEmpty() -> tr("Waiting for {0} to join", ps.crew?.othersLabel(ps.myId)?.ifBlank { null } ?: tr("your crew"))
+                        !expanded -> others.joinToString("  ·  ") { (p, _) ->
+                            p.name + " · " + when {
+                                p.finished -> tr("finished")
+                                p.restLeft != null -> tr("resting {0}", fmtSeconds(p.restLeft))
+                                else -> whereText(p)
+                            }
+                        }
                         else -> tr("Training together")
                     },
-                    color = Focus.Text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                    color = Focus.Text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
-                TextButton(onClick = { vm.leaveLive() }) { Text(tr("Leave"), color = Focus.Muted) }
+                Icon(
+                    if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null, tint = Focus.Muted,
+                )
             }
+            if (!expanded) return@Column
             others.forEach { (p, online) ->
                 Surface(
                     onClick = { open = p.userId }, shape = RoundedCornerShape(12.dp), color = Focus.Control,
@@ -156,6 +178,8 @@ fun LiveStrip(vm: MainViewModel) {
                         modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = tr("Send {0}", e) },
                     ) { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) } }
                 }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { vm.leaveLive() }) { Text(tr("Leave"), color = Focus.Muted) }
             }
         }
     }

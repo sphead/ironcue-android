@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         com.repwise.app.notify.Notifier.cancelRest(this)
         (application as RepWiseApp).backup.syncSoon()   // bring in changes from other phones
-        (application as RepWiseApp).partner.refresh()
+        (application as RepWiseApp).partner.refreshIfStale()
         (application as RepWiseApp).partner.startPolling()
         (application as RepWiseApp).billing.refreshServerPro()
     }

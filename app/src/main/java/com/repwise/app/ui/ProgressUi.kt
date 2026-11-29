@@ -160,6 +160,28 @@ fun RecapCard(r: MonthlyRecap) {
     }
 }
 
+/** Free summary at the top of Progress: this month at a glance. */
+@Composable
+fun HighlightsCard(r: MonthlyRecap) {
+    val month = LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Blue, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(tr("THIS MONTH").uppercase(), style = MaterialTheme.typography.labelSmall, color = Color(0xFFC9DAFF))
+            Text(
+                listOfNotNull(
+                    tr("{0} workouts", r.workouts),
+                    if (r.records > 0) tr("{0} records", r.records) else null,
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.titleLarge, color = Color.White,
+            )
+            r.bestLift?.takeIf { it.now > it.before }?.let {
+                Text(tr("+{0} estimated max on {1}", Units.w(it.now - it.before), it.name), style = MaterialTheme.typography.bodyMedium, color = Color.White)
+            }
+            Text(month, style = MaterialTheme.typography.bodySmall, color = Color(0xFFDBE6FF))
+        }
+    }
+}
+
 @Composable
 fun ProgramCard(status: BlockStatus?, onStart: (Int) -> Unit, onEnd: () -> Unit) {
     var choose by remember { mutableStateOf(false) }

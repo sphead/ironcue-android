@@ -125,14 +125,14 @@ fun TrophiesCard(vm: MainViewModel, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun TrophiesScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun TrophiesScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
     val trophies by vm.trophies.collectAsStateWithLifecycle()
     val best by vm.bestLifts.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<EarnedBadge?>(null) }
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(
+        if (onBack != null) TopAppBar(
             title = { Text(tr("Records and badges")) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             windowInsets = WindowInsets(0, 0, 0, 0),

@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,35 +96,72 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val choices by vm.choices.collectAsStateWithLifecycle()
     val load by vm.profile.collectAsStateWithLifecycle()
-    val minutes = (load as? ProfileLoad.Ready)?.profile?.sessionMinutes
-    val useLbs by vm.useLbs.collectAsStateWithLifecycle()
+    val profile = (load as? ProfileLoad.Ready)?.profile
+    val minutes = profile?.sessionMinutes
     val clearanceAdvised by vm.clearanceAdvised.collectAsStateWithLifecycle()
 
     var avoidDialog by remember { mutableStateOf(false) }
     var timeDialog by remember { mutableStateOf(false) }
     var swapFor by remember { mutableStateOf<PlannedExercise?>(null) }
     var askOpen by remember { mutableStateOf(false) }
+    var moreNotes by remember { mutableStateOf(false) }
     val pro by vm.pro.collectAsStateWithLifecycle()
-    val routines by vm.routines.collectAsStateWithLifecycle()
-    val exercises by vm.exercises.collectAsStateWithLifecycle()
-    var editingRoutine by remember { mutableStateOf<com.repwise.app.engine.Routine?>(null) }
     val editable = active == null
     val weekGoal by vm.weekGoal.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        CoachHeader(useLbs = useLbs, onToggleUnits = { vm.toggleUnits() }, onOpenAccount = onOpenAccount)
+        TodayHeader(
+            name = profile?.displayName,
+            program = programView,
+            onProgram = onOpenPrograms,
+            onAsk = { if (pro) askOpen = true else onOpenPro() },
+            onOpenAccount = onOpenAccount,
+        )
 
         val p = plan
         if (p == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            val pv = vm.planPreview
+            if (pv == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(shape = RoundedCornerShape(22.dp), color = Brand.Blue) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(tr("TODAY"), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+                            Text(pv.title, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text(tr("{0} min", pv.minutes) + " · " + pv.exercises.take(4).joinToString(", "), color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                                Text(tr("Updating today's plan…"), color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
         } else {
+        val pain = tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")
+        val warnings = p.notes.filter { it.contains(pain) }
+        val others = p.notes.drop(1).filter { it !in warnings }
         LazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (clearanceAdvised) {
+                item {
+                    NoteCard(warning = true) {
+                        Text(
+                            tr("Reminder: your health check suggested talking to a doctor before training hard. ") +
+                                tr("Until you have, keep the effort light and stop if you feel unwell."),
+                        )
+                    }
+                }
+            }
+            if (askReminders && active == null) {
+                item { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
+            }
             item {
                 TodayHero(
                     plan = p,
@@ -131,35 +170,19 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     onStart = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
                 )
             }
-            if (active == null) item { ProgramCoachCard(programView, onOpenPrograms) }
-            if (askReminders && active == null) {
-                item {
-                    ReminderInviteCard((load as? ProfileLoad.Ready)?.profile?.daysPerWeek) { askReminders = false }
+            if (editable) item {
+                // Adjust today: replaces the old chat bubbles ("I'm feeling off today").
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickReply("⏱ " + (if (minutes == null) tr("Time") else tr("{0} min", minutes)), selected = minutes != null) { timeDialog = true }
+                    QuickReply("😮‍💨 " + tr("Feeling off"), selected = choices.feelingOff) { vm.setFeelingOff(!choices.feelingOff) }
+                    QuickReply(
+                        "🚫 " + if (choices.avoid.isEmpty()) tr("Avoid an area")
+                        else tr("Avoiding: {0}", choices.avoid.joinToString(", ") { it.label.lowercase() }),
+                        selected = choices.avoid.isNotEmpty(),
+                    ) { avoidDialog = true }
                 }
             }
-            if (clearanceAdvised) {
-                item {
-                    CoachBubble(warning = true) {
-                        Text(
-                            tr("Reminder: your health check suggested talking to a doctor before training hard. ") +
-                                tr("Until you have, keep the effort light and stop if you feel unwell."),
-                        )
-                    }
-                }
-            }
-            item { CoachBubble { Text(greeting(p, minutes)) } }
-
-            if (choices.feelingOff) item { UserBubble(tr("I'm feeling off today")) }
-            if (choices.avoid.isNotEmpty()) {
-                item {
-                    UserBubble(
-                        text = tr("Avoiding my {0} today", choices.avoid.joinToString(tr(" and ")) { it.label.lowercase() }),
-                        hint = if (editable) tr("Tap to change") else null,
-                        onClick = if (editable) ({ avoidDialog = true }) else null,
-                    )
-                }
-            }
-
+            warnings.forEach { w -> item { NoteCard(warning = true) { Text(w) } } }
             item {
                 PlanCard(
                     items = p.items,
@@ -169,88 +192,28 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     onSwap = { swapFor = it },
                 )
             }
-
-            // Coach notes (skip the first one; the greeting already says why this day was picked)
-            items(p.notes.drop(1)) { note ->
-                val warn = note.contains(tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional."))
-                CoachBubble(warning = warn) { Text(note) }
-            }
-            if (p.items.isNotEmpty()) {
-                item {
-                    CoachBubble {
-                        Text(tr("Tap any exercise to see why I picked it, or to tell me it's too heavy or too light."))
-                    }
-                }
-            }
-            // Your own programs (free): the coach fills in and adjusts the weights
-            if (editable) {
-                run {
-                    item { Text(tr("YOUR OWN ROUTINES"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
-                    if (routines.isEmpty()) {
-                        item {
+            // One coach note: why today looks like this. The rest behind "More".
+            item {
+                NoteCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(tr("COACH'S NOTE"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                        Text(greeting(p, minutes).trim())
+                        if (moreNotes) {
+                            others.forEach { Text(it) }
+                            if (p.items.isNotEmpty()) Text(tr("Tap an exercise to see why I picked it, or to tell me it's too heavy or too light."), color = Brand.Muted)
+                        }
+                        if (others.isNotEmpty() || p.items.isNotEmpty()) {
                             Text(
-                                tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."),
-                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                            )
-                        }
-                    }
-                    items(routines, key = { it.id }) { r ->
-                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                            Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).clickable { editingRoutine = r }) {
-                                    Text(r.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(tr("{0} exercises · tap to edit", r.items.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                                }
-                                Button(onClick = { vm.startRoutine(r, onGoToWorkout) }) { Text(tr("Start")) }
-                            }
-                        }
-                    }
-                    item {
-                        if (com.repwise.app.engine.Routines.canCreate(routines.size, pro)) {
-                            OutlinedButton(onClick = { editingRoutine = com.repwise.app.engine.Routine() }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (pro) tr("New program") else tr("New program ({0} of {1} used)", routines.size, com.repwise.app.engine.Routines.FREE_LIMIT))
-                            }
-                        } else {
-                            LockedCard(
-                                tr("Unlimited programs"),
-                                tr("Free accounts can keep {0} programs. Go Pro to build as many as you like.", com.repwise.app.engine.Routines.FREE_LIMIT),
-                                onOpenPro,
+                                if (moreNotes) tr("Less") else tr("More"),
+                                Modifier.clickable { moreNotes = !moreNotes }.padding(vertical = 4.dp),
+                                color = Brand.Blue, style = MaterialTheme.typography.labelLarge,
                             )
                         }
                     }
                 }
             }
         }
-
-        if (editable) {
-            Row(
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                QuickReply(if (minutes == null) tr("How much time?") else tr("Time: {0} min", minutes)) { timeDialog = true }
-                QuickReply(if (choices.feelingOff) tr("Feeling better") else tr("Feeling off"), selected = choices.feelingOff) {
-                    vm.setFeelingOff(!choices.feelingOff)
-                }
-                QuickReply(
-                    if (choices.avoid.isEmpty()) tr("Avoid an area") else tr("Avoiding {0}", choices.avoid.size),
-                    selected = choices.avoid.isNotEmpty(),
-                ) { avoidDialog = true }
-                QuickReply(tr("Ask the coach")) { if (pro) askOpen = true else onOpenPro() }
-            }
         }
-        }
-    }
-
-    editingRoutine?.let { r ->
-        RoutineEditorDialog(
-            initial = r,
-            exercises = exercises,
-            onSave = { vm.saveRoutine(it, exercises.map { e -> e.id }.toSet()).also { err -> if (err == null) editingRoutine = null } },
-            onDelete = { vm.deleteRoutine(r.id); editingRoutine = null },
-            onDismiss = { editingRoutine = null },
-        )
     }
 
     if (timeDialog) {
@@ -287,13 +250,57 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     }
 }
 
-private fun greeting(p: WorkoutPlan, minutes: Int?): String {
-    val hour = LocalTime.now().hour
-    val hello = when {
-        hour < 12 -> tr("Morning!")
-        hour < 18 -> tr("Hi!")
-        else -> tr("Evening!")
+/** Your own routines (free: a few; Pro: unlimited). Lives in the Programs tab. */
+@Composable
+fun RoutinesSection(vm: MainViewModel, onStarted: () -> Unit, onOpenPro: () -> Unit) {
+    val pro by vm.pro.collectAsStateWithLifecycle()
+    val routines by vm.routines.collectAsStateWithLifecycle()
+    val exercises by vm.exercises.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    var editingRoutine by remember { mutableStateOf<com.repwise.app.engine.Routine?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (routines.isEmpty()) {
+            Text(
+                tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."),
+                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+            )
+        }
+        routines.forEach { r ->
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { editingRoutine = r }) {
+                        Text(r.name, style = MaterialTheme.typography.titleSmall)
+                        Text(tr("{0} exercises · tap to edit", r.items.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                    Button(onClick = { vm.startRoutine(r, onStarted) }, enabled = active == null) { Text(tr("Start")) }
+                }
+            }
+        }
+        if (com.repwise.app.engine.Routines.canCreate(routines.size, pro)) {
+            OutlinedButton(onClick = { editingRoutine = com.repwise.app.engine.Routine() }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (pro) tr("New routine") else tr("New routine ({0} of {1} used)", routines.size, com.repwise.app.engine.Routines.FREE_LIMIT))
+            }
+        } else {
+            LockedCard(
+                tr("Unlimited routines"),
+                tr("Free accounts can keep {0} routines. Go Pro to build as many as you like.", com.repwise.app.engine.Routines.FREE_LIMIT),
+                onOpenPro,
+            )
+        }
     }
+    editingRoutine?.let { r ->
+        RoutineEditorDialog(
+            initial = r,
+            exercises = exercises,
+            onSave = { vm.saveRoutine(it, exercises.map { e -> e.id }.toSet()).also { err -> if (err == null) editingRoutine = null } },
+            onDelete = { vm.deleteRoutine(r.id); editingRoutine = null },
+            onDismiss = { editingRoutine = null },
+        )
+    }
+}
+
+private fun greeting(p: WorkoutPlan, minutes: Int?): String {
+    val hello = ""   // the header says hello
     val muscles = p.day.muscles.take(2).joinToString(tr(" and ")) { it.label.lowercase() }
     val time = when {
         minutes == null -> tr("It takes about {0} minutes.", p.estimatedMinutes)
@@ -372,36 +379,60 @@ private fun TodayHero(plan: WorkoutPlan, inProgress: Boolean, goal: com.repwise.
 
 // ------------------------------------------------------------------ building blocks
 
+/** Today's header: a short hello, the program you follow (tap for Programs), ask the coach, account. */
 @Composable
-private fun CoachHeader(useLbs: Boolean, onToggleUnits: () -> Unit, onOpenAccount: () -> Unit) {
+private fun TodayHeader(
+    name: String?,
+    program: com.repwise.app.ProgramView?,
+    onProgram: () -> Unit,
+    onAsk: () -> Unit,
+    onOpenAccount: () -> Unit,
+) {
+    val hour = LocalTime.now().hour
+    val hello = when {
+        hour < 12 -> tr("Good morning")
+        hour < 18 -> tr("Good afternoon")
+        else -> tr("Good evening")
+    }
     Surface(color = Brand.Card) {
         Column {
             Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Image(
-                    painterResource(R.drawable.ic_logo_tile),
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
-                )
                 Column(Modifier.weight(1f)) {
-                    Text(tr("Your coach"), style = MaterialTheme.typography.titleLarge)
-                    Text(tr("Plans adapt to how you lift"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Text(if (name.isNullOrBlank()) hello else "$hello, ${name.substringBefore(' ')}", style = MaterialTheme.typography.titleLarge)
+                    val line = when {
+                        program == null -> tr("No program · choose one")
+                        program.locked -> program.program.name
+                        program.progress.weeks != null -> tr("{0} · Week {1} · {2}", program.program.name, program.progress.week, program.progress.day.title)
+                        else -> tr("{0} · {1}", program.program.name, program.progress.day.title)
+                    }
+                    Text(line, Modifier.clickable(onClick = onProgram), style = MaterialTheme.typography.bodySmall, color = Brand.Blue, maxLines = 1)
                 }
-                UnitSwitch(useLbs = useLbs, onToggle = onToggleUnits, dark = false)
-                OutlinedButton(
-                    onClick = onOpenAccount,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    border = BorderStroke(1.dp, Brand.Line),
-                    modifier = Modifier.size(44.dp),
-                ) { Icon(Icons.Filled.AccountCircle, contentDescription = tr("Your account"), tint = Brand.Ink) }
+                IconButton(onClick = onAsk) { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = tr("Ask the coach"), tint = Brand.Ink) }
+                IconButton(onClick = onOpenAccount) { Icon(Icons.Filled.AccountCircle, contentDescription = tr("Your account"), tint = Brand.Ink) }
             }
             HorizontalDivider(color = Brand.Line)
+        }
+    }
+}
+
+/** A plain note card (amber for safety warnings). */
+@Composable
+private fun NoteCard(warning: Boolean = false, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (warning) Brand.PainBg else Brand.Card,
+        border = BorderStroke(1.dp, if (warning) Brand.PainBg else Brand.Line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+                androidx.compose.material3.LocalContentColor provides if (warning) Brand.PainInk else Brand.Ink,
+            ) { content() }
         }
     }
 }
@@ -723,7 +754,7 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
 // ============================================================================ your own programs
 
 @Composable
-private fun RoutineEditorDialog(
+internal fun RoutineEditorDialog(
     initial: com.repwise.app.engine.Routine,
     exercises: List<ExerciseEntity>,
     onSave: (com.repwise.app.engine.Routine) -> String?,

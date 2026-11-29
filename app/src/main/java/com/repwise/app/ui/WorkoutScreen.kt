@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -163,6 +166,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     var showCustom by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var focusMode by remember { mutableStateOf(WorkoutViewPrefs.focus(context)) }
+    val tips = remember { WorkoutViewPrefs.showTips(context) }
+    var menuOpen by remember { mutableStateOf(false) }
     var bar by remember { mutableStateOf<UndoBar?>(null) }
     LaunchedEffect(bar?.key) { if (bar != null) { delay(5000); bar = null } }
     /** Focus mode: the exercise just finished, waiting for the user to tap "Next". */
@@ -220,17 +225,32 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     )
                 }
             }
-            Surface(
-                onClick = { showSafety = true },
-                shape = RoundedCornerShape(12.dp),
-                color = Focus.Control,
-                modifier = Modifier.padding(end = 8.dp).size(44.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.HealthAndSafety, contentDescription = tr("When to stop: safety info"), tint = Focus.Text)
+            // Less used actions in one menu (so Discard can't be hit by accident).
+            Box {
+                Surface(
+                    onClick = { menuOpen = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = Focus.Control,
+                    modifier = Modifier.padding(end = 8.dp).size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreVert, contentDescription = tr("More"), tint = Focus.Text) }
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(tr("When to stop: safety info")) },
+                        leadingIcon = { Icon(Icons.Filled.HealthAndSafety, contentDescription = null) },
+                        onClick = { menuOpen = false; showSafety = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (useLbs) tr("Show weights in kg") else tr("Show weights in lb")) },
+                        onClick = { menuOpen = false; vm.toggleUnits() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("Discard workout"), color = MaterialTheme.colorScheme.error) },
+                        onClick = { menuOpen = false; confirmDiscard = true },
+                    )
                 }
             }
-            UnitSwitch(useLbs = useLbs, onToggle = { vm.toggleUnits() }, dark = true, modifier = Modifier.padding(end = 8.dp))
             OutlinedButton(
                 onClick = { confirmFinish = true },
                 shape = RoundedCornerShape(12.dp),
@@ -249,7 +269,6 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         ) {
             LiveStrip(vm)
             if (!focusMode) {
-                if (restLeft != null) CompactRest(restLeft, onAdd = { vm.extendRest(30) }, onSkip = { vm.skipRest() })
                 if (sets.isEmpty()) {
                     Text(tr("Add an exercise to start. I'll fill in the weights from your history."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
                 }
@@ -258,23 +277,14 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     onSwap = { swapRef = it }, onHowTo = { howTo = it }, onPlates = { platesFor = it }, onBar = { bar = it },
                 )
             } else {
-            if (restLeft != null) {
-                RestRing(
-                    leftMs = restLeft,
-                    totalMs = restTotal,
-                    onAdd = { vm.extendRest(30) },
-                    onSkip = { vm.skipRest() },
-                )
-            }
-
             if (waitingForNext && focused != null) {
                 val doneName = byId[focused.exerciseId]?.name ?: tr("Exercise")
                 val next = sets.firstOrNull { !it.completed }
                 Surface(shape = RoundedCornerShape(22.dp), color = Focus.Card) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(tr("{0} done", doneName), style = MaterialTheme.typography.titleLarge, color = Focus.Done)
-                        Text(tr("All sets logged. Tap a set below to change it, or move on when you're ready."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
-                        if (next == null) {
+                        if (tips) Text(tr("All sets logged. Tap a set below to change it, or move on when you're ready."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
+                        if (next == null && tips) {
                             Text(tr("Tap Finish to save. Your coach will plan the next session from this."), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
                         }
                         if (next != null) {
@@ -333,7 +343,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 Surface(shape = RoundedCornerShape(20.dp), color = Focus.Card) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(tr("All sets done"), style = numberStyle(34), color = Focus.Done)
-                        Text(tr("Tap Finish to save. Your coach will plan the next session from this."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
+                        if (tips) Text(tr("Tap Finish to save. Your coach will plan the next session from this."), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             } else {
@@ -377,12 +387,11 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Text(tr("Add exercise"), Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelLarge)
                 }
-                TextButton(onClick = { confirmDiscard = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(tr("Discard"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
-                }
             }
             Spacer(Modifier.height(12.dp))
         }
+        // One rest timer for both views: a bar at the bottom.
+        if (restLeft != null) RestBar(restLeft, restTotal, onAdd = { vm.extendRest(30) }, onSkip = { vm.skipRest() })
         bar?.let { b ->
             Surface(color = Focus.Control, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -450,6 +459,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             confirmButton = {
                 TextButton(onClick = {
                     confirmFinish = false
+                    WorkoutViewPrefs.workoutDone(context)
                     vm.finishWorkout(onFinished)
                 }) { Text(tr("Finish")) }
             },
@@ -473,6 +483,34 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
 }
 
 /** Slim rest timer for the checklist, so the list stays in view. */
+/** The rest timer: one bar at the bottom of the workout screen, with progress, +30 s and Skip. */
+@Composable
+private fun RestBar(leftMs: Long, totalMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
+    val fraction = (leftMs.toFloat() / max(1L, totalMs)).coerceIn(0f, 1f)
+    Surface(color = Focus.Card) {
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Focus.Track)) {
+                Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(Focus.Accent))
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                    .semantics { contentDescription = tr("Rest, {0} left", fmtDuration(leftMs)) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(tr("Rest"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
+                Text(fmtDuration(leftMs), Modifier.weight(1f).padding(start = 12.dp), color = Focus.Accent, style = numberStyle(30))
+                TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("+30 s", color = Focus.Text) }
+                Button(
+                    onClick = onSkip,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Focus.Text, contentColor = Focus.Bg),
+                    modifier = Modifier.heightIn(min = 44.dp),
+                ) { Text(tr("Skip"), style = MaterialTheme.typography.labelLarge) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CompactRest(leftMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
     Surface(shape = RoundedCornerShape(14.dp), color = Focus.Control) {

@@ -357,6 +357,8 @@ class MainViewModel(
 
     private val _plan = MutableStateFlow<WorkoutPlan?>(null)
     val plan: StateFlow<WorkoutPlan?> = _plan.asStateFlow()
+    /** Shown on the Today screen until the first plan of this launch is ready. */
+    val planPreview: com.repwise.app.data.TrainingStore.PlanPreview? = training?.planPreview
 
     private val _choices = MutableStateFlow(SessionChoices())
     val choices: StateFlow<SessionChoices> = _choices.asStateFlow()
@@ -445,7 +447,11 @@ class MainViewModel(
             combine(repo.profile, repo.completedSets, repo.feedback, _choices, blockStatus) { p, _, _, c, _ -> p to c }
                 .collectLatest { (p, c) ->
                     Units.lbs = p?.useLbs == true
-                    _plan.value = if (p == null) null else repo.generatePlan(c.toOptions())
+                    val plan = if (p == null) null else repo.generatePlan(c.toOptions())
+                    _plan.value = plan
+                    if (plan != null && !c.feelingOff && c.avoid.isEmpty() && c.swaps.isEmpty()) training?.savePlanPreview(
+                        com.repwise.app.data.TrainingStore.PlanPreview(plan.title, plan.estimatedMinutes, plan.items.map { it.exercise.name }),
+                    )
                 }
         }
         // Re-plan when the synced program is turned on, changed or off; refresh the fair-fight score when linked.
@@ -556,6 +562,8 @@ class MainViewModel(
     // ---------------------------------------------------------------- follow a program together
 
     /** Chooses a program for the whole crew and starts it for you. Everyone else gets "Join in". */
+    fun setTogetherVisible(on: Boolean) { partner?.setFocused(on) }
+
     fun startCrewProgram(program: com.repwise.app.engine.TrainingProgram, daysPerWeek: Int) {
         partner?.setCrewProgram(program.id, daysPerWeek) {
             val cp = partner.state.value.crew?.program ?: return@setCrewProgram

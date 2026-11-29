@@ -149,6 +149,14 @@ fun AccountScreen(
             authMessage?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
 
             Group(tr("Training")) {
+                NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Plate calculator"), tr("Your bar and plates"), onPlateCalculator)
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Ironcue Pro"), tr("Programs, training blocks, goals, ask the coach, forecasts"), onOpenPro)
+            }
+
+            Group(tr("App")) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -196,28 +204,12 @@ fun AccountScreen(
                     }
                 }
                 HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
+                NotificationSettingsContent()
                 HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Plate calculator"), tr("Your bar and plates"), onPlateCalculator)
-                HorizontalDivider(color = Brand.Divider)
-                HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Ironcue Pro"), tr("Training blocks, goals, ask the coach, forecasts"), onOpenPro)
+                HealthConnectRows()
             }
-
-            Group(tr("Notifications")) { NotificationSettingsContent() }
-
-            Group(tr("Health Connect")) { HealthConnectRows() }
 
             Group(tr("Your data")) {
-                NavRow(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets or Excel"), {
-                    saveCsv.launch("ironcue-workouts-${java.time.LocalDate.now()}.csv")
-                })
-                exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-                HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export"), onImportCsv)
-            }
-
-            Group(tr("Backup")) {
                 if (account == null) {
                     NavRow(tr("Sign in to back up"), tr("Keep your workouts safe if you lose or change your phone"), onSignIn)
                 } else {
@@ -255,17 +247,20 @@ fun AccountScreen(
                         )
                     }
                 }
-            }
-
-            Group(tr("Sign-in")) {
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets or Excel"), {
+                    saveCsv.launch("ironcue-workouts-${java.time.LocalDate.now()}.csv")
+                })
+                exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export"), onImportCsv)
                 if (account != null) {
+                    HorizontalDivider(color = Brand.Divider)
                     NavRow(tr("Sign out"), tr("Your workouts stay on this phone"), { confirmSignOut = true })
-                } else {
-                    NavRow(tr("Sign in with Google"), tr("Back up your workouts to your Ironcue account"), onSignIn)
                 }
             }
 
-            Group(tr("Help")) {
+            Group(tr("Help, safety and legal")) {
                 val ctx = LocalContext.current
                 NavRow(tr("Help and FAQ"), "ironcue.app/support", {
                     runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://ironcue.app/support/"))) }
@@ -277,9 +272,7 @@ fun AccountScreen(
                             .putExtra(android.content.Intent.EXTRA_SUBJECT, "Ironcue $version"))
                     }
                 })
-            }
-
-            Group(tr("Safety and legal")) {
+                HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("When to stop"), tr("Warning signs during exercise"), { showSafety = true })
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Retake health check"), tr("Update your answers if your health has changed"), onRetakeHealthCheck)

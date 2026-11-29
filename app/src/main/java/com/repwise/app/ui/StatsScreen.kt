@@ -55,7 +55,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenTrophies: () -> Unit = {}, onOpenBody: () -> Unit = {}) {
+fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenBody: () -> Unit = {}, header: Boolean = true) {
     val stats by vm.stats.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     val streak by vm.streak.collectAsStateWithLifecycle()
@@ -70,17 +70,19 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenTrophies: (
     var tab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(tr("Your progress")) }, windowInsets = WindowInsets(0, 0, 0, 0))
-        // Five short tabs instead of one long page.
-        val tabs = listOf(tr("Overview"), tr("Strength"), tr("Muscles"), tr("Body"), tr("Goals"))
+        if (header) TopAppBar(title = { Text(tr("Your progress")) }, windowInsets = WindowInsets(0, 0, 0, 0))
+        // Short tabs instead of one long page (records and badges included).
+        val tabs = listOf(tr("Overview"), tr("Strength"), tr("Muscles"), tr("Body"), tr("Goals"), tr("Badges"))
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
             tabs.forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1) })
             }
         }
+        if (tab == 5) { TrophiesScreen(vm, onBack = null); return@Column }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tab) {
                 0 -> {
+                    recap?.takeIf { it.workouts > 0 }?.let { r -> item { HighlightsCard(r) } }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatTile(tr("Workouts"), stats.totalWorkouts.toString(), Modifier.weight(1f))
@@ -92,7 +94,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenTrophies: (
 
                     streak?.let { st -> item { StreakCard(st) } }
                     stats.review?.let { review -> item { WeeklyReviewCard(review) } }
-                    item { TrophiesCard(vm, onOpenTrophies) }
+                    item { TrophiesCard(vm) { tab = 5 } }
                 }
                 1 -> {
                     item {
@@ -199,14 +201,13 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenTrophies: (
                 }
                 else -> {
                     if (pro) {
-                        item { ProgramCard(blockStatus, onStart = { vm.startBlock(it) }, onEnd = { vm.endBlock() }) }
                         item { GoalsCard(goals, onAdd = { addGoal = true }, onRemove = { vm.removeGoal(it) }) }
                         recap?.let { r -> item { RecapCard(r) } }
                     } else {
                         // What Pro would show, using their own numbers where we have them.
                         val month = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
                         com.repwise.app.engine.ProTeasers.forecast(stats)?.let { t -> item { LockedCard(tr("Plateau forecast"), t, onOpenPro) } }
-                        item { LockedCard(tr("Training blocks and goals"), tr("4–8 week blocks and \"Bench 100 kg by June\" tracking."), onOpenPro) }
+                        item { LockedCard(tr("Strength goals"), tr("\"Bench 100 kg by June\" tracking, with a forecast of when you'll get there."), onOpenPro) }
                         item {
                             LockedCard(
                                 tr("Monthly recap"),

@@ -16,7 +16,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -53,13 +57,18 @@ import com.repwise.app.ProfileLoad
 import com.repwise.app.stageOf
 import com.repwise.app.data.ProfileEntity
 import com.repwise.app.ui.theme.Brand
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import com.repwise.app.ui.theme.Focus
 
 private enum class Tab(val route: String, private val labelEn: String, val icon: ImageVector) {
-    COACH("coach", "Coach", Icons.Filled.ChatBubbleOutline),
+    COACH("coach", "Today", Icons.Filled.Today),
     WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
+    PROGRAMS("programs", "Programs", Icons.Filled.CalendarMonth),
     TOGETHER("together", "Together", Icons.Filled.Groups),
-    HISTORY("history", "History", Icons.Filled.History),
     STATS("stats", "Progress", Icons.Filled.Insights),
     ;
 
@@ -72,10 +81,8 @@ private const val ROUTE_TRAINING_SETTINGS = "training-settings"
 private const val ROUTE_PRO = "pro"
 private const val ROUTE_HEALTH_CHECK = "health-check"
 private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
-private const val ROUTE_TROPHIES = "trophies"
 private const val ROUTE_BODY = "body"
 private const val ROUTE_PLATES = "plates"
-private const val ROUTE_PROGRAMS = "programs"
 
 @Composable
 fun RepWiseRoot(vm: MainViewModel) {
@@ -118,12 +125,10 @@ fun RepWiseRoot(vm: MainViewModel) {
             modifier = safeArea,
             signingIn = signingIn,
         )
-        AppStage.SAFETY -> ConsentScreen(
-            onAccept = { vm.acceptTerms() },
-            onBack = { vm.backToSignIn(context) },
-            modifier = safeArea,
-        )
-        AppStage.HEALTH_CHECK -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = safeArea)
+        AppStage.SAFETY -> SetupFrame(1, tr("Terms and safety"), safeArea) { m ->
+            ConsentScreen(onAccept = { vm.acceptTerms() }, onBack = { vm.backToSignIn(context) }, modifier = m)
+        }
+        AppStage.HEALTH_CHECK -> SetupFrame(2, tr("Health check"), safeArea) { m -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = m) }
         AppStage.DETAILS -> {
             // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
             val looking by vm.lookingForBackup.collectAsStateWithLifecycle()
@@ -136,13 +141,11 @@ fun RepWiseRoot(vm: MainViewModel) {
                     Text(tr("Looking for your backup…"), Modifier.padding(top = 16.dp), color = Brand.Muted)
                 }
             } else if (!importOffered) {
-                ImportOffer(vm, onContinue = { importOffered = true }, modifier = safeArea)
+                SetupFrame(3, tr("Your history"), safeArea) { m -> ImportOffer(vm, onContinue = { importOffered = true }, modifier = m) }
             } else {
-                OnboardingDetails(
-                    suggestedName = account?.name,
-                    onSave = { vm.saveProfile(it) },
-                    modifier = safeArea,
-                )
+                SetupFrame(4, tr("About you"), safeArea) { m ->
+                    OnboardingDetails(suggestedName = account?.name, onSave = { vm.saveProfile(it) }, modifier = m)
+                }
             }
         }
         AppStage.MAIN -> MainScaffold(vm, profile!!)
@@ -155,6 +158,7 @@ private fun NavHostController.switchTab(route: String) = navigate(route) {
     restoreState = true
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val nav = rememberNavController()
@@ -168,9 +172,11 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val context = LocalContext.current
     // The live workout uses the dark "focus mode"; everything else is light.
     val focusMode = route == Tab.WORKOUT.route && active != null
+    var showHistory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val showTabs = route in Tab.entries.map { it.route }
     // An invite link was opened: go to Together, where the join prompt waits.
     val pendingJoin = vm.partnerState.collectAsStateWithLifecycle().value.pendingCode
+    LaunchedEffect(route) { vm.setTogetherVisible(route == Tab.TOGETHER.route) }
     LaunchedEffect(pendingJoin) { if (pendingJoin != null) nav.switchTab(Tab.TOGETHER.route) }
 
     val view = LocalView.current
@@ -227,35 +233,42 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
                         onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
-                        onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                        onOpenPrograms = { nav.switchTab(Tab.PROGRAMS.route) },
                     )
                 }
             }
-            composable(ROUTE_PROGRAMS) {
-                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.popBackStack() })
+            composable(Tab.PROGRAMS.route) {
+                ProgramsScreen(vm, onBack = null, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.COACH.route) })
             }
             composable(Tab.WORKOUT.route) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly
                 key(useLbs) {
                     WorkoutScreen(
                         vm = vm,
-                        onFinished = { nav.switchTab(Tab.HISTORY.route) },
+                        onFinished = { showHistory = true; nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.COACH.route) },
                     )
                 }
             }
-            composable(Tab.HISTORY.route) { key(useLbs) { HistoryScreen(vm, onOpenWorkout = { nav.navigate("workout/$it") }) } }
             composable(Tab.STATS.route) {
                 key(useLbs) {
-                    StatsScreen(
-                        vm,
-                        onOpenPro = { nav.navigate(ROUTE_PRO) },
-                        onOpenTrophies = { nav.navigate(ROUTE_TROPHIES) },
-                        onOpenBody = { nav.navigate(ROUTE_BODY) },
-                    )
+                    // Progress: Stats | History in one tab.
+                    Column(Modifier.fillMaxSize()) {
+                        TopAppBar(
+                            title = { Text(tr("Progress")) },
+                            actions = {
+                                Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    FilterChip(selected = !showHistory, onClick = { showHistory = false }, label = { Text(tr("Stats")) })
+                                    FilterChip(selected = showHistory, onClick = { showHistory = true }, label = { Text(tr("History")) })
+                                }
+                            },
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        )
+                        if (showHistory) HistoryScreen(vm, onOpenWorkout = { nav.navigate("workout/$it") }, header = false)
+                        else StatsScreen(vm, onOpenPro = { nav.navigate(ROUTE_PRO) }, onOpenBody = { nav.navigate(ROUTE_BODY) }, header = false)
+                    }
                 }
             }
-            composable(ROUTE_TROPHIES) { key(useLbs) { TrophiesScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PLATES) { key(useLbs) { PlateCalculatorScreen(onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
@@ -265,7 +278,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onSignIn = { vm.signInWithGoogle(context) },
                     onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
                     onPro = { nav.navigate(ROUTE_PRO) },
-                    onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                    onOpenPrograms = { nav.switchTab(Tab.PROGRAMS.route) },
                 )
             }
             composable(ROUTE_HEALTH_CHECK) {
@@ -330,4 +343,25 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
 
     // Android back on a tab other than Coach goes to Coach first (standard bottom-nav behaviour).
     BackHandler(enabled = showTabs && route != Tab.COACH.route) { nav.switchTab(Tab.COACH.route) }
+}
+
+
+/** First-time setup: one progress bar across the steps ("Step 2 of 4 · Health check"). */
+@Composable
+private fun SetupFrame(step: Int, title: String, modifier: Modifier, content: @Composable (Modifier) -> Unit) {
+    val total = 4
+    Column(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp)) {
+            Text(tr("Step {0} of {1} · {2}", step, total, title), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (1..total).forEach { i ->
+                    Box(
+                        Modifier.weight(1f).height(4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(2.dp))
+                            .background(if (i <= step) Brand.Blue else Brand.Line),
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f)) { content(Modifier.fillMaxSize()) }
+    }
 }

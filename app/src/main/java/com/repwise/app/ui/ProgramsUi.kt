@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -139,6 +141,7 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
                         + (if (view.active.together && !view.locked) " · " + tr("with your crew") else ""),
                     style = MaterialTheme.typography.bodySmall, color = c.ink,
                 )
+                if (!view.locked && !pr.finished) WeekDots(pr.dayInWeek - 1, pr.daysPerWeek, c.ink)
                 if (pr.weeks != null) {
                     LinearProgressIndicator(
                         progress = { pr.fraction.toFloat() },
@@ -153,21 +156,41 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
     }
 }
 
+/** This week as dots: ✓ done, ● next, ○ still to come. */
+@Composable
+private fun WeekDots(done: Int, total: Int, ink: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("This week"), style = MaterialTheme.typography.labelSmall, color = ink)
+        (0 until total.coerceIn(1, 7)).forEach { i ->
+            val mod = Modifier.size(18.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            when {
+                i < done -> Box(mod.background(ink), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                }
+                i == done -> Box(mod.background(ink.copy(alpha = 0.35f)))
+                else -> Box(mod.border(1.5.dp, ink.copy(alpha = 0.5f), androidx.compose.foundation.shape.CircleShape))
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ programs screen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgramsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit, onStarted: () -> Unit) {
+fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit) {
     val view by vm.programView.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<ProgramPick?>(null) }
     var quiz by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
+    var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
             title = { Text(tr("Programs")) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
+            navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         LazyVerticalGrid(
@@ -182,6 +205,24 @@ fun ProgramsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit,
                         ProgramCoachCard(v) { open = ProgramPick(v.program, v.active.daysPerWeek) }
                         TextButton(onClick = { confirmStop = true }) { Text(tr("Stop program, let the coach pick each day")) }
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !mine, onClick = { mine = false }, label = { Text(tr("Ironcue programs")) })
+                        FilterChip(selected = mine, onClick = { mine = true }, label = { Text(tr("My routines")) })
+                    }
+                }
+            }
+            if (mine) {
+                item(span = { GridItemSpan(2) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        RoutinesSection(vm, onStarted = onStarted, onOpenPro = onOpenPro)
+                        Text(tr("TRAINING BLOCK"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                        if (pro) ProgramCard(blockStatus, onStart = { vm.startBlock(it) }, onEnd = { vm.endBlock() })
+                        else LockedCard(tr("Training blocks"), tr("4–8 week blocks with a lighter week and a test week, while the coach picks your days."), onOpenPro)
+                    }
+                }
+            } else {
+            item(span = { GridItemSpan(2) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth().clickable { quiz = true }) {
                         Column(Modifier.padding(14.dp)) {
                             Text(tr("Find my program"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
@@ -198,6 +239,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit,
                 ProgramThumb(p, active = view?.program?.id == p.id, pro = pro) { open = ProgramPick(p, p.dayOptions.first()) }
             }
             item(span = { GridItemSpan(2) }) { SafetyNote(Modifier.padding(top = 6.dp)) }
+            }
         }
     }
 

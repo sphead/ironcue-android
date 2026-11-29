@@ -67,6 +67,12 @@ import kotlin.math.max
 
 /** How the live workout is shown: the checklist (default) or one big card at a time. */
 object WorkoutViewPrefs {
+    /** Short how-to hints show only for the first few workouts. */
+    fun showTips(ctx: Context): Boolean = ctx.getSharedPreferences("display", Context.MODE_PRIVATE).getInt("workouts_seen", 0) < 3
+    fun workoutDone(ctx: Context) {
+        val p = ctx.getSharedPreferences("display", Context.MODE_PRIVATE)
+        p.edit().putInt("workouts_seen", p.getInt("workouts_seen", 0) + 1).apply()
+    }
     fun focus(ctx: Context): Boolean = ctx.getSharedPreferences("display", Context.MODE_PRIVATE).getBoolean("workout_focus", false)
     fun setFocus(ctx: Context, on: Boolean) = ctx.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putBoolean("workout_focus", on).apply()
 }

@@ -86,8 +86,21 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
 
     fun refresh() = scope.launch { load() }
 
+    private var lastLoad = 0L
+    @Volatile private var focused = false
+
+    /** On app resume: skip the 3 server calls if we loaded less than a minute ago. */
+    fun refreshIfStale() { if (System.currentTimeMillis() - lastLoad > 60_000) refresh() }
+
+    /** The Together tab is on screen: check for sessions every 30 s instead of every 2 min. */
+    fun setFocused(on: Boolean) {
+        val was = focused; focused = on
+        if (on && !was) { refreshIfStale(); if (poller != null) { stopPolling(); startPolling() } }
+    }
+
     private suspend fun load() {
         val t = token
+        lastLoad = System.currentTimeMillis()
         if (t == null) { _state.update { PartnerState(signedIn = false, pendingCode = it.pendingCode) }; return }
         _state.update { it.copy(signedIn = true, loading = true) }
         val myId = accounts.userId ?: (IroncueApi.me(t) as? Result.Ok)?.value?.also { accounts.userId = it }
@@ -113,15 +126,17 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         if (current == null && _live.value != null) leave(end = false)
     }
 
-    /** While the app is open: look for a new crew session every 30 s. */
+    /** While the app is open: look for a new crew session (30 s on the Together tab, 2 min elsewhere,
+     *  never while connected to a live session — the socket already pushes updates). */
     fun startPolling() {
         if (poller?.isActive == true || token == null) return
         poller = scope.launch {
+            delay(if (focused) 30_000 else 120_000)
             while (isActive) {
-                if (_state.value.crew != null) {
+                if (_state.value.crew != null && _live.value == null) {
                     token?.let { t -> (IroncueApi.currentLive(t) as? Result.Ok)?.let { r -> _state.update { it.copy(liveAvailable = r.value) } } }
                 }
-                delay(30_000)
+                delay(if (focused) 30_000 else 120_000)
             }
         }
     }

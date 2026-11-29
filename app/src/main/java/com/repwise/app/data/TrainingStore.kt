@@ -15,6 +15,20 @@ import org.json.JSONObject
 class TrainingStore(context: Context) {
     private val prefs = context.getSharedPreferences("training", Context.MODE_PRIVATE)
 
+    /** Last plan's headline, shown instantly on the next launch while the coach re-plans. */
+    data class PlanPreview(val title: String, val minutes: Int, val exercises: List<String>)
+
+    val planPreview: PlanPreview? = runCatching {
+        val o = JSONObject(prefs.getString("planPreview", null) ?: return@runCatching null)
+        val a = o.getJSONArray("ex")
+        PlanPreview(o.getString("title"), o.getInt("min"), List(a.length()) { a.getString(it) })
+    }.getOrNull()
+
+    fun savePlanPreview(p: PlanPreview) {
+        val o = JSONObject().put("title", p.title).put("min", p.minutes).put("ex", JSONArray(p.exercises))
+        prefs.edit().putString("planPreview", o.toString()).apply()
+    }
+
     private val _block = MutableStateFlow(readBlock())
     val block: StateFlow<ProgramBlock?> = _block.asStateFlow()
 

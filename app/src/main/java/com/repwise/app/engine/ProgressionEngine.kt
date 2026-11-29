@@ -100,7 +100,8 @@ object ProgressionEngine {
         val avoid = options.avoid
         val notes = mutableListOf<String>()
 
-        val day = options.forcedDay ?: dayOptions(profile.daysPerWeek)
+        val program = options.programDay
+        val day = program?.day?.dayType ?: options.forcedDay ?: dayOptions(profile.daysPerWeek)
             .maxBy { d -> d.muscles.map { freshness(it, lastTrained, now) }.average() }
         val readiness = (day.muscles.map { freshness(it, lastTrained, now) }.average() * 100).roundToInt()
 
@@ -108,7 +109,20 @@ object ProgressionEngine {
         val equipmentOk = exercises.filter { profile.equipment.allows(it.equipType) }
         val available = equipmentOk.filter { !SessionPlanner.loadsAvoided(it, avoid) }
         val picks = mutableListOf<Pair<ExerciseInfo, Boolean>>() // exercise, isPrimary
-        for (m in day.muscles) {
+        val slotFor = mutableMapOf<Long, ProgramSlot>()
+        if (program != null) {
+            for (slot in program.slots) {
+                val taken = picks.map { it.first.id }.toSet()
+                val free = available.filter { it.id !in taken }
+                val ex = slot.names.firstNotNullOfOrNull { n -> free.firstOrNull { it.name == n } }
+                    ?: ExerciseCatalog.byName[slot.names.first()]?.pattern?.let { pat ->
+                        free.filter { it.pattern == pat }.takeIf { it.isNotEmpty() }?.let { pickPrimary(it, history) }
+                    }
+                    ?: continue
+                picks += ex to slot.primary
+                slotFor[ex.id] = slot
+            }
+        } else for (m in day.muscles) {
             if (picks.size >= MAX_EXERCISES) break
             val taken = picks.map { it.first.id }.toSet()
             val candidates = available.filter { it.muscle == m && it.id !in taken }
@@ -125,6 +139,7 @@ object ProgressionEngine {
         val chosen = picks.map { (ex, primary) ->
             val toId = options.swaps[ex.id]
             val to = toId?.let { id -> available.firstOrNull { it.id == id } }
+            if (to != null) slotFor[ex.id]?.let { slotFor[to.id] = it }
             Triple(to ?: ex, primary, if (to != null) ex else null)
         }
 
@@ -132,7 +147,8 @@ object ProgressionEngine {
         val target = weeklyTarget(profile.goal)
         val bumped = mutableSetOf<Muscle>()
         var items = chosen.map { (ex, primary, swappedFrom) ->
-            val sch = scheme(profile.goal, profile.experience, ex.isCompound)
+            val sch = slotFor[ex.id]?.let { Scheme(it.repMin, it.repMax, it.sets, it.rir) }
+                ?: scheme(profile.goal, profile.experience, ex.isCompound)
             var planned = if (swappedFrom != null && history[ex.id].isNullOrEmpty()) {
                 swappedPrescription(swappedFrom, ex, profile, history, personal, options.starting)
             } else {
@@ -142,7 +158,7 @@ object ProgressionEngine {
             planned = planned.copy(primary = primary, details = explain(ex, sch, history[ex.id].orEmpty(), personal[ex.id]))
 
             val done = weeklySets[ex.muscle] ?: 0
-            if (hasAnyHistory && ex.muscle !in bumped && done < target / 2 && planned.sets.isNotEmpty()) {
+            if (program == null && hasAnyHistory && ex.muscle !in bumped && done < target / 2 && planned.sets.isNotEmpty()) {
                 bumped += ex.muscle
                 planned = planned.copy(
                     sets = planned.sets + planned.sets.last(),
@@ -246,6 +262,17 @@ object ProgressionEngine {
             notes += Programs.note(b)
         }
 
+        // ---- program lighter week: same as a block's lighter week
+        if (program?.deload == true && !options.feelingOff) {
+            items = items.map { p ->
+                val step = stepOf(p.exercise)
+                p.copy(sets = p.sets.take(max(2, p.sets.size - 1)).map { s ->
+                    s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) max(step, roundTo(w * 0.9, step)) else w })
+                })
+            }
+            notes += tr("Lighter week: about 10% lighter and one set fewer, so you recover and come back stronger.")
+        }
+
         // ---- areas to avoid today: no scores, no history, no diagnosis; just skip and point to a professional
         if (avoid.isNotEmpty()) {
             val areas = avoid.joinToString(tr(" and ")) { it.label.lowercase() }
@@ -276,6 +303,8 @@ object ProgressionEngine {
                 } else {
                     tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log.")
                 }
+            } else if (program != null) {
+                programNote(program)
             } else {
                 options.syncedWith?.let { tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, it) }
                     ?: tr("{0} day picked because those muscles are the most recovered ({1}% fresh).", day.label, readiness)
@@ -284,7 +313,16 @@ object ProgressionEngine {
         if (!hasAnyHistory) options.syncedWith?.let { notes.add(1, tr("{0} day for you and {1}: your programs are synced. Weights are your own.", day.label, it)) }
         if (hasAnyHistory && readiness < 60) notes += tr("Recovery is still low. Consider a lighter session or a rest day.")
         if (items.isEmpty()) notes += tr("No exercises fit your equipment and the areas you're avoiding today. Consider a rest day.")
-        return WorkoutPlan(day, readiness, items, notes, minutes)
+        if (!hasAnyHistory && program != null) notes.add(1, programNote(program))
+        return WorkoutPlan(day, readiness, items, notes, minutes, program)
+    }
+
+    /** "Push Pull Legs, week 3 of 12: Pull. The plan sets the exercises; I set the weights." */
+    fun programNote(p: ProgramDayPlan): String {
+        val where = if (p.weeks != null) tr("{0}, week {1} of {2}: {3}.", p.programName, p.week, p.weeks, p.day.title)
+        else tr("{0}: {1}.", p.programName, p.day.title)
+        val phase = p.phaseName?.let { " $it." } ?: ""
+        return where + phase + tr(" The program sets the exercises; I set your weights.")
     }
 
     /** Prescription for an exercise you've never done, converted from the one it replaces. */

@@ -73,7 +73,7 @@ class RepWiseRepository(
 
     suspend fun startFromPlan(plan: WorkoutPlan): Long {
         val workoutId = dao.insertWorkout(
-            WorkoutEntity(title = "${plan.day.label} day", startedAt = System.currentTimeMillis()),
+            WorkoutEntity(title = plan.title, startedAt = System.currentTimeMillis()),
         )
         val sets = plan.items.flatMapIndexed { order, item ->
             item.sets.mapIndexed { i, s ->

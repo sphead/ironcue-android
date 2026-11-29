@@ -1,0 +1,513 @@
+package com.repwise.app.engine
+
+import com.repwise.app.model.Equipment
+import com.repwise.app.model.Experience
+
+/**
+ * Ironcue programs: our own ready-made plans. A program sets the structure (which days, which
+ * exercises, sets and rep ranges, how it changes week by week); the coach still sets every weight
+ * from your history and adapts each day. Same rules as iOS ProgramCatalog.swift.
+ *
+ * Progress counts finished program workouts, not calendar weeks, so a missed week never skips a day.
+ */
+enum class ProgramLevel(private val labelEn: String) {
+    BEGINNER("Beginner"),
+    INTERMEDIATE("Intermediate"),
+    ALL("All levels"),
+    RETURNING("Returning after a break");
+
+    val label: String get() = tr(labelEn)
+}
+
+/** Which illustration the program card shows (drawn in the app; no photos). */
+enum class ProgramArt { FIRST_STEPS, STRENGTH, PUSH_PULL_LEGS, UPPER_LOWER, GLUTES, LEAN, DUMBBELLS, BUSY, ARMS, COMEBACK }
+
+/** One exercise slot. [names] in order of preference; if none fit your equipment, any exercise with the same movement is used. */
+data class ProgramSlot(
+    val names: List<String>,
+    val sets: Int,
+    val repMin: Int,
+    val repMax: Int,
+    val rir: Int = 2,
+    val primary: Boolean = false,
+)
+
+data class ProgramDay(private val titleEn: String, val dayType: DayType, val slots: List<ProgramSlot>) {
+    val title: String get() = tr(titleEn)
+    val englishTitle: String get() = titleEn
+}
+
+/** A stretch of weeks with a different rep range (negative = heavier, fewer reps) or extra sets. */
+data class ProgramPhase(val fromWeek: Int, private val nameEn: String, val repShift: Int = 0, val setsDelta: Int = 0) {
+    val name: String get() = tr(nameEn)
+}
+
+data class TrainingProgram(
+    val id: String,
+    private val nameEn: String,
+    private val blurbEn: String,
+    private val goalEn: String,
+    val level: ProgramLevel,
+    /** Training days per week you can choose (most programs have one). */
+    val dayOptions: List<Int>,
+    /** null = ongoing. */
+    val weeks: Int?,
+    val free: Boolean,
+    /** Minimum equipment: DUMBBELLS means it also works with dumbbells only. */
+    val needs: Equipment,
+    val days: List<ProgramDay>,
+    val art: ProgramArt,
+    val deloadWeeks: Set<Int> = emptySet(),
+    val phases: List<ProgramPhase> = emptyList(),
+    /** Day order per week for a given number of days (index into [days]); default = all days in order. */
+    val rotations: Map<Int, List<Int>> = emptyMap(),
+) {
+    val name: String get() = tr(nameEn)
+    val blurb: String get() = tr(blurbEn)
+    val goal: String get() = tr(goalEn)
+
+    fun rotation(daysPerWeek: Int): List<Int> = rotations[daysPerWeek] ?: days.indices.toList()
+
+    /** "3 days · 12 weeks", "3 or 6 days · 12 weeks", "2 days · ongoing". */
+    val schedule: String get() {
+        val d = if (dayOptions.size == 1) tr("{0} days", dayOptions[0])
+        else tr("{0} or {1} days", dayOptions.dropLast(1).joinToString(", "), dayOptions.last())
+        val w = weeks?.let { tr("{0} weeks", it) } ?: tr("ongoing")
+        return "$d · $w"
+    }
+}
+
+/** The program you're following. */
+data class ActiveProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int = 0)
+
+data class ProgramProgress(
+    val week: Int,
+    val weeks: Int?,
+    /** 1-based workout number within this week. */
+    val dayInWeek: Int,
+    val daysPerWeek: Int,
+    val day: ProgramDay,
+    val phase: ProgramPhase?,
+    val deload: Boolean,
+    val finished: Boolean,
+    /** 0..1 through the whole program (0 for ongoing). */
+    val fraction: Double,
+)
+
+/** What the coach needs to build today's program workout. */
+data class ProgramDayPlan(
+    val programId: String,
+    val programName: String,
+    val day: ProgramDay,
+    val slots: List<ProgramSlot>,
+    val deload: Boolean,
+    val week: Int,
+    val weeks: Int?,
+    val phaseName: String?,
+)
+
+/** Quick-start quiz answers. */
+enum class QuizGoal(private val labelEn: String) {
+    MUSCLE("Build muscle"),
+    STRENGTH("Get stronger"),
+    GLUTES("Glutes and legs"),
+    LEAN("Lose fat, keep muscle"),
+    RETURN("Get back into it"),
+    GENERAL("Stay fit and healthy");
+
+    val label: String get() = tr(labelEn)
+}
+
+data class QuizAnswers(val goal: QuizGoal, val daysPerWeek: Int, val equipment: Equipment, val experience: Experience)
+
+data class ProgramPick(val program: TrainingProgram, val daysPerWeek: Int)
+
+data class ProgramRecommendation(val best: ProgramPick, val alternatives: List<ProgramPick>)
+
+object ProgramCatalog {
+
+    private fun s(sets: Int, min: Int, max: Int, vararg names: String, rir: Int = 2, primary: Boolean = false) =
+        ProgramSlot(names.toList(), sets, min, max, rir, primary)
+
+    private fun p(sets: Int, min: Int, max: Int, vararg names: String, rir: Int = 2) =
+        ProgramSlot(names.toList(), sets, min, max, rir, primary = true)
+
+    val all: List<TrainingProgram> = listOf(
+        TrainingProgram(
+            "first_steps", "First Steps Full Body",
+            "Learn the main lifts with two simple full-body workouts you alternate. Light, steady progress from day one.",
+            "Learn the lifts and build a base", ProgramLevel.BEGINNER, listOf(3), 8, free = true, Equipment.DUMBBELLS,
+            listOf(
+                ProgramDay("Full body A", DayType.FULL_BODY, listOf(
+                    p(3, 8, 12, "Goblet Squat", "Leg Press"),
+                    p(3, 8, 12, "Dumbbell Bench Press", "Machine Chest Press"),
+                    s(3, 10, 12, "Lat Pulldown", "One-Arm Dumbbell Row"),
+                    s(2, 10, 12, "Dumbbell Romanian Deadlift"),
+                    s(2, 8, 12, "Dead Bug"),
+                )),
+                ProgramDay("Full body B", DayType.FULL_BODY, listOf(
+                    p(3, 8, 12, "Leg Press", "Goblet Squat"),
+                    p(3, 8, 12, "Seated Cable Row", "One-Arm Dumbbell Row"),
+                    s(3, 8, 12, "Seated Dumbbell Shoulder Press"),
+                    s(2, 10, 15, "Dumbbell Hip Thrust", "Glute Bridge"),
+                    s(2, 10, 15, "Dumbbell Curl"),
+                    s(2, 10, 15, "Cable Pushdown", "Overhead Dumbbell Extension"),
+                )),
+            ),
+            ProgramArt.FIRST_STEPS,
+        ),
+        TrainingProgram(
+            "strength_foundations", "Strength Foundations",
+            "Get stronger on the big barbell lifts with sets of 5, then heavier sets of 3 in the second half.",
+            "Get stronger on the big lifts", ProgramLevel.BEGINNER, listOf(3), 12, free = false, Equipment.FULL_GYM,
+            listOf(
+                ProgramDay("Workout A", DayType.FULL_BODY, listOf(
+                    p(5, 5, 5, "Back Squat"),
+                    p(5, 5, 5, "Barbell Bench Press"),
+                    s(5, 5, 5, "Barbell Row"),
+                    s(3, 12, 15, "Face Pull"),
+                )),
+                ProgramDay("Workout B", DayType.FULL_BODY, listOf(
+                    p(5, 5, 5, "Back Squat"),
+                    p(5, 5, 5, "Overhead Press"),
+                    s(3, 5, 8, "Romanian Deadlift"),
+                    s(3, 6, 10, "Pull-Up", "Lat Pulldown"),
+                )),
+            ),
+            ProgramArt.STRENGTH,
+            deloadWeeks = setOf(6),
+            phases = listOf(ProgramPhase(1, "Sets of 5"), ProgramPhase(7, "Heavy sets of 3", repShift = -2)),
+        ),
+        TrainingProgram(
+            "push_pull_legs", "Push Pull Legs",
+            "Classic muscle-building split: pushing muscles, pulling muscles, then legs. Run it 3 days a week, or twice through for 6.",
+            "Build muscle", ProgramLevel.INTERMEDIATE, listOf(3, 6), 12, free = true, Equipment.FULL_GYM,
+            listOf(
+                ProgramDay("Push", DayType.PUSH, listOf(
+                    p(4, 6, 10, "Barbell Bench Press", "Dumbbell Bench Press"),
+                    s(3, 8, 12, "Seated Dumbbell Shoulder Press"),
+                    s(3, 8, 12, "Incline Dumbbell Press"),
+                    s(3, 12, 15, "Cable Lateral Raise", "Dumbbell Lateral Raise", rir = 1),
+                    s(3, 10, 15, "Cable Pushdown", rir = 1),
+                )),
+                ProgramDay("Pull", DayType.PULL, listOf(
+                    p(4, 6, 10, "Barbell Row", "Seated Cable Row"),
+                    s(3, 8, 12, "Lat Pulldown", "Pull-Up"),
+                    s(3, 12, 15, "Face Pull", rir = 1),
+                    s(3, 8, 12, "Barbell Curl", "Dumbbell Curl"),
+                    s(2, 10, 15, "Hammer Curl", rir = 1),
+                )),
+                ProgramDay("Legs", DayType.LEGS, listOf(
+                    p(4, 6, 10, "Back Squat", "Leg Press"),
+                    s(3, 8, 10, "Romanian Deadlift"),
+                    s(3, 10, 12, "Bulgarian Split Squat", "Leg Press"),
+                    s(3, 10, 15, "Lying Leg Curl", "Seated Leg Curl", rir = 1),
+                    s(3, 10, 15, "Hanging Leg Raise", "Cable Crunch"),
+                )),
+            ),
+            ProgramArt.PUSH_PULL_LEGS,
+            deloadWeeks = setOf(6, 12),
+        ),
+        TrainingProgram(
+            "upper_lower_12", "Upper / Lower 12",
+            "Four days a week in three phases: build volume, then strength, then a heavy peak. A lighter week ends each phase.",
+            "Size and strength", ProgramLevel.INTERMEDIATE, listOf(4), 12, free = false, Equipment.FULL_GYM,
+            listOf(
+                ProgramDay("Upper A", DayType.UPPER, listOf(
+                    p(4, 6, 10, "Barbell Bench Press"),
+                    p(4, 6, 10, "Barbell Row"),
+                    s(3, 8, 12, "Seated Dumbbell Shoulder Press"),
+                    s(3, 8, 12, "Lat Pulldown"),
+                    s(2, 10, 12, "Barbell Curl", "Dumbbell Curl", rir = 1),
+                    s(2, 10, 12, "Cable Pushdown", rir = 1),
+                )),
+                ProgramDay("Lower A", DayType.LOWER, listOf(
+                    p(4, 6, 10, "Back Squat"),
+                    s(3, 8, 10, "Romanian Deadlift"),
+                    s(3, 10, 15, "Leg Extension", rir = 1),
+                    s(3, 10, 15, "Lying Leg Curl", rir = 1),
+                    s(3, 10, 15, "Cable Crunch", "Hanging Leg Raise"),
+                )),
+                ProgramDay("Upper B", DayType.UPPER, listOf(
+                    p(4, 6, 10, "Overhead Press"),
+                    p(4, 6, 10, "Pull-Up", "Lat Pulldown"),
+                    s(3, 8, 12, "Incline Dumbbell Press"),
+                    s(3, 8, 12, "Seated Cable Row"),
+                    s(3, 12, 15, "Dumbbell Lateral Raise", rir = 1),
+                    s(2, 10, 12, "Hammer Curl", rir = 1),
+                )),
+                ProgramDay("Lower B", DayType.LOWER, listOf(
+                    p(4, 8, 12, "Leg Press"),
+                    s(3, 8, 12, "Barbell Hip Thrust"),
+                    s(3, 8, 12, "Bulgarian Split Squat"),
+                    s(3, 10, 15, "Seated Leg Curl", rir = 1),
+                    s(3, 10, 15, "Hanging Leg Raise", "Cable Crunch"),
+                )),
+            ),
+            ProgramArt.UPPER_LOWER,
+            deloadWeeks = setOf(4, 8, 12),
+            phases = listOf(
+                ProgramPhase(1, "Phase 1: build"),
+                ProgramPhase(5, "Phase 2: strength", repShift = -2),
+                ProgramPhase(9, "Phase 3: peak", repShift = -3),
+            ),
+        ),
+        TrainingProgram(
+            "glute_focus", "Glute Focus",
+            "Glutes and legs twice a week (three times on 4 days), plus one upper-body day to stay balanced.",
+            "Glutes and legs", ProgramLevel.ALL, listOf(3, 4), 10, free = false, Equipment.DUMBBELLS,
+            listOf(
+                ProgramDay("Glutes A", DayType.LOWER, listOf(
+                    p(4, 8, 12, "Barbell Hip Thrust", "Dumbbell Hip Thrust"),
+                    s(3, 8, 10, "Romanian Deadlift", "Dumbbell Romanian Deadlift"),
+                    s(3, 10, 12, "Bulgarian Split Squat"),
+                    s(3, 12, 15, "Cable Kickback", "Glute Bridge", rir = 1),
+                    s(2, 8, 12, "Dead Bug"),
+                )),
+                ProgramDay("Upper body", DayType.UPPER, listOf(
+                    p(3, 8, 12, "Lat Pulldown", "One-Arm Dumbbell Row"),
+                    s(3, 8, 12, "Dumbbell Bench Press"),
+                    s(3, 8, 12, "Seated Cable Row", "One-Arm Dumbbell Row"),
+                    s(3, 8, 12, "Seated Dumbbell Shoulder Press"),
+                    s(2, 12, 15, "Face Pull", "Dumbbell Lateral Raise", rir = 1),
+                )),
+                ProgramDay("Glutes B", DayType.LOWER, listOf(
+                    p(4, 8, 12, "Back Squat", "Goblet Squat"),
+                    s(3, 10, 15, "Barbell Hip Thrust", "Dumbbell Hip Thrust"),
+                    s(3, 10, 12, "Reverse Lunge"),
+                    s(3, 10, 15, "Lying Leg Curl", "Sliding Leg Curl", rir = 1),
+                    s(2, 15, 20, "Cable Kickback", "Glute Bridge", rir = 1),
+                )),
+                ProgramDay("Glutes C", DayType.LOWER, listOf(
+                    p(3, 15, 20, "Glute Bridge", "Dumbbell Hip Thrust"),
+                    s(3, 12, 15, "Leg Press", "Goblet Squat"),
+                    s(3, 10, 12, "Dumbbell Romanian Deadlift"),
+                    s(3, 15, 15, "Cable Kickback", rir = 1),
+                )),
+            ),
+            ProgramArt.GLUTES,
+            deloadWeeks = setOf(5, 10),
+            rotations = mapOf(3 to listOf(0, 1, 2), 4 to listOf(0, 1, 2, 3)),
+        ),
+        TrainingProgram(
+            "lean_strong", "Lean and Strong",
+            "Keeps your muscle and strength while you lose fat. Full-body strength work plus a short finisher. Fat loss itself mostly comes from what you eat.",
+            "Keep muscle while losing fat", ProgramLevel.ALL, listOf(3, 4), 8, free = false, Equipment.DUMBBELLS,
+            listOf(
+                ProgramDay("Full body A", DayType.FULL_BODY, listOf(
+                    p(3, 6, 10, "Back Squat", "Goblet Squat"),
+                    s(3, 8, 10, "Dumbbell Bench Press"),
+                    s(3, 8, 12, "One-Arm Dumbbell Row"),
+                    s(3, 10, 12, "Dumbbell Romanian Deadlift"),
+                    s(2, 10, 20, "Push-Up", rir = 3),
+                    s(2, 12, 15, "Reverse Lunge", rir = 3),
+                )),
+                ProgramDay("Full body B", DayType.FULL_BODY, listOf(
+                    p(3, 8, 12, "Leg Press", "Goblet Squat"),
+                    s(3, 8, 10, "Seated Dumbbell Shoulder Press"),
+                    s(3, 8, 12, "Lat Pulldown", "Inverted Row"),
+                    s(3, 10, 12, "Dumbbell Hip Thrust"),
+                    s(2, 15, 25, "Bodyweight Squat", rir = 3),
+                    s(2, 8, 12, "Dead Bug"),
+                )),
+            ),
+            ProgramArt.LEAN,
+        ),
+        TrainingProgram(
+            "dumbbells_only", "Dumbbells Only",
+            "Three full-body workouts for a home or hotel gym. All you need is a pair of dumbbells and a bench or floor.",
+            "Train at home", ProgramLevel.ALL, listOf(3), 8, free = false, Equipment.DUMBBELLS,
+            listOf(
+                ProgramDay("Day 1", DayType.FULL_BODY, listOf(
+                    p(3, 8, 12, "Goblet Squat"),
+                    p(3, 8, 12, "Dumbbell Bench Press"),
+                    s(3, 8, 12, "One-Arm Dumbbell Row"),
+                    s(3, 10, 12, "Dumbbell Romanian Deadlift"),
+                    s(2, 12, 15, "Dumbbell Lateral Raise", rir = 1),
+                )),
+                ProgramDay("Day 2", DayType.FULL_BODY, listOf(
+                    p(3, 8, 12, "Bulgarian Split Squat"),
+                    p(3, 8, 12, "Seated Dumbbell Shoulder Press"),
+                    s(3, 8, 12, "Incline Dumbbell Press"),
+                    s(3, 10, 15, "Dumbbell Hip Thrust"),
+                    s(2, 10, 12, "Hammer Curl", rir = 1),
+                    s(2, 10, 12, "Overhead Dumbbell Extension", rir = 1),
+                )),
+                ProgramDay("Day 3", DayType.FULL_BODY, listOf(
+                    p(3, 10, 12, "Reverse Lunge"),
+                    s(3, 8, 20, "Push-Up"),
+                    p(3, 8, 12, "One-Arm Dumbbell Row"),
+                    s(3, 10, 12, "Dumbbell Romanian Deadlift"),
+                    s(2, 10, 12, "Dumbbell Curl", rir = 1),
+                    s(2, 8, 12, "Dead Bug"),
+                )),
+            ),
+            ProgramArt.DUMBBELLS,
+        ),
+        TrainingProgram(
+            "busy_week", "Busy Week",
+            "Two full-body sessions of about 45 minutes. The least you can do and still make real progress.",
+            "Progress on little time", ProgramLevel.ALL, listOf(2), null, free = true, Equipment.DUMBBELLS,
+            listOf(
+                ProgramDay("Session A", DayType.FULL_BODY, listOf(
+                    p(3, 6, 10, "Back Squat", "Goblet Squat"),
+                    p(3, 6, 10, "Barbell Bench Press", "Dumbbell Bench Press"),
+                    s(3, 8, 12, "Lat Pulldown", "One-Arm Dumbbell Row"),
+                    s(2, 12, 15, "Dumbbell Lateral Raise", rir = 1),
+                )),
+                ProgramDay("Session B", DayType.FULL_BODY, listOf(
+                    p(3, 6, 10, "Romanian Deadlift", "Dumbbell Romanian Deadlift"),
+                    p(3, 6, 10, "Overhead Press", "Seated Dumbbell Shoulder Press"),
+                    s(3, 8, 12, "Seated Cable Row", "One-Arm Dumbbell Row"),
+                    s(2, 10, 12, "Leg Press", "Bulgarian Split Squat"),
+                )),
+            ),
+            ProgramArt.BUSY,
+        ),
+        TrainingProgram(
+            "arms_shoulders", "Arms and Shoulders",
+            "A six-week focus block: extra arm and shoulder work four days a week, with enough legs and back to keep the rest.",
+            "Bigger arms and shoulders", ProgramLevel.INTERMEDIATE, listOf(4), 6, free = false, Equipment.FULL_GYM,
+            listOf(
+                ProgramDay("Arms A", DayType.UPPER, listOf(
+                    p(4, 6, 10, "Close-Grip Bench Press"),
+                    p(4, 8, 12, "Barbell Curl"),
+                    s(3, 10, 12, "Overhead Dumbbell Extension", rir = 1),
+                    s(3, 10, 12, "Hammer Curl", rir = 1),
+                    s(3, 12, 15, "Cable Pushdown", rir = 1),
+                )),
+                ProgramDay("Shoulders and legs", DayType.FULL_BODY, listOf(
+                    p(4, 6, 10, "Overhead Press"),
+                    p(3, 6, 10, "Back Squat", "Leg Press"),
+                    s(4, 12, 15, "Dumbbell Lateral Raise", rir = 1),
+                    s(3, 12, 15, "Face Pull", rir = 1),
+                    s(3, 10, 12, "Lying Leg Curl"),
+                )),
+                ProgramDay("Arms B", DayType.UPPER, listOf(
+                    p(3, 6, 10, "Chin-Up", "Lat Pulldown"),
+                    p(3, 8, 12, "Dips", "Close-Grip Bench Press"),
+                    s(3, 10, 15, "Cable Curl", "Dumbbell Curl", rir = 1),
+                    s(3, 10, 15, "Overhead Dumbbell Extension", rir = 1),
+                    s(2, 12, 15, "Hammer Curl", rir = 1),
+                )),
+                ProgramDay("Shoulders and back", DayType.UPPER, listOf(
+                    p(4, 8, 12, "Seated Dumbbell Shoulder Press"),
+                    p(3, 8, 12, "Lat Pulldown"),
+                    s(4, 12, 15, "Cable Lateral Raise", "Dumbbell Lateral Raise", rir = 1),
+                    s(3, 8, 12, "Seated Cable Row"),
+                    s(3, 15, 20, "Face Pull", rir = 1),
+                )),
+            ),
+            ProgramArt.ARMS,
+        ),
+        TrainingProgram(
+            "comeback", "Comeback",
+            "Four easy weeks back after a long break: fewer sets and lighter weights, rising each week so your joints catch up with your muscles.",
+            "Return after a break", ProgramLevel.RETURNING, listOf(3), 4, free = false, Equipment.DUMBBELLS,
+            listOf(
+                ProgramDay("Full body A", DayType.FULL_BODY, listOf(
+                    p(2, 10, 12, "Goblet Squat", "Leg Press", rir = 3),
+                    p(2, 10, 12, "Machine Chest Press", "Dumbbell Bench Press", rir = 3),
+                    s(2, 10, 12, "Lat Pulldown", "One-Arm Dumbbell Row", rir = 3),
+                    s(2, 12, 15, "Glute Bridge", rir = 3),
+                    s(2, 8, 12, "Dead Bug", rir = 3),
+                )),
+                ProgramDay("Full body B", DayType.FULL_BODY, listOf(
+                    p(2, 10, 12, "Leg Press", "Goblet Squat", rir = 3),
+                    p(2, 10, 12, "Seated Cable Row", "One-Arm Dumbbell Row", rir = 3),
+                    s(2, 10, 12, "Seated Dumbbell Shoulder Press", rir = 3),
+                    s(2, 10, 12, "Dumbbell Romanian Deadlift", rir = 3),
+                    s(2, 12, 15, "Face Pull", "Dumbbell Lateral Raise", rir = 3),
+                )),
+            ),
+            ProgramArt.COMEBACK,
+            phases = listOf(ProgramPhase(1, "Easing in"), ProgramPhase(3, "Building back", setsDelta = 1)),
+        ),
+    )
+
+    private val byIdMap = all.associateBy { it.id }
+    fun byId(id: String?): TrainingProgram? = id?.let { byIdMap[it] }
+
+    /** Free users can follow the free programs; Pro unlocks all. */
+    fun canUse(program: TrainingProgram, pro: Boolean): Boolean = pro || program.free
+
+    fun start(program: TrainingProgram, daysPerWeek: Int, now: Long): ActiveProgram =
+        ActiveProgram(program.id, daysPerWeek.takeIf { it in program.dayOptions } ?: program.dayOptions.first(), now, 0)
+
+    fun progress(program: TrainingProgram, active: ActiveProgram): ProgramProgress {
+        val perWeek = active.daysPerWeek.coerceAtLeast(1)
+        val rotation = program.rotation(perWeek).ifEmpty { program.days.indices.toList() }
+        val done = active.completed.coerceAtLeast(0)
+        val week = done / perWeek + 1
+        val finished = program.weeks != null && week > program.weeks
+        val shownWeek = if (finished) program.weeks!! else week
+        val day = program.days[rotation[done % rotation.size]]
+        val phase = program.phases.lastOrNull { it.fromWeek <= shownWeek }
+        val fraction = program.weeks?.let { (done.toDouble() / (it * perWeek)).coerceIn(0.0, 1.0) } ?: 0.0
+        return ProgramProgress(shownWeek, program.weeks, done % perWeek + 1, perWeek, day, phase,
+            deload = shownWeek in program.deloadWeeks && !finished, finished, fraction)
+    }
+
+    /**
+     * Today's program workout with the week's changes applied. Beginners get one set fewer on programs
+     * written for more experienced lifters (never below 2).
+     */
+    fun dayPlan(program: TrainingProgram, active: ActiveProgram, experience: Experience): ProgramDayPlan {
+        val pr = progress(program, active)
+        val phase = pr.phase
+        val easier = experience == Experience.BEGINNER && program.level == ProgramLevel.INTERMEDIATE
+        val slots = pr.day.slots.map { s ->
+            val shift = phase?.repShift ?: 0
+            val min = (s.repMin + shift).coerceAtLeast(3)
+            val max = (s.repMax + shift).coerceAtLeast(min)
+            var sets = s.sets + (phase?.setsDelta ?: 0)
+            if (easier) sets = (sets - 1).coerceAtLeast(2)
+            s.copy(repMin = min, repMax = max, sets = sets)
+        }
+        return ProgramDayPlan(program.id, program.name, pr.day, slots, pr.deload, pr.week, pr.weeks, phase?.name)
+    }
+
+    /** One finished program workout. */
+    fun advance(active: ActiveProgram): ActiveProgram = active.copy(completed = active.completed + 1)
+
+    /** Quick-start quiz: the best fit plus two alternatives. */
+    fun recommend(a: QuizAnswers): ProgramRecommendation {
+        val home = a.equipment != Equipment.FULL_GYM
+        val beginner = a.experience == Experience.BEGINNER
+        fun pick(id: String) = byId(id)!!.let { ProgramPick(it, closestDays(it, a.daysPerWeek)) }
+        val best: String = when {
+            a.goal == QuizGoal.RETURN -> "comeback"
+            a.daysPerWeek <= 2 -> "busy_week"
+            a.goal == QuizGoal.GLUTES -> "glute_focus"
+            a.goal == QuizGoal.LEAN -> "lean_strong"
+            home -> "dumbbells_only"
+            a.goal == QuizGoal.STRENGTH -> if (a.daysPerWeek >= 4 && !beginner) "upper_lower_12" else "strength_foundations"
+            beginner -> "first_steps"
+            a.daysPerWeek == 4 -> "upper_lower_12"
+            else -> "push_pull_legs"
+        }
+        val pool = all.filter { it.id != best && (!home || it.needs != Equipment.FULL_GYM) }
+            .sortedBy { score(it, a) }
+        return ProgramRecommendation(pick(best), pool.take(2).map { ProgramPick(it, closestDays(it, a.daysPerWeek)) })
+    }
+
+    private fun closestDays(p: TrainingProgram, wanted: Int): Int = p.dayOptions.minBy { kotlin.math.abs(it - wanted) }
+
+    /** Lower = better fit (days, level, goal). */
+    private fun score(p: TrainingProgram, a: QuizAnswers): Int {
+        var s = p.dayOptions.minOf { kotlin.math.abs(it - a.daysPerWeek) } * 2
+        if (a.experience == Experience.BEGINNER && p.level == ProgramLevel.INTERMEDIATE) s += 3
+        if (a.experience != Experience.BEGINNER && p.level == ProgramLevel.BEGINNER) s += 1
+        if (p.level == ProgramLevel.RETURNING && a.goal != QuizGoal.RETURN) s += 6
+        val goalMatch = when (a.goal) {
+            QuizGoal.MUSCLE -> p.id in setOf("push_pull_legs", "upper_lower_12", "arms_shoulders", "first_steps")
+            QuizGoal.STRENGTH -> p.id in setOf("strength_foundations", "upper_lower_12")
+            QuizGoal.GLUTES -> p.id in setOf("glute_focus", "lean_strong")
+            QuizGoal.LEAN -> p.id in setOf("lean_strong", "busy_week", "dumbbells_only")
+            QuizGoal.RETURN -> p.id in setOf("first_steps", "busy_week")
+            QuizGoal.GENERAL -> p.id in setOf("first_steps", "busy_week", "dumbbells_only", "lean_strong")
+        }
+        if (!goalMatch) s += 4
+        return s
+    }
+}

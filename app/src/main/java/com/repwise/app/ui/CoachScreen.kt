@@ -88,7 +88,8 @@ private val CoachBubbleShape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
 private val UserBubbleShape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)
 
 @Composable
-fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () -> Unit, onOpenPro: () -> Unit = {}) {
+fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () -> Unit, onOpenPro: () -> Unit = {}, onOpenPrograms: () -> Unit = {}) {
+    val programView by vm.programView.collectAsStateWithLifecycle()
     val plan by vm.plan.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val choices by vm.choices.collectAsStateWithLifecycle()
@@ -130,6 +131,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     onStart = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
                 )
             }
+            if (active == null) item { ProgramCoachCard(programView, onOpenPrograms) }
             if (askReminders && active == null) {
                 item {
                     ReminderInviteCard((load as? ProfileLoad.Ready)?.profile?.daysPerWeek) { askReminders = false }
@@ -183,7 +185,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             // Your own programs (free): the coach fills in and adjusts the weights
             if (editable) {
                 run {
-                    item { Text(tr("YOUR PROGRAMS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
+                    item { Text(tr("YOUR OWN ROUTINES"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
                     if (routines.isEmpty()) {
                         item {
                             Text(
@@ -298,6 +300,10 @@ private fun greeting(p: WorkoutPlan, minutes: Int?): String {
         p.estimatedMinutes <= minutes -> tr("I've fitted it to your {0} minutes (about {1}).", minutes, p.estimatedMinutes)
         else -> tr("The shortest safe version takes about {0} minutes, a bit over your {1}.", p.estimatedMinutes, minutes)
     }
+    p.program?.let { pr ->
+        val where = if (pr.weeks != null) tr("Week {0} of {1} of {2}.", pr.week, pr.weeks, pr.programName) else "${pr.programName}."
+        return tr("{0} {1} Today is {2}. {3}", hello, where, pr.day.title, time)
+    }
     return if (p.notes.firstOrNull() in setOf(
             tr("First session: weights are estimated from people with your build and experience, set light on purpose. Ironcue calibrates from what you log."),
             tr("First session: choose weights that leave 2–3 reps in the tank. Ironcue calibrates from what you log."),
@@ -326,7 +332,7 @@ private fun TodayHero(plan: WorkoutPlan, inProgress: Boolean, goal: com.repwise.
                         style = MaterialTheme.typography.labelSmall, color = Color(0xFFC9DAFF),
                     )
                     Text(
-                        if (plan.items.isEmpty()) tr("Rest day") else tr("{0} day", plan.day.label),
+                        if (plan.items.isEmpty()) tr("Rest day") else plan.title,
                         style = MaterialTheme.typography.headlineSmall, color = Color.White,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

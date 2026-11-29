@@ -77,6 +77,8 @@ data class SessionOptions(
     val forcedDay: DayType? = null,
     /** Partner's name, for the coach note. */
     val syncedWith: String? = null,
+    /** Today's workout from the Ironcue program you follow (overrides the coach's own day and exercise choice). */
+    val programDay: ProgramDayPlan? = null,
 ) {
 }
 
@@ -138,4 +140,9 @@ data class WorkoutPlan(
     val items: List<PlannedExercise>,
     val notes: List<String>,
     val estimatedMinutes: Int,
-)
+    /** Set when today's workout comes from an Ironcue program. */
+    val program: ProgramDayPlan? = null,
+) {
+    /** "Push day", or the program day's own name ("Upper A"). */
+    val title: String get() = program?.day?.title ?: tr("{0} day", day.label)
+}

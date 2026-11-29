@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -100,6 +101,14 @@ data class Celebration(
     val records: List<PersonalRecord>,
     val share: ShareSummary,
     val badges: List<com.repwise.app.engine.EarnedBadge> = emptyList(),
+)
+
+data class ProgramView(
+    val program: com.repwise.app.engine.TrainingProgram,
+    val active: com.repwise.app.engine.ActiveProgram,
+    val progress: com.repwise.app.engine.ProgramProgress,
+    /** A Pro program while Pro is off: kept, but the coach picks your days until you're Pro again. */
+    val locked: Boolean,
 )
 
 data class ShareSummary(val title: String, val subtitle: String, val lines: List<String>, val records: List<String>)
@@ -148,7 +157,7 @@ class MainViewModel(
     fun startTrainTogether(onStarted: () -> Unit) = viewModelScope.launch {
         if (activeWorkout.value == null) {
             val p = _plan.value
-            if (p != null) repo.startFromPlan(p) else repo.startEmpty()
+            if (p != null) startTagged(p) else repo.startEmpty()
         }
         val sets = kotlinx.coroutines.withTimeoutOrNull(3_000) { activeSets.first { it.isNotEmpty() } } ?: activeSets.value
         val plan = sets.groupBy { it.exerciseOrder }.toSortedMap().values.mapNotNull { g ->
@@ -424,8 +433,10 @@ class MainViewModel(
 
     private fun SessionChoices.toOptions(): SessionOptions {
         val synced = syncedToday()
+        val programDay = programDayToday()
         return SessionOptions(feelingOff = feelingOff, swaps = swaps, loadAdjust = loadAdjust, avoid = avoid,
-            block = if (pro.value) blockStatus.value else null,
+            block = if (pro.value && programDay == null) blockStatus.value else null,
+            programDay = programDay,
             forcedDay = synced?.day, syncedWith = synced?.let { partnerState.value.crew?.othersLabel(partnerState.value.myId) })
     }
 
@@ -456,6 +467,55 @@ class MainViewModel(
         partner?.postScore(now.toString(), mine.pct, mine.lifts, mine.sessions)
         // Early in a month, also settle last month's final score.
         if (today.dayOfMonth <= 7) score(now.minusMonths(1)).let { partner?.postScore(now.minusMonths(1).toString(), it.pct, it.lifts, it.sessions) }
+    }
+
+    // ---------------------------------------------------------------- Ironcue programs
+
+    val activeProgram: StateFlow<com.repwise.app.engine.ActiveProgram?> = training?.program ?: MutableStateFlow(null)
+
+    /** The program you follow and where you are in it. */
+    val programView: StateFlow<ProgramView?> = combine(activeProgram, pro) { a, isPro ->
+        val program = com.repwise.app.engine.ProgramCatalog.byId(a?.id) ?: return@combine null
+        ProgramView(program, a!!, com.repwise.app.engine.ProgramCatalog.progress(program, a),
+            locked = !com.repwise.app.engine.ProgramCatalog.canUse(program, isPro))
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    init { viewModelScope.launch { activeProgram.drop(1).distinctUntilChanged().collect { refreshPlan() } } }
+
+    private fun programDayToday(): com.repwise.app.engine.ProgramDayPlan? {
+        val a = training?.program?.value ?: return null
+        val program = com.repwise.app.engine.ProgramCatalog.byId(a.id) ?: return null
+        if (!com.repwise.app.engine.ProgramCatalog.canUse(program, pro.value)) return null
+        if (com.repwise.app.engine.ProgramCatalog.progress(program, a).finished) return null
+        val exp = currentProfile?.experience ?: com.repwise.app.model.Experience.INTERMEDIATE
+        return com.repwise.app.engine.ProgramCatalog.dayPlan(program, a, exp)
+    }
+
+    /** Starts (or switches to) a program. Your history and weights carry over. Returns a message when Pro is needed. */
+    fun startProgram(program: com.repwise.app.engine.TrainingProgram, daysPerWeek: Int): String? {
+        if (!com.repwise.app.engine.ProgramCatalog.canUse(program, pro.value)) return tr("{0} is part of Ironcue Pro.", program.name)
+        training?.endBlock()
+        training?.setProgram(com.repwise.app.engine.ProgramCatalog.start(program, daysPerWeek, System.currentTimeMillis()))
+        training?.programWorkoutId = -1
+        refreshPlan()
+        backup?.changed()
+        return null
+    }
+
+    fun experience(): com.repwise.app.model.Experience = currentProfile?.experience ?: com.repwise.app.model.Experience.INTERMEDIATE
+    fun daysPerWeek(): Int = currentProfile?.daysPerWeek ?: 3
+    fun equipment(): com.repwise.app.model.Equipment = currentProfile?.equipment ?: com.repwise.app.model.Equipment.FULL_GYM
+
+    /** Back to the coach picking each day. */
+    fun stopProgram() {
+        training?.setProgram(null)
+        refreshPlan()
+    }
+
+    private suspend fun startTagged(p: WorkoutPlan): Long {
+        val id = repo.startFromPlan(p)
+        if (p.program != null) training?.programWorkoutId = id
+        return id
     }
 
     fun refreshPlan() = viewModelScope.launch { _plan.value = repo.generatePlan(_choices.value.toOptions()) }
@@ -588,7 +648,7 @@ class MainViewModel(
 
     fun startPlannedWorkout(onStarted: () -> Unit) = viewModelScope.launch {
         val p = _plan.value ?: return@launch
-        if (activeWorkout.value == null) repo.startFromPlan(p)
+        if (activeWorkout.value == null) startTagged(p)
         onStarted()
     }
 
@@ -666,6 +726,10 @@ class MainViewModel(
                 com.repwise.app.engine.Achievements.compute(history + logged, infos, goal),
             )
             repo.finish(w.id)
+            if (training != null && w.id == training.programWorkoutId) {
+                training.programWorkoutId = -1
+                if (done.isNotEmpty()) activeProgram.value?.let { training.setProgram(com.repwise.app.engine.ProgramCatalog.advance(it)) }
+            }
             if (done.isNotEmpty()) com.repwise.app.health.HealthSync.saveWorkout(w.title, w.startedAt, System.currentTimeMillis())
             if (done.isNotEmpty()) {
                 val minutes = (System.currentTimeMillis() - w.startedAt) / 60_000
@@ -726,7 +790,7 @@ class MainViewModel(
     fun deleteBody(id: Long) = viewModelScope.launch { repo.deleteBody(id) }
 
     fun discardWorkout() = viewModelScope.launch {
-        activeWorkout.value?.let { repo.deleteWorkout(it.id) }
+        activeWorkout.value?.let { repo.deleteWorkout(it.id); if (it.id == training?.programWorkoutId) training.programWorkoutId = -1 }
         _restEndsAt.value = null
     }
 

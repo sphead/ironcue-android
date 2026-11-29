@@ -66,6 +66,28 @@ class TrainingStore(context: Context) {
         _routines.value = list
     }
 
+    private val _program = MutableStateFlow(readProgram())
+    /** The Ironcue program you follow (null = the coach picks each day). */
+    val program: StateFlow<com.repwise.app.engine.ActiveProgram?> = _program.asStateFlow()
+
+    fun setProgram(p: com.repwise.app.engine.ActiveProgram?) {
+        val e = prefs.edit()
+        if (p == null) e.remove("program_id").remove("program_days").remove("program_start").remove("program_done").remove("program_workout")
+        else e.putString("program_id", p.id).putInt("program_days", p.daysPerWeek).putLong("program_start", p.startedAt).putInt("program_done", p.completed)
+        e.apply()
+        _program.value = p
+    }
+
+    /** The workout started from today's program day; finishing it moves the program on by one. */
+    var programWorkoutId: Long
+        get() = prefs.getLong("program_workout", -1)
+        set(v) { prefs.edit().putLong("program_workout", v).apply() }
+
+    private fun readProgram(): com.repwise.app.engine.ActiveProgram? {
+        val id = prefs.getString("program_id", null) ?: return null
+        return com.repwise.app.engine.ActiveProgram(id, prefs.getInt("program_days", 3), prefs.getLong("program_start", 0), prefs.getInt("program_done", 0))
+    }
+
     private val _pro = MutableStateFlow(prefs.getBoolean("pro", false))
     /** Ironcue Pro. Until store billing is connected this is a testing switch on the Pro screen. */
     val pro: StateFlow<Boolean> = _pro.asStateFlow()
@@ -98,6 +120,7 @@ class TrainingStore(context: Context) {
         _block.value = null
         _goals.value = emptyList()
         _routines.value = emptyList()
+        _program.value = null
         _pro.value = false
     }
 

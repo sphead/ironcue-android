@@ -69,6 +69,7 @@ private const val ROUTE_WORKOUT_DETAIL = "workout/{id}"
 private const val ROUTE_TROPHIES = "trophies"
 private const val ROUTE_BODY = "body"
 private const val ROUTE_PLATES = "plates"
+private const val ROUTE_PROGRAMS = "programs"
 
 @Composable
 fun RepWiseRoot(vm: MainViewModel) {
@@ -204,8 +205,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
                         onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                     )
                 }
+            }
+            composable(ROUTE_PROGRAMS) {
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.popBackStack() })
             }
             composable(Tab.WORKOUT.route) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly

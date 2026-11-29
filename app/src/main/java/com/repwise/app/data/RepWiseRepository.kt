@@ -349,6 +349,7 @@ class RepWiseRepository(
                     weightKg = r.set.weightKg,
                     reps = r.set.reps,
                     rir = r.set.rir,
+                    startedAt = Instant.ofEpochMilli(r.startedAt).atZone(zone).toLocalDateTime().withNano(0).toString(),
                 )
             }
     }

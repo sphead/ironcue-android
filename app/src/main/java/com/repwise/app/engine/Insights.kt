@@ -171,7 +171,8 @@ object Recaps {
 // ============================================================================
 
 object CsvExport {
-    const val HEADER = "date,workout,exercise,set,weight_kg,weight_lb,reps,reps_left"
+    /** started_at (local time) keeps two workouts on the same day apart when the file is imported again. */
+    const val HEADER = "date,workout,exercise,set,weight_kg,weight_lb,reps,reps_left,started_at"
 
     data class Row(
         val dateIso: String,
@@ -181,6 +182,7 @@ object CsvExport {
         val weightKg: Double,
         val reps: Int,
         val rir: Int?,
+        val startedAt: String = "",
     )
 
     fun build(rows: List<Row>): String = buildString {
@@ -188,7 +190,7 @@ object CsvExport {
         for (r in rows) {
             append(listOf(
                 r.dateIso, esc(r.workout), esc(r.exercise), r.setNumber.toString(),
-                num(r.weightKg), num(r.weightKg * Units.LB_PER_KG), r.reps.toString(), r.rir?.toString() ?: "",
+                num(r.weightKg), num(r.weightKg * Units.LB_PER_KG), r.reps.toString(), r.rir?.toString() ?: "", r.startedAt,
             ).joinToString(",")).append('\n')
         }
     }

@@ -75,6 +75,7 @@ fun AccountScreen(
     onDeleteAll: () -> Unit,
     onOpenPro: () -> Unit = {},
     onExportCsv: ((String) -> Unit) -> Unit = {},
+    onImportCsv: () -> Unit = {},
     // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
     testTools: Boolean = false,
     hasSampleWorkouts: Boolean = false,
@@ -212,6 +213,8 @@ fun AccountScreen(
                     saveCsv.launch("ironcue-workouts-${java.time.LocalDate.now()}.csv")
                 })
                 exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export"), onImportCsv)
             }
 
             Group(tr("Backup")) {

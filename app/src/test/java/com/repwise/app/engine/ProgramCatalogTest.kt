@@ -158,4 +158,51 @@ class ProgramCatalogTest {
         assertTrue(light.items.first().sets.first().weightKg!! < normal.items.first().sets.first().weightKg!!)
         assertNull(normal.notes.firstOrNull { it.startsWith("Lighter week") })
     }
+
+    @Test fun trialIsSevenDaysOnOneProgram() {
+        val day = 24L * 3_600_000
+        assertTrue(ProgramCatalog.canStartTrial(ul, pro = false, trial = null))
+        assertFalse(ProgramCatalog.canStartTrial(ppl, pro = false, trial = null))   // free anyway
+        assertFalse(ProgramCatalog.canStartTrial(ul, pro = true, trial = null))
+        val t = ProgramTrial(ul.id, 0)
+        assertFalse(ProgramCatalog.canStartTrial(ProgramCatalog.byId("glute_focus")!!, pro = false, trial = t))
+        assertTrue(ProgramCatalog.canFollow(ul, pro = false, trial = t, now = 6 * day))
+        assertEquals(1, ProgramCatalog.trialDaysLeft(t, 6 * day + 1))
+        assertFalse(ProgramCatalog.canFollow(ul, pro = false, trial = t, now = 7 * day))
+        assertFalse(ProgramCatalog.canFollow(ProgramCatalog.byId("glute_focus")!!, pro = false, trial = t, now = day))
+        assertTrue(ProgramCatalog.canFollow(ul, pro = false, trial = null, now = 0, crewUnlocked = true))
+        assertEquals(1, ProgramCatalog.previewFullDays(ul, pro = false))
+        assertEquals(Int.MAX_VALUE, ProgramCatalog.previewFullDays(ppl, pro = false))
+    }
+
+    @Test fun strongerPartnerGetsABonusBlockWhenTogether() {
+        val fs = ProgramCatalog.byId("first_steps")!!
+        val alone = ProgramCatalog.start(fs, 3, 0)
+        val together = alone.copy(together = true)
+        assertEquals(0, ProgramCatalog.dayPlan(fs, alone, Experience.ADVANCED).bonusCount)
+        assertEquals(0, ProgramCatalog.dayPlan(fs, together, Experience.BEGINNER).bonusCount)
+        val me = ProgramCatalog.dayPlan(fs, together, Experience.INTERMEDIATE)
+        assertEquals(2, me.bonusCount)
+        assertTrue(me.slots.takeLast(2).all { it.bonus })
+        assertTrue(fs.days[0].slots.map { it.names } == me.slots.dropLast(2).map { it.names })
+        // Intermediate program: only advanced lifters get a bonus.
+        assertEquals(0, ProgramCatalog.dayPlan(ppl, ProgramCatalog.start(ppl, 3, 0).copy(together = true), Experience.INTERMEDIATE).bonusCount)
+        assertEquals(2, ProgramCatalog.dayPlan(ppl, ProgramCatalog.start(ppl, 3, 0).copy(together = true), Experience.ADVANCED).bonusCount)
+        val profile = CoachProfile(Goal.HYPERTROPHY, Experience.INTERMEDIATE, 3, Equipment.FULL_GYM)
+        val plan = ProgressionEngine.generate(profile, exercises, emptyMap(), options = SessionOptions(programDay = me))
+        assertTrue(plan.notes.any { it.contains("Bonus block") })
+        assertEquals(fs.days[0].slots.size + 2, plan.items.size)
+    }
+
+    @Test fun joinTheirWorkoutUsesTheirExercisesAndYourRepRange() {
+        val j = ProgramCatalog.joinPlan("Priya", listOf("Goblet Squat" to 3, "barbell bench press" to null, "Goblet Squat" to 2, "Made-up Move" to 4))
+        assertTrue(j.joined)
+        assertEquals(3, j.slots.size)
+        val profile = CoachProfile(Goal.STRENGTH, Experience.INTERMEDIATE, 3, Equipment.FULL_GYM)
+        val plan = ProgressionEngine.generate(profile, exercises, emptyMap(), options = SessionOptions(programDay = j))
+        assertEquals("Priya's workout", plan.title)
+        assertEquals(listOf("Goblet Squat", "Barbell Bench Press"), plan.items.map { it.exercise.name })
+        assertEquals(3, plan.items[0].sets.size)
+        assertTrue(plan.notes.any { it.contains("extra session") })
+    }
 }

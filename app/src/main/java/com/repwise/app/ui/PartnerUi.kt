@@ -330,8 +330,17 @@ fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false)
             if (s.plan.isNotEmpty()) {
                 Text(s.plan.joinToString(" · ") { tr(it.exercise) }, style = MaterialTheme.typography.bodySmall, color = if (dark) Focus.Muted else Brand.Muted, maxLines = 2)
             }
-            Button(onClick = { vm.joinTrainTogether(s, onJoined) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(if (fromOther) tr("Join") else tr("Rejoin"))
+            Button(onClick = { vm.joinTrainTogether(s, theirs = false, onJoined) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (fromOther) tr("Join with my workout") else tr("Rejoin"))
+            }
+            if (fromOther && s.plan.isNotEmpty()) {
+                OutlinedButton(onClick = { vm.joinTrainTogether(s, theirs = true, onJoined) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(tr("Do their workout"), color = if (dark) Focus.Text else Brand.BlueInk)
+                }
+                Text(
+                    tr("Their exercises with your own weights, as an extra session. Your program waits."),
+                    style = MaterialTheme.typography.bodySmall, color = if (dark) Focus.Muted else Brand.Muted,
+                )
             }
         }
     }
@@ -340,7 +349,7 @@ fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false)
 /** The Together tab: your training partner or crew, in one place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit) {
+fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit, onOpenPrograms: () -> Unit = {}) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val live by vm.liveState.collectAsStateWithLifecycle()
@@ -382,8 +391,8 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                             Card {
                                 Text(tr("Train together"), style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    if (active != null) tr("Your crew can join your current workout: same exercises, their own weights. You'll see each other's sets live.")
-                                    else tr("Starts today's workout and invites your crew: same exercises, each with your own weights. You'll see each other's sets live."),
+                                    if (active != null) tr("Your crew can join your session: each of you does your own workout, or they can do yours. You'll see each other's sets live.")
+                                    else tr("Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."),
                                     color = Brand.Muted, style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Button(onClick = { vm.startTrainTogether(onGoToWorkout) }, enabled = !ps.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -398,7 +407,8 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                         }
                         GoalCard(vm, crew, ps.myId, ps.feed)
                         LeaderboardCard(vm, crew, ps.myId, ps.scores)
-                        SyncCard(vm, crew, ps.myId, ps.busy)
+                        CrewProgramCard(vm, crew, ps.myId, ps.busy, onOpenPrograms)
+                        if (crew.sync != null && crew.program == null) SyncCard(vm, crew, ps.myId, ps.busy)
                         // ---- everyone's recent workouts
                         val others = ps.feed.filter { it.userId != ps.myId }.take(12)
                         Card {
@@ -436,6 +446,68 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
 private fun Card(content: @Composable () -> Unit) {
     Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
+}
+
+/** Follow a program together: one program for the crew, each at your own level. */
+@Composable
+private fun CrewProgramCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, busy: Boolean, onOpenPrograms: () -> Unit) {
+    val mine by vm.programView.collectAsStateWithLifecycle()
+    var message by remember { mutableStateOf<String?>(null) }
+    var confirmStop by remember { mutableStateOf(false) }
+    val cp = crew.program
+    val program = com.repwise.app.engine.ProgramCatalog.byId(cp?.id)
+    Card {
+        Text(tr("Follow a program together"), style = MaterialTheme.typography.titleMedium)
+        if (cp == null) {
+            Text(
+                tr("Pick one program for the crew. Everyone does the same exercises at their own level, with their own weights. Stronger lifters get a short bonus block."),
+                color = Brand.Muted, style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = onOpenPrograms, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Choose a program")) }
+            return@Card
+        }
+        if (program == null) {
+            Text(tr("Your crew follows a program this version doesn't have. Update Ironcue to join in."), color = Brand.Muted)
+        } else {
+            val c = artColors(program.art)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.bg).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(program.name, style = MaterialTheme.typography.titleSmall, color = c.ink)
+                    Text(program.schedule, style = MaterialTheme.typography.bodySmall, color = c.ink)
+                    val by = crew.members.firstOrNull { it.id == cp.by }?.let { if (it.id == myId) tr("you") else it.name }
+                    if (by != null) Text(tr("Picked by {0}", by), style = MaterialTheme.typography.bodySmall, color = c.ink)
+                }
+                ProgramArtwork(program.art, Modifier.width(76.dp))
+            }
+            val following = mine?.program?.id == program.id && mine?.active?.together == true
+            if (following) {
+                val pr = mine!!.progress
+                Text(
+                    if (pr.weeks != null) tr("You're in. Week {0} of {1} · next: {2}", pr.week, pr.weeks, pr.day.title) else tr("You're in. Next: {0}", pr.day.title),
+                    color = Brand.Up, style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Text(tr("Same exercises for everyone, each at your own level with your own weights. Starts at week 1."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { message = vm.joinCrewProgram() }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (mine != null) tr("Switch and join in") else tr("Join in"))
+                }
+                message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        TextButton(onClick = { confirmStop = true }) { Text(tr("Stop following together"), color = Brand.Down) }
+    }
+    if (confirmStop) {
+        AlertDialog(
+            onDismissRequest = { confirmStop = false },
+            title = { Text(tr("Stop following together?")) },
+            text = { Text(tr("Your crew stops sharing this program. Everyone keeps their own progress and can keep following it alone.")) },
+            confirmButton = { TextButton(onClick = { confirmStop = false; vm.stopCrewProgram() }) { Text(tr("Stop")) } },
+            dismissButton = { TextButton(onClick = { confirmStop = false }) { Text(tr("Cancel")) } },
+        )
     }
 }
 

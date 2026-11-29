@@ -184,6 +184,16 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
     }
 
     /** Synced program: [split] null turns it off. The rotation starts on this week's Monday. */
+    /** Picks the crew's program (everyone starts at week 1), or null to stop. */
+    fun setCrewProgram(programId: String?, daysPerWeek: Int, onDone: () -> Unit = {}) = action { t ->
+        if (_state.value.crew == null) return@action
+        when (IroncueApi.setCrewProgram(t, programId, daysPerWeek)) {
+            is Result.Ok -> { load(); onDone() }
+            is Result.Rejected -> fail()
+            Result.Offline -> offline()
+        }
+    }
+
     fun setSync(split: String?, days: List<Int>) = action { t ->
         if (_state.value.crew == null) return@action
         val anchor = com.repwise.app.engine.SyncedSchedule.mondayOf(java.time.LocalDate.now()).toString()

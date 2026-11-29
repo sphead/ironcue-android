@@ -22,11 +22,16 @@ gzip-compressed. The server stores it as-is (it never reads it). Merge rules: `e
   "body": [ { "metric": "WEIGHT", "value": 70.2, "takenAt": 1793620800000 } ],      // BodyMetric names
   "feedback": [ { "exercise": "Bench press", "kind": "TOO_HEAVY|TOO_LIGHT", "createdAt": 1793620800000 } ],
   "routines": [ { "id": 1793620800000, "name": "My push day", "items": [ { "exercise": "Bench press", "sets": 3, "reps": 8 } ] } ],
-  "deleted": [ "w:<startedAt>", "b:<metric>:<takenAt>", "r:<routine id>" ]           // tombstones, newest 5000
+  "deleted": [ "w:<startedAt>", "b:<metric>:<takenAt>", "r:<routine id>" ],          // tombstones, newest 5000
+  "program": null | { "id": "push_pull_legs", "daysPerWeek": 3, "startedAt": <ms>, "completed": 4, "together": false },
+  "trial": null | { "programId": "upper_lower_12", "startedAt": <ms> }                // the one-time 7-day program trial
 }
 ```
 
 Natural keys (same on every phone): workout = `startedAt`; body entry = metric + `takenAt`; feedback = exercise + `createdAt`;
 program = `id`; exercise = English name. Merging adds what's missing, applies the other side's tombstones, takes the
 backup's profile only if the phone has none, and never overwrites a record present on both sides.
+`program` and `trial` were added later in format 1 (older apps ignore them). A phone takes the backup's program when it
+has no profile yet (a fresh install), or when it's the same program (id + startedAt) with more workouts completed; it takes
+the backup's trial when it has none, so a reinstall doesn't give a second trial.
 Readers reject a `formatVersion` newer than they know.

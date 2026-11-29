@@ -38,6 +38,11 @@ data class BProfile(
     val displayName: String?, val createdAt: Long?,
 )
 
+/** The Ironcue program you follow, and your one-time 7-day program trial. */
+data class BProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int, val together: Boolean)
+
+data class BTrial(val programId: String, val startedAt: Long)
+
 data class Backup(
     val createdAt: Long,
     val platform: String,
@@ -48,6 +53,8 @@ data class Backup(
     val feedback: List<BFeedback>,
     val routines: List<BRoutine>,
     val deleted: Set<String>,
+    val program: BProgram? = null,
+    val trial: BTrial? = null,
 ) {
     companion object {
         const val FORMAT = "ironcue-backup"
@@ -76,10 +83,15 @@ object BackupMerge {
         /** Set only when this phone has no profile yet (a fresh install restoring its backup). */
         val profile: BProfile?,
         val tombstones: Set<String>,
+        /** The program to follow: the backup's when this phone has none, or more progress on the same program. */
+        val program: BProgram? = null,
+        /** The trial already used (so a reinstall doesn't give a second one). */
+        val trial: BTrial? = null,
     ) {
         val isEmpty: Boolean
             get() = addExercises.isEmpty() && addWorkouts.isEmpty() && deleteWorkouts.isEmpty() && addBody.isEmpty() &&
-                deleteBody.isEmpty() && addFeedback.isEmpty() && addRoutines.isEmpty() && deleteRoutines.isEmpty() && profile == null
+                deleteBody.isEmpty() && addFeedback.isEmpty() && addRoutines.isEmpty() && deleteRoutines.isEmpty() && profile == null &&
+                program == null && trial == null
     }
 
     /** [local] is this phone's data (its exercises = every exercise in the phone's library). */
@@ -114,6 +126,12 @@ object BackupMerge {
             addExercises, addWorkouts, deleteWorkouts, addBody, deleteBody, addFeedback, addRoutines, deleteRoutines,
             profile = if (local.profile == null) remote.profile else null,
             tombstones = trimTombstones(tomb),
+            program = remote.program?.takeIf { r ->
+                val l = local.program
+                l == null && local.profile == null ||
+                    l != null && l.id == r.id && l.startedAt == r.startedAt && r.completed > l.completed
+            },
+            trial = remote.trial?.takeIf { local.trial == null },
         )
     }
 

@@ -128,12 +128,15 @@ fun RepWiseRoot(vm: MainViewModel) {
             // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
             val looking by vm.lookingForBackup.collectAsStateWithLifecycle()
             var gaveUp by remember { mutableStateOf(false) }
+            var importOffered by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
             LaunchedEffect(looking) { if (looking) { kotlinx.coroutines.delay(12_000); gaveUp = true } }
             if (looking && !gaveUp) {
                 Column(safeArea.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Text(tr("Looking for your backup…"), Modifier.padding(top = 16.dp), color = Brand.Muted)
                 }
+            } else if (!importOffered) {
+                ImportOffer(vm, onContinue = { importOffered = true }, modifier = safeArea)
             } else {
                 OnboardingDetails(
                     suggestedName = account?.name,
@@ -262,6 +265,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onSignIn = { vm.signInWithGoogle(context) },
                     onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
                     onPro = { nav.navigate(ROUTE_PRO) },
+                    onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                 )
             }
             composable(ROUTE_HEALTH_CHECK) {
@@ -303,6 +307,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onDeleteAll = { vm.deleteAllData(context) },
                     onOpenPro = { nav.navigate(ROUTE_PRO) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
+                    onImportCsv = rememberCsvImport(vm),
                 )
             }
             composable(ROUTE_TRAINING_SETTINGS) {

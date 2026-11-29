@@ -30,6 +30,8 @@ data class ProgramSlot(
     val repMax: Int,
     val rir: Int = 2,
     val primary: Boolean = false,
+    /** Part of the stronger partner's bonus block. (repMin = 0 means: use your own rep range for your goal.) */
+    val bonus: Boolean = false,
 )
 
 data class ProgramDay(private val titleEn: String, val dayType: DayType, val slots: List<ProgramSlot>) {
@@ -77,8 +79,14 @@ data class TrainingProgram(
     }
 }
 
-/** The program you're following. */
-data class ActiveProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int = 0)
+/**
+ * The program you're following. [together] = following your crew's program (same exercises, each at
+ * your own level; stronger partners get a bonus block).
+ */
+data class ActiveProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int = 0, val together: Boolean = false)
+
+/** A free 7-day try of one Pro program (one per person). */
+data class ProgramTrial(val programId: String, val startedAt: Long)
 
 data class ProgramProgress(
     val week: Int,
@@ -104,6 +112,10 @@ data class ProgramDayPlan(
     val week: Int,
     val weeks: Int?,
     val phaseName: String?,
+    /** Extra exercises at the end for the stronger partner when following together. */
+    val bonusCount: Int = 0,
+    /** "Join their workout": an extra session that doesn't move your program on. */
+    val joined: Boolean = false,
 )
 
 /** Quick-start quiz answers. */
@@ -428,8 +440,34 @@ object ProgramCatalog {
     private val byIdMap = all.associateBy { it.id }
     fun byId(id: String?): TrainingProgram? = id?.let { byIdMap[it] }
 
+    const val TRIAL_DAYS = 7
+    private const val DAY_MS = 24L * 3_600_000
+
     /** Free users can follow the free programs; Pro unlocks all. */
     fun canUse(program: TrainingProgram, pro: Boolean): Boolean = pro || program.free
+
+    /**
+     * Whether you can follow [program] right now: Pro, a free program, your 7-day trial of it,
+     * or following it together with a crew whose owner has Pro.
+     */
+    fun canFollow(program: TrainingProgram, pro: Boolean, trial: ProgramTrial?, now: Long, crewUnlocked: Boolean = false): Boolean =
+        canUse(program, pro) || crewUnlocked || trialActive(trial, program.id, now)
+
+    fun trialActive(trial: ProgramTrial?, programId: String, now: Long): Boolean =
+        trial != null && trial.programId == programId && now - trial.startedAt < TRIAL_DAYS * DAY_MS
+
+    /** Whole days left in the trial (0 when over). */
+    fun trialDaysLeft(trial: ProgramTrial?, now: Long): Int =
+        trial?.let { (((it.startedAt + TRIAL_DAYS * DAY_MS) - now + DAY_MS - 1) / DAY_MS).toInt().coerceAtLeast(0) } ?: 0
+
+    /** The trial can be used once, on any Pro program. */
+    fun canStartTrial(program: TrainingProgram, pro: Boolean, trial: ProgramTrial?): Boolean = !pro && !program.free && trial == null
+
+    /**
+     * Free users preview a Pro program: the first day in full; the other days only by name and number
+     * of exercises. Returns the indexes of [rotation] days shown in full.
+     */
+    fun previewFullDays(program: TrainingProgram, pro: Boolean): Int = if (canUse(program, pro)) Int.MAX_VALUE else 1
 
     fun start(program: TrainingProgram, daysPerWeek: Int, now: Long): ActiveProgram =
         ActiveProgram(program.id, daysPerWeek.takeIf { it in program.dayOptions } ?: program.dayOptions.first(), now, 0)
@@ -452,6 +490,20 @@ object ProgramCatalog {
      * Today's program workout with the week's changes applied. Beginners get one set fewer on programs
      * written for more experienced lifters (never below 2).
      */
+    /** Ranks for "who's stronger": a bonus block goes to lifters above what the program was written for. */
+    private fun rank(e: Experience) = when (e) { Experience.BEGINNER -> 0; Experience.INTERMEDIATE -> 1; Experience.ADVANCED -> 2 }
+    private fun rank(l: ProgramLevel) = when (l) { ProgramLevel.BEGINNER, ProgramLevel.RETURNING -> 0; ProgramLevel.ALL, ProgramLevel.INTERMEDIATE -> 1 }
+
+    /** Two extra exercises per day type (when not already in the day). */
+    private val BONUS: Map<DayType, List<ProgramSlot>> = mapOf(
+        DayType.UPPER to listOf(s(3, 8, 12, "Incline Dumbbell Press", "Dumbbell Bench Press"), s(3, 12, 15, "Face Pull", "Dumbbell Lateral Raise", rir = 1)),
+        DayType.LOWER to listOf(s(3, 8, 12, "Bulgarian Split Squat", "Reverse Lunge"), s(3, 10, 15, "Lying Leg Curl", "Seated Leg Curl", "Sliding Leg Curl", rir = 1)),
+        DayType.PUSH to listOf(s(3, 8, 12, "Dips", "Close-Grip Bench Press"), s(3, 10, 12, "Overhead Dumbbell Extension", "Cable Pushdown", rir = 1)),
+        DayType.PULL to listOf(s(3, 6, 10, "Chin-Up", "Lat Pulldown"), s(2, 8, 12, "Barbell Curl", "Dumbbell Curl", rir = 1)),
+        DayType.LEGS to listOf(s(3, 10, 12, "Leg Press", "Goblet Squat"), s(3, 10, 15, "Seated Leg Curl", "Lying Leg Curl", rir = 1)),
+        DayType.FULL_BODY to listOf(s(3, 8, 12, "Incline Dumbbell Press", "Dumbbell Bench Press"), s(3, 8, 12, "Bulgarian Split Squat", "Reverse Lunge")),
+    )
+
     fun dayPlan(program: TrainingProgram, active: ActiveProgram, experience: Experience): ProgramDayPlan {
         val pr = progress(program, active)
         val phase = pr.phase
@@ -464,7 +516,24 @@ object ProgramCatalog {
             if (easier) sets = (sets - 1).coerceAtLeast(2)
             s.copy(repMin = min, repMax = max, sets = sets)
         }
-        return ProgramDayPlan(program.id, program.name, pr.day, slots, pr.deload, pr.week, pr.weeks, phase?.name)
+        // Following together: a stronger partner gets a short bonus block so they aren't undertrained.
+        val bonus = if (active.together && rank(experience) > rank(program.level)) {
+            val inDay = pr.day.slots.flatMap { it.names }.toSet()
+            BONUS[pr.day.dayType].orEmpty().filter { b -> b.names.first() !in inDay }.map { it.copy(bonus = true) }
+        } else emptyList()
+        return ProgramDayPlan(program.id, program.name, pr.day, slots + bonus, pr.deload, pr.week, pr.weeks, phase?.name, bonusCount = bonus.size)
+    }
+
+    /**
+     * "Join their workout": your partner's exercises today, with your own weights and rep range.
+     * Logged as an extra session; your own program waits.
+     */
+    fun joinPlan(partnerName: String, exercises: List<Pair<String, Int?>>): ProgramDayPlan {
+        val slots = exercises.distinctBy { it.first.lowercase() }.take(10).mapIndexed { i, (name, planned) ->
+            ProgramSlot(listOf(name), (planned ?: 3).coerceIn(1, 6), 0, 0, primary = i < 2)
+        }
+        val day = ProgramDay(tr("{0}'s workout", partnerName), DayType.FULL_BODY, slots)
+        return ProgramDayPlan("join", tr("Joined {0}", partnerName), day, slots, deload = false, week = 1, weeks = null, phaseName = null, joined = true)
     }
 
     /** One finished program workout. */

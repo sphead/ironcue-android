@@ -114,8 +114,8 @@ object ProgressionEngine {
             for (slot in program.slots) {
                 val taken = picks.map { it.first.id }.toSet()
                 val free = available.filter { it.id !in taken }
-                val ex = slot.names.firstNotNullOfOrNull { n -> free.firstOrNull { it.name == n } }
-                    ?: ExerciseCatalog.byName[slot.names.first()]?.pattern?.let { pat ->
+                val ex = slot.names.firstNotNullOfOrNull { n -> free.firstOrNull { it.name.equals(n, ignoreCase = true) } }
+                    ?: (ExerciseCatalog.byName[slot.names.first()] ?: ExerciseCatalog.byName[I18n.english(slot.names.first())])?.pattern?.let { pat ->
                         free.filter { it.pattern == pat }.takeIf { it.isNotEmpty() }?.let { pickPrimary(it, history) }
                     }
                     ?: continue
@@ -147,8 +147,10 @@ object ProgressionEngine {
         val target = weeklyTarget(profile.goal)
         val bumped = mutableSetOf<Muscle>()
         var items = chosen.map { (ex, primary, swappedFrom) ->
-            val sch = slotFor[ex.id]?.let { Scheme(it.repMin, it.repMax, it.sets, it.rir) }
-                ?: scheme(profile.goal, profile.experience, ex.isCompound)
+            val sch = slotFor[ex.id]?.let { sl ->
+                if (sl.repMin == 0) scheme(profile.goal, profile.experience, ex.isCompound).copy(sets = sl.sets)
+                else Scheme(sl.repMin, sl.repMax, sl.sets, sl.rir)
+            } ?: scheme(profile.goal, profile.experience, ex.isCompound)
             var planned = if (swappedFrom != null && history[ex.id].isNullOrEmpty()) {
                 swappedPrescription(swappedFrom, ex, profile, history, personal, options.starting)
             } else {
@@ -319,10 +321,12 @@ object ProgressionEngine {
 
     /** "Push Pull Legs, week 3 of 12: Pull. The plan sets the exercises; I set the weights." */
     fun programNote(p: ProgramDayPlan): String {
+        if (p.joined) return tr("{0}. Same exercises, your own weights. It's an extra session; your program waits.", p.programName)
+        val bonus = if (p.bonusCount > 0) tr(" Bonus block: {0} extra exercises at the end for you.", p.bonusCount) else ""
         val where = if (p.weeks != null) tr("{0}, week {1} of {2}: {3}.", p.programName, p.week, p.weeks, p.day.title)
         else tr("{0}: {1}.", p.programName, p.day.title)
         val phase = p.phaseName?.let { " $it." } ?: ""
-        return where + phase + tr(" The program sets the exercises; I suggest your weights.")
+        return where + phase + tr(" The program sets the exercises; I suggest your weights.") + bonus
     }
 
     /** Prescription for an exercise you've never done, converted from the one it replaces. */

@@ -156,9 +156,14 @@ class V08Test {
 
     // ---- CSV
     @Test fun csvEscapesAndConverts() {
-        val csv = CsvExport.build(listOf(CsvExport.Row("2026-11-20", "Upper, heavy", "Barbell Bench Press", 1, 100.0, 5, null)))
+        val csv = CsvExport.build(listOf(CsvExport.Row("2026-11-20", "Upper, heavy", "Barbell Bench Press", 1, 100.0, 5, null, "2026-11-20T18:05")))
         val line = csv.lines()[1]
-        assertEquals("2026-11-20,\"Upper, heavy\",Barbell Bench Press,1,100,220.46,5,", line)
+        assertEquals("2026-11-20,\"Upper, heavy\",Barbell Bench Press,1,100,220.46,5,,2026-11-20T18:05", line)
+        // Ironcue's own export imports back in.
+        val p = CsvImport.parse(csv, java.time.ZoneId.of("UTC"))
+        assertEquals(1, p.workouts.size)
+        assertEquals(java.time.Instant.parse("2026-11-20T18:05:00Z").toEpochMilli(), p.workouts[0].startedAt)
+        assertEquals(100.0, p.workouts[0].sets[0].weight, 0.0)
     }
 
     // ---- ask the coach

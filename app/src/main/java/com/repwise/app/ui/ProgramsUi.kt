@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
@@ -129,11 +130,13 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
                 Text(view.program.name, style = MaterialTheme.typography.titleMedium, color = c.ink)
                 Text(
                     when {
+                        view.locked && view.active.together -> tr("Your crew's owner no longer has Pro. The coach picks your days for now.")
                         view.locked -> tr("Part of Pro. The coach picks your days until you renew.")
                         pr.finished -> tr("Program complete. Pick your next one.")
                         pr.weeks != null -> tr("Week {0} of {1} · next: {2}", pr.week, pr.weeks, pr.day.title)
                         else -> tr("Next: {0}", pr.day.title)
-                    },
+                    } + (view.trialDaysLeft?.let { " · " + tr("Free trial: {0} days left", it) } ?: "")
+                        + (if (view.active.together && !view.locked) " · " + tr("with your crew") else ""),
                     style = MaterialTheme.typography.bodySmall, color = c.ink,
                 )
                 if (pr.weeks != null) {
@@ -199,12 +202,18 @@ fun ProgramsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit,
     }
 
     open?.let { pick ->
+        val ps by vm.partnerState.collectAsStateWithLifecycle()
+        val crew = ps.crew?.takeIf { it.members.size >= 2 }
         ProgramDetailSheet(
             pick = pick,
             current = view,
             pro = pro,
-            onStart = { days ->
-                val err = vm.startProgram(pick.program, days)
+            canFollow = vm.canFollow(pick.program),
+            canTry = vm.canTry(pick.program),
+            crewLabel = crew?.takeIf { vm.canFollow(pick.program) || it.ownerPro }?.othersLabel(ps.myId),
+            onTogether = { days -> vm.startCrewProgram(pick.program, days); open = null; onStarted() },
+            onStart = { days, trial ->
+                val err = vm.startProgram(pick.program, days, trial = trial)
                 if (err != null) onOpenPro() else { open = null; onStarted() }
             },
             onOpenPro = { open = null; onOpenPro() },
@@ -237,7 +246,11 @@ private fun ProgramDetailSheet(
     pick: ProgramPick,
     current: ProgramView?,
     pro: Boolean,
-    onStart: (Int) -> Unit,
+    canFollow: Boolean,
+    canTry: Boolean,
+    crewLabel: String?,
+    onTogether: (Int) -> Unit,
+    onStart: (days: Int, trial: Boolean) -> Unit,
     onOpenPro: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -246,7 +259,6 @@ private fun ProgramDetailSheet(
     val isCurrent = current?.program?.id == p.id
     var days by remember { mutableIntStateOf(if (isCurrent) current!!.active.daysPerWeek else pick.daysPerWeek) }
     var confirmSwitch by remember { mutableStateOf(false) }
-    val canUse = ProgramCatalog.canUse(p, pro)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -267,12 +279,20 @@ private fun ProgramDetailSheet(
                 }
             }
             Text(tr("WHAT YOU'LL DO"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-            p.rotation(days).distinct().forEach { idx ->
+            // Free users see the first day in full and the rest by name (Pro is what runs the plan for you).
+            val full = if (canFollow) Int.MAX_VALUE else ProgramCatalog.previewFullDays(p, pro)
+            p.rotation(days).distinct().forEachIndexed { n, idx ->
                 val day = p.days[idx]
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(day.title, style = MaterialTheme.typography.titleSmall)
-                        day.slots.forEach { s ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(day.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            if (n >= full) {
+                                Text(tr("{0} exercises", day.slots.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                Icon(Icons.Filled.Lock, contentDescription = tr("Pro"), tint = Brand.Muted, modifier = Modifier.padding(start = 6.dp).height(16.dp))
+                            }
+                        }
+                        if (n < full) day.slots.forEach { s ->
                             Row {
                                 Text(tr(s.names.first()), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                                 Text(if (s.repMin == s.repMax) "${s.sets} × ${s.repMin}" else "${s.sets} × ${s.repMin}–${s.repMax}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -287,20 +307,34 @@ private fun ProgramDetailSheet(
                 Text(parts.joinToString(" · ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             Text(tr("Your weights carry over from your history. If you can't do an exercise, the coach swaps in the same movement."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            if (!p.free && !pro) WhatProAdds()
             SafetyNote()
             when {
-                !canUse -> Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                !canFollow && canTry -> {
+                    Button(onClick = { onStart(days, true) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Try free for 7 days")) }
+                    OutlinedButton(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Unlock with Pro")) }
+                    Text(tr("One free trial of any Pro program. After 7 days the coach goes back to picking your days unless you have Pro."),
+                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                }
+                !canFollow -> Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                     Icon(Icons.Filled.Lock, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tr("Unlock with Pro"))
                 }
                 isCurrent -> {
                     if (days != current!!.active.daysPerWeek) {
-                        Button(onClick = { onStart(days) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Restart with {0} days", days)) }
+                        Button(onClick = { onStart(days, false) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Restart with {0} days", days)) }
                     } else {
                         OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("You're on this program")) }
                     }
                 }
                 current != null -> Button(onClick = { confirmSwitch = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Switch to this program")) }
-                else -> Button(onClick = { onStart(days) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Start program")) }
+                else -> Button(onClick = { onStart(days, false) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Start program")) }
+            }
+            if (crewLabel != null && !(isCurrent && current?.active?.together == true)) {
+                OutlinedButton(onClick = { onTogether(days) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Text(tr("Follow together with {0}", crewLabel))
+                }
+                Text(tr("Same exercises for everyone, each at your own level with your own weights. Stronger lifters get a short bonus block."),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -310,9 +344,29 @@ private fun ProgramDetailSheet(
             onDismissRequest = { confirmSwitch = false },
             title = { Text(tr("Switch to {0}?", p.name)) },
             text = { Text(tr("You'll start {0} from week 1. Your workouts, records and weights all carry over.", p.name)) },
-            confirmButton = { TextButton(onClick = { confirmSwitch = false; onStart(days) }) { Text(tr("Switch")) } },
+            confirmButton = { TextButton(onClick = { confirmSwitch = false; onStart(days, false) }) { Text(tr("Switch")) } },
             dismissButton = { TextButton(onClick = { confirmSwitch = false }) { Text(tr("Cancel")) } },
         )
+    }
+}
+
+/** Why Pro: what the coach does that a copied list can't. */
+@Composable
+private fun WhatProAdds() {
+    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(tr("WHAT PRO ADDS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+            listOf(
+                tr("The coach suggests every weight from your history"),
+                tr("It changes week by week, with lighter weeks to recover"),
+                tr("It keeps your place, even after a missed week"),
+            ).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = Brand.Up, modifier = Modifier.height(18.dp))
+                    Text(line, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
     }
 }
 

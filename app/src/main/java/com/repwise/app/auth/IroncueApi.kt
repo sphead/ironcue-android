@@ -46,12 +46,17 @@ object IroncueApi {
     // ---------------------------------------------------------------- crew (training partners)
 
     data class CrewSync(val split: String, val days: List<Int>, val anchor: String, val by: String?)
+    /** The Ironcue program a crew follows together. */
+    data class CrewProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val by: String?)
     data class Member(val id: String, val name: String, val since: Long)
     data class Crew(
         val id: String, val ownerId: String, val createdAt: Long, val weeklyGoal: Int, val sync: CrewSync?,
         /** Everyone, you included, oldest member first. */
         val members: List<Member>, val maxMembers: Int,
+        val program: CrewProgram? = null,
     ) {
+        /** The owner has Pro (crews bigger than 2): members can follow Pro programs together. */
+        val ownerPro: Boolean get() = maxMembers > 2
         fun others(me: String?): List<Member> = members.filter { it.id != me }
         /** "Priya" for a pair, "Priya, Alex and Sam" for a crew. */
         fun othersLabel(me: String?): String {
@@ -73,7 +78,16 @@ object IroncueApi {
         },
         members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since")) }.orEmpty(),
         maxMembers = it.optInt("maxMembers", 2),
+        program = it.optJSONObject("program")?.let { p ->
+            CrewProgram(p.getString("id"), p.optInt("daysPerWeek", 3), p.optLong("startedAt"), p.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
+        },
     )
+
+    /** programId = null stops following a program together. */
+    suspend fun setCrewProgram(token: String, programId: String?, daysPerWeek: Int): Result<Unit> =
+        call("PUT", "/v1/crew/program", token,
+            if (programId == null) JSONObject().put("programId", JSONObject.NULL)
+            else JSONObject().put("programId", programId).put("daysPerWeek", daysPerWeek)) { }
 
     /** split = null turns syncing off. */
     suspend fun setSync(token: String, split: String?, days: List<Int>, anchor: String): Result<Unit> =

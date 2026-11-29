@@ -26,6 +26,11 @@ object BackupCodec {
             .put("format", Backup.FORMAT).put("formatVersion", Backup.FORMAT_VERSION)
             .put("createdAt", b.createdAt).put("platform", b.platform).put("appVersion", appVersion)
             .put("profile", b.profile?.let(::profile) ?: JSONObject.NULL)
+            .put("program", b.program?.let { p ->
+                JSONObject().put("id", p.id).put("daysPerWeek", p.daysPerWeek).put("startedAt", p.startedAt)
+                    .put("completed", p.completed).put("together", p.together)
+            } ?: JSONObject.NULL)
+            .put("trial", b.trial?.let { JSONObject().put("programId", it.programId).put("startedAt", it.startedAt) } ?: JSONObject.NULL)
             .put("exercises", JSONArray(b.exercises.map { e ->
                 JSONObject().put("name", e.name).put("muscle", e.muscle).put("equip", e.equip)
                     .put("compound", e.compound).put("incrementKg", e.incrementKg).put("custom", e.custom)
@@ -79,6 +84,10 @@ object BackupCodec {
         return Backup(
             createdAt = o.optLong("createdAt"),
             platform = o.optString("platform"),
+            program = o.optJSONObject("program")?.let { p ->
+                runCatching { BProgram(p.getString("id"), p.getInt("daysPerWeek"), p.getLong("startedAt"), p.optInt("completed"), p.optBoolean("together")) }.getOrNull()
+            },
+            trial = o.optJSONObject("trial")?.let { t -> runCatching { BTrial(t.getString("programId"), t.getLong("startedAt")) }.getOrNull() },
             profile = o.optJSONObject("profile")?.let { p ->
                 BProfile(
                     p.getString("goal"), p.getString("experience"), p.getInt("daysPerWeek"), p.getString("equipment"),

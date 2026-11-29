@@ -72,8 +72,9 @@ class TrainingStore(context: Context) {
 
     fun setProgram(p: com.repwise.app.engine.ActiveProgram?) {
         val e = prefs.edit()
-        if (p == null) e.remove("program_id").remove("program_days").remove("program_start").remove("program_done").remove("program_workout")
+        if (p == null) e.remove("program_id").remove("program_days").remove("program_start").remove("program_done").remove("program_workout").remove("program_together")
         else e.putString("program_id", p.id).putInt("program_days", p.daysPerWeek).putLong("program_start", p.startedAt).putInt("program_done", p.completed)
+            .putBoolean("program_together", p.together)
         e.apply()
         _program.value = p
     }
@@ -85,7 +86,19 @@ class TrainingStore(context: Context) {
 
     private fun readProgram(): com.repwise.app.engine.ActiveProgram? {
         val id = prefs.getString("program_id", null) ?: return null
-        return com.repwise.app.engine.ActiveProgram(id, prefs.getInt("program_days", 3), prefs.getLong("program_start", 0), prefs.getInt("program_done", 0))
+        return com.repwise.app.engine.ActiveProgram(id, prefs.getInt("program_days", 3), prefs.getLong("program_start", 0), prefs.getInt("program_done", 0),
+            prefs.getBoolean("program_together", false))
+    }
+
+    private val _trial = MutableStateFlow(
+        prefs.getString("trial_program", null)?.let { com.repwise.app.engine.ProgramTrial(it, prefs.getLong("trial_start", 0)) },
+    )
+    /** The one-time 7-day trial of a Pro program (kept after it ends, so it isn't offered again). */
+    val trial: StateFlow<com.repwise.app.engine.ProgramTrial?> = _trial.asStateFlow()
+
+    fun setTrial(t: com.repwise.app.engine.ProgramTrial) {
+        prefs.edit().putString("trial_program", t.programId).putLong("trial_start", t.startedAt).apply()
+        _trial.value = t
     }
 
     private val _pro = MutableStateFlow(prefs.getBoolean("pro", false))
@@ -121,6 +134,7 @@ class TrainingStore(context: Context) {
         _goals.value = emptyList()
         _routines.value = emptyList()
         _program.value = null
+        _trial.value = null
         _pro.value = false
     }
 

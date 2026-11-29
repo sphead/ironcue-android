@@ -109,6 +109,8 @@ data class ProgramView(
     val progress: com.repwise.app.engine.ProgramProgress,
     /** A Pro program while Pro is off: kept, but the coach picks your days until you're Pro again. */
     val locked: Boolean,
+    /** In the free 7-day trial: days left. */
+    val trialDaysLeft: Int? = null,
 )
 
 data class ShareSummary(val title: String, val subtitle: String, val lines: List<String>, val records: List<String>)
@@ -167,14 +169,20 @@ class MainViewModel(
         partner?.startLive(title, plan) { viewModelScope.launch { onStarted() } }
     }
 
-    /** Joins your partner's session: same exercises in the same order; your coach sets your own weights. */
-    fun joinTrainTogether(session: com.repwise.app.auth.IroncueApi.LiveSession, onJoined: () -> Unit) = viewModelScope.launch {
+    /**
+     * Joins your crew's live session. By default you do your own workout (your own program) and see each
+     * other's sets live. [theirs] = "Join their workout": their exercises with your own weights, logged as
+     * an extra session (your program waits).
+     */
+    fun joinTrainTogether(session: com.repwise.app.auth.IroncueApi.LiveSession, theirs: Boolean, onJoined: () -> Unit) = viewModelScope.launch {
         if (activeWorkout.value == null) {
-            repo.startEmpty()
-            val w = kotlinx.coroutines.withTimeoutOrNull(3_000) { activeWorkout.first { it != null } }
-            if (w != null) {
-                val byName = exercises.value.associateBy { canonicalName(it.id)?.lowercase() }
-                for (item in session.plan) byName[item.exercise.lowercase()]?.let { repo.addExercise(w.id, it.id) }
+            if (theirs && session.plan.isNotEmpty()) {
+                val join = com.repwise.app.engine.ProgramCatalog.joinPlan(session.hostName.ifBlank { tr("Your partner") }, session.plan.map { it.exercise to it.sets })
+                val p = repo.generatePlan(choices.value.toOptions().copy(programDay = join, forcedDay = null))
+                if (p != null) repo.startFromPlan(p) else repo.startEmpty()
+            } else {
+                val p = _plan.value
+                if (p != null) startTagged(p) else repo.startEmpty()
             }
         }
         partner?.join(session)
@@ -492,28 +500,49 @@ class MainViewModel(
     val activeProgram: StateFlow<com.repwise.app.engine.ActiveProgram?> = training?.program ?: MutableStateFlow(null)
 
     /** The program you follow and where you are in it. */
-    val programView: StateFlow<ProgramView?> = combine(activeProgram, pro) { a, isPro ->
+    val programTrial: StateFlow<com.repwise.app.engine.ProgramTrial?> = training?.trial ?: MutableStateFlow(null)
+
+    val programView: StateFlow<ProgramView?> = combine(activeProgram, pro, programTrial) { a, isPro, trial ->
         val program = com.repwise.app.engine.ProgramCatalog.byId(a?.id) ?: return@combine null
+        val now = System.currentTimeMillis()
+        val inTrial = !isPro && !program.free && com.repwise.app.engine.ProgramCatalog.trialActive(trial, program.id, now)
         ProgramView(program, a!!, com.repwise.app.engine.ProgramCatalog.progress(program, a),
-            locked = !com.repwise.app.engine.ProgramCatalog.canUse(program, isPro))
+            locked = !canFollow(program, a),
+            trialDaysLeft = if (inTrial) com.repwise.app.engine.ProgramCatalog.trialDaysLeft(trial, now) else null)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Following this crew's program together, in a crew whose owner has Pro: Pro programs are included. */
+    private fun crewUnlocked(programId: String, active: com.repwise.app.engine.ActiveProgram?): Boolean {
+        val crew = partner?.state?.value?.crew ?: return false
+        return crew.ownerPro && crew.program?.id == programId && active?.together == true && active.id == programId
+    }
+
+    fun canFollow(program: com.repwise.app.engine.TrainingProgram, active: com.repwise.app.engine.ActiveProgram? = training?.program?.value): Boolean =
+        com.repwise.app.engine.ProgramCatalog.canFollow(program, pro.value, training?.trial?.value, System.currentTimeMillis(), crewUnlocked(program.id, active))
+
+    /** The 7-day trial hasn't been used yet. */
+    fun canTry(program: com.repwise.app.engine.TrainingProgram): Boolean =
+        com.repwise.app.engine.ProgramCatalog.canStartTrial(program, pro.value, training?.trial?.value)
 
     init { viewModelScope.launch { activeProgram.drop(1).distinctUntilChanged().collect { refreshPlan() } } }
 
     private fun programDayToday(): com.repwise.app.engine.ProgramDayPlan? {
         val a = training?.program?.value ?: return null
         val program = com.repwise.app.engine.ProgramCatalog.byId(a.id) ?: return null
-        if (!com.repwise.app.engine.ProgramCatalog.canUse(program, pro.value)) return null
+        if (!canFollow(program, a)) return null
         if (com.repwise.app.engine.ProgramCatalog.progress(program, a).finished) return null
         val exp = currentProfile?.experience ?: com.repwise.app.model.Experience.INTERMEDIATE
         return com.repwise.app.engine.ProgramCatalog.dayPlan(program, a, exp)
     }
 
     /** Starts (or switches to) a program. Your history and weights carry over. Returns a message when Pro is needed. */
-    fun startProgram(program: com.repwise.app.engine.TrainingProgram, daysPerWeek: Int): String? {
-        if (!com.repwise.app.engine.ProgramCatalog.canUse(program, pro.value)) return tr("{0} is part of Ironcue Pro.", program.name)
+    fun startProgram(program: com.repwise.app.engine.TrainingProgram, daysPerWeek: Int, trial: Boolean = false, together: Boolean = false, startedAt: Long? = null): String? {
+        val now = System.currentTimeMillis()
+        if (trial && canTry(program)) training?.setTrial(com.repwise.app.engine.ProgramTrial(program.id, now))
+        val next = com.repwise.app.engine.ProgramCatalog.start(program, daysPerWeek, startedAt ?: now).copy(together = together)
+        if (!canFollow(program, next)) return tr("{0} is part of Ironcue Pro.", program.name)
         training?.endBlock()
-        training?.setProgram(com.repwise.app.engine.ProgramCatalog.start(program, daysPerWeek, System.currentTimeMillis()))
+        training?.setProgram(next)
         training?.programWorkoutId = -1
         refreshPlan()
         backup?.changed()
@@ -523,6 +552,29 @@ class MainViewModel(
     fun experience(): com.repwise.app.model.Experience = currentProfile?.experience ?: com.repwise.app.model.Experience.INTERMEDIATE
     fun daysPerWeek(): Int = currentProfile?.daysPerWeek ?: 3
     fun equipment(): com.repwise.app.model.Equipment = currentProfile?.equipment ?: com.repwise.app.model.Equipment.FULL_GYM
+
+    // ---------------------------------------------------------------- follow a program together
+
+    /** Chooses a program for the whole crew and starts it for you. Everyone else gets "Join in". */
+    fun startCrewProgram(program: com.repwise.app.engine.TrainingProgram, daysPerWeek: Int) {
+        partner?.setCrewProgram(program.id, daysPerWeek) {
+            val cp = partner.state.value.crew?.program ?: return@setCrewProgram
+            viewModelScope.launch { startProgram(program, daysPerWeek, together = true, startedAt = cp.startedAt) }
+        }
+    }
+
+    /** Follows the program your crew picked, from week 1, with your own weights and level. */
+    fun joinCrewProgram(): String? {
+        val cp = partner?.state?.value?.crew?.program ?: return null
+        val program = com.repwise.app.engine.ProgramCatalog.byId(cp.id) ?: return tr("Update Ironcue to follow this program.")
+        return startProgram(program, cp.daysPerWeek, together = true, startedAt = cp.startedAt)
+    }
+
+    /** Stops the crew's program for everyone (your own program stays, now just yours). */
+    fun stopCrewProgram() {
+        partner?.setCrewProgram(null, 0)
+        training?.program?.value?.takeIf { it.together }?.let { training.setProgram(it.copy(together = false)) }
+    }
 
     /** Back to the coach picking each day. */
     fun stopProgram() {
@@ -917,4 +969,12 @@ class MainViewModel(
     // ---- export
 
     fun exportCsv(onReady: (String) -> Unit) = viewModelScope.launch { onReady(CsvExport.build(repo.csvRows())) }
+
+    /** Adds the workouts from a CSV import (nothing is overwritten; duplicates are skipped). */
+    fun importCsv(p: com.repwise.app.engine.CsvImport.Parsed, mapping: Map<String, String?>, lbs: Boolean, onDone: (Int) -> Unit) = viewModelScope.launch {
+        val b = com.repwise.app.engine.CsvImport.toBackup(p, mapping, lbs, System.currentTimeMillis())
+        val n = backup?.import(b) ?: 0
+        refreshPlan()
+        onDone(n)
+    }
 }

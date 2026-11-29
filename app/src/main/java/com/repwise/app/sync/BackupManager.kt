@@ -231,10 +231,19 @@ class BackupManager(
             feedback = feedback,
             routines = routines,
             deleted = Tombstones.all(),
+            program = training.program.value?.let { BProgram(it.id, it.daysPerWeek, it.startedAt, it.completed, it.together) },
+            trial = training.trial.value?.let { BTrial(it.programId, it.startedAt) },
         )
     }
 
     /** Applies a backup to this phone. Returns how many workouts were added. */
+    /** Brings in workouts from a CSV import (same merge as a backup: nothing is overwritten, duplicates are skipped). */
+    suspend fun import(b: Backup): Int {
+        val n = merge(b)
+        syncSoon()
+        return n
+    }
+
     private suspend fun merge(remote: Backup): Int {
         val dao = repo.backupDao
         val plan = BackupMerge.plan(snapshot(forUpload = false), remote)
@@ -279,6 +288,8 @@ class BackupManager(
                     )
                 }.getOrNull()?.let { dao.upsertProfile(it) }
             }
+            plan.program?.let { p -> training.setProgram(com.repwise.app.engine.ActiveProgram(p.id, p.daysPerWeek, p.startedAt, p.completed, p.together)) }
+            plan.trial?.let { t -> training.setTrial(com.repwise.app.engine.ProgramTrial(t.programId, t.startedAt)) }
         }
         Tombstones.replace(plan.tombstones)
         return plan.addWorkouts.size

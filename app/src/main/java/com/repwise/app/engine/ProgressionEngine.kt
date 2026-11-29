@@ -322,7 +322,7 @@ object ProgressionEngine {
         val where = if (p.weeks != null) tr("{0}, week {1} of {2}: {3}.", p.programName, p.week, p.weeks, p.day.title)
         else tr("{0}: {1}.", p.programName, p.day.title)
         val phase = p.phaseName?.let { " $it." } ?: ""
-        return where + phase + tr(" The program sets the exercises; I set your weights.")
+        return where + phase + tr(" The program sets the exercises; I suggest your weights.")
     }
 
     /** Prescription for an exercise you've never done, converted from the one it replaces. */

@@ -79,7 +79,7 @@ private data class Slide(val icon: ImageVector, val title: String, val body: Str
 @Composable
 private fun IntroSlides(modifier: Modifier, onDone: () -> Unit) {
     val slides = listOf(
-        Slide(Icons.Filled.FitnessCenter, tr("Your coach sets every weight"), tr("Ironcue tells you exactly what to lift today, how many reps, and how long to rest. And why.")),
+        Slide(Icons.Filled.FitnessCenter, tr("Your coach suggests every weight"), tr("Ironcue suggests what to lift today, how many reps, and how long to rest. And why.")),
         Slide(Icons.Filled.Tune, tr("Adapts to your day"), tr("Tired, short on time or the gym is packed? Today's workout adjusts, and your progress keeps going.")),
         Slide(Icons.Filled.Groups, tr("Train together, see progress"), tr("Link up with your training partner, share a weekly goal, and watch your strength climb.")),
     )

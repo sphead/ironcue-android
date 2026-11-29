@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -108,7 +109,7 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("Follow a program"), style = MaterialTheme.typography.titleSmall)
-                    Text(tr("Pick a proven plan. The coach still sets every weight for you."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Text(tr("Pick a proven plan. The coach still suggests every weight for you."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
                 Spacer(Modifier.width(10.dp))
                 val c = artColors(com.repwise.app.engine.ProgramArt.PUSH_PULL_LEGS)
@@ -185,7 +186,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit,
                         }
                     }
                     Text(
-                        tr("Every program is our own. It sets the days, exercises, sets and reps; the coach sets your weights and adapts them each session."),
+                        tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."),
                         style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
                     )
                 }
@@ -193,6 +194,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit,
             items(ProgramCatalog.all, key = { it.id }) { p ->
                 ProgramThumb(p, active = view?.program?.id == p.id, pro = pro) { open = ProgramPick(p, p.dayOptions.first()) }
             }
+            item(span = { GridItemSpan(2) }) { SafetyNote(Modifier.padding(top = 6.dp)) }
         }
     }
 
@@ -285,6 +287,7 @@ private fun ProgramDetailSheet(
                 Text(parts.joinToString(" · ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             Text(tr("Your weights carry over from your history. If you can't do an exercise, the coach swaps in the same movement."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            SafetyNote()
             when {
                 !canUse -> Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {
                     Icon(Icons.Filled.Lock, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tr("Unlock with Pro"))
@@ -310,6 +313,18 @@ private fun ProgramDetailSheet(
             confirmButton = { TextButton(onClick = { confirmSwitch = false; onStart(days) }) { Text(tr("Switch")) } },
             dismissButton = { TextButton(onClick = { confirmSwitch = false }) { Text(tr("Cancel")) } },
         )
+    }
+}
+
+/** Programs and weights are suggestions: lift to your own capacity. */
+@Composable
+fun SafetyNote(modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().background(Brand.BlueSoft, RoundedCornerShape(12.dp)).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.Info, contentDescription = null, tint = Brand.BlueInk)
+        Text(tr("Programs and weights are suggestions. Lift what feels right for your body today, and stop if anything hurts."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
     }
 }
 

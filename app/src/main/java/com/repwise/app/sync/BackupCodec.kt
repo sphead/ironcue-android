@@ -5,6 +5,8 @@ import com.repwise.app.engine.BExercise
 import com.repwise.app.engine.BFeedback
 import com.repwise.app.engine.BNote
 import com.repwise.app.engine.BProfile
+import com.repwise.app.engine.BProgram
+import com.repwise.app.engine.BTrial
 import com.repwise.app.engine.BRoutine
 import com.repwise.app.engine.BRoutineItem
 import com.repwise.app.engine.BSet

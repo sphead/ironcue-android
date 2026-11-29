@@ -399,6 +399,12 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                                     Text(tr("Start training together"))
                                 }
                             }
+                        } else if (live != null && active == null) {
+                            // In a session without a workout (it was discarded or finished): leave, so a new one can start.
+                            Card {
+                                Text(tr("You're still in the train-together session, but your workout has ended."), style = MaterialTheme.typography.titleMedium)
+                                Button(onClick = { vm.leaveLive() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Leave the session")) }
+                            }
                         } else if (live != null) {
                             Card {
                                 Text(tr("You're training together now."), style = MaterialTheme.typography.titleMedium)

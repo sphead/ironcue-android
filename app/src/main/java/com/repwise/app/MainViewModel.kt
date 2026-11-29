@@ -148,7 +148,7 @@ class MainViewModel(
     fun clearPartnerMessage() { partner?.clearMessage() }
     fun cheer(emoji: String) { partner?.cheer(emoji) }
     fun react(emoji: String, to: String, exercise: String, set: Int?) { partner?.cheer(emoji, to, exercise, set) }
-    fun leaveLive() { partner?.leave(end = false) }
+    fun leaveLive() { partner?.leaveAfterWorkout() }
 
     /** English (or custom) name, so the partner's app can show it in their language. */
     private fun canonicalName(exerciseId: Long): String? = exercises.value.firstOrNull { it.id == exerciseId }?.let {
@@ -809,7 +809,7 @@ class MainViewModel(
                     tr("{0} · {1} sets · {2}", names[g.first().exerciseId] ?: tr("Exercise"), g.size, bt)
                 }
                 val volume = done.sumOf { it.weightKg * it.reps }
-                if (liveState.value != null) { partner?.sendFinish(done.size, volume); partner?.leave(end = false) }
+                if (liveState.value != null) { partner?.sendFinish(done.size, volume); partner?.leaveAfterWorkout() }
                 partner?.postSummary(org.json.JSONObject()
                     .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
                     .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
@@ -860,6 +860,8 @@ class MainViewModel(
     fun deleteBody(id: Long) = viewModelScope.launch { repo.deleteBody(id) }
 
     fun discardWorkout() = viewModelScope.launch {
+        // A discarded workout also leaves the train-together session (and closes it if you were the last one in it).
+        if (liveState.value != null) partner?.leaveAfterWorkout()
         activeWorkout.value?.let { repo.deleteWorkout(it.id); if (it.id == training?.programWorkoutId) training.programWorkoutId = -1 }
         _restEndsAt.value = null
     }

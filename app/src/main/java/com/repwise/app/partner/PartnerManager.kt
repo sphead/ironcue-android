@@ -279,12 +279,27 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         if (ws != socket) return            // an old socket we replaced
         _live.update { it?.copy(connected = false) }
         if (_live.value?.session?.id != session.id) return
-        if (code == 404 || code == 410 || code == 401) { leave(end = false); return }   // session over or not ours
+        if (code == 404 || code == 410 || code == 401 || code == 4001) {   // session over or not ours
+            leave(end = false)
+            _state.update { it.copy(liveAvailable = it.liveAvailable?.takeIf { s -> s.id != session.id }) }
+            return
+        }
         reconnect?.cancel()
         reconnect = scope.launch {
             delay(listOf(1_000L, 2_000L, 5_000L, 10_000L)[attempt.coerceAtMost(3)])
             if (_live.value?.session?.id == session.id) connect(session, t, attempt + 1)
         }
+    }
+
+    /**
+     * Your workout is over (finished or discarded): leave the session. If nobody else is still in it,
+     * close it too, so it doesn't linger and block a new one.
+     */
+    fun leaveAfterWorkout() {
+        val l = _live.value ?: return
+        val me = _state.value.myId
+        val othersHere = l.online.any { it != me }
+        leave(end = !othersHere)
     }
 
     /** Leaves the session on this phone; [end] also closes it for everyone (when the host finishes). */

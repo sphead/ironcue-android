@@ -35,6 +35,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -103,47 +106,39 @@ fun WarmupStrip(warmups: List<WarmupSet>, key: Long) {
 
 // ---------------------------------------------------------------- how-to
 
-/** res/raw file name for an exercise clip: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
+/** File name for an exercise's pictures: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
 fun exerciseClipName(englishName: String): String =
     "ex_" + englishName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
 
-/** Looping, muted exercise demo if a clip is bundled in res/raw; nothing otherwise.
- *  Clips are Ironcue's own animations (shared/media/anim). Some exercises also ship a front view (…_front). */
+/**
+ * The exercise's start and peak positions, switching every second so you see the movement.
+ * Pictures are RepDB's (downloaded at build time into assets/exercise_images; credit shown under them).
+ * Nothing is shown for exercises without pictures (your own exercises).
+ */
 @Composable
 fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val english = com.repwise.app.engine.I18n.english(name)
-    @Suppress("DiscouragedApi")
-    fun raw(file: String) = context.resources.getIdentifier(file, "raw", context.packageName)
-    val sideId = remember(english) { raw(exerciseClipName(english)) }
-    val frontId = remember(english) { raw(exerciseClipName(english) + "_front") }
-    if (sideId == 0 && frontId == 0) return
-    var front by rememberSaveable(english) { mutableStateOf(false) }
-    val resId = if ((front && frontId != 0) || sideId == 0) frontId else sideId
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        key(resId) {
-            androidx.compose.ui.viewinterop.AndroidView(
-                factory = { ctx ->
-                    android.widget.VideoView(ctx).apply {
-                        setVideoURI(android.net.Uri.parse("android.resource://${ctx.packageName}/$resId"))
-                        setOnPreparedListener { mp ->
-                            mp.isLooping = true
-                            mp.setVolume(0f, 0f)
-                            start()
-                        }
-                        contentDescription = tr("Demonstration of {0}", name)
-                    }
-                },
-                modifier = Modifier.size(240.dp),
-                onRelease = { it.stopPlayback() },
+    val base = remember(name) { exerciseClipName(com.repwise.app.engine.I18n.english(name)) }
+    val frames = remember(base) {
+        listOf("start", "peak").mapNotNull { pose ->
+            runCatching {
+                context.assets.open("exercise_images/${base}_$pose.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
+            }.getOrNull()?.asImageBitmap()
+        }
+    }
+    if (frames.isEmpty()) return
+    var i by remember(base) { mutableStateOf(0) }
+    LaunchedEffect(base, frames.size) {
+        while (frames.size > 1) { kotlinx.coroutines.delay(1000); i = (i + 1) % frames.size }
+    }
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.animation.Crossfade(targetState = i, animationSpec = androidx.compose.animation.core.tween(350), label = "pose") { k ->
+            androidx.compose.foundation.Image(
+                frames[k], contentDescription = tr("Demonstration of {0}", name),
+                modifier = Modifier.size(240.dp).clip(RoundedCornerShape(14.dp)),
             )
         }
-        if (sideId != 0 && frontId != 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !front, onClick = { front = false }, label = { Text(tr("Side view")) })
-                FilterChip(selected = front, onClick = { front = true }, label = { Text(tr("Front view")) })
-            }
-        }
+        Text(tr("Illustration: RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
     }
 }
 

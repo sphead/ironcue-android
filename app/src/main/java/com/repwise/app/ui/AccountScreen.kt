@@ -328,6 +328,11 @@ fun AccountScreen(
                 color = Brand.Muted,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
+            // Required by the RepDB Free Tier License: a visible link in the app's credits.
+            TextButton(
+                onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://repdb.co"))) } },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            ) { Text(tr("Exercise data by RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Link) }
         }
     }
 

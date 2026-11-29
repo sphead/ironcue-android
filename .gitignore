@@ -9,3 +9,6 @@
 .kotlin/
 __pycache__/
 *.pyc
+
+# Exercise pictures (RepDB): downloaded at build time, never committed (license: in-app use only)
+app/src/main/assets/exercise_images/

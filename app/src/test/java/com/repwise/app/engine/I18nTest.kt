@@ -44,7 +44,7 @@ class I18nTest {
     }
 
     @Test fun spanishPlaceholdersFilled() = inLang("es") {
-        assertEquals("Hoy evito: rodilla", tr("Avoiding my {0} today", "rodilla"))
+        assertEquals("Evitando: rodilla", tr("Avoiding: {0}", "rodilla"))
         assertEquals("12.340 kg", Units.whole(12340.0))
     }
 

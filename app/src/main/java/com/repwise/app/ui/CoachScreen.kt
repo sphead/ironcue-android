@@ -110,6 +110,10 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     val weekGoal by vm.weekGoal.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
+    val shareChoice by com.repwise.app.telemetry.Telemetry.choice.collectAsStateWithLifecycle()
+    val allExercises by vm.exercises.collectAsStateWithLifecycle()
+    var aboutId by remember { mutableStateOf<Long?>(null) }
+    aboutId?.let { id -> allExercises.firstOrNull { it.id == id }?.let { ExercisePage(vm, it) { aboutId = null } } }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TodayHeader(
@@ -162,6 +166,9 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             if (askReminders && active == null) {
                 item { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
             }
+            else if (shareChoice == null && active == null) {
+                item { ShareUsageCard() }
+            }
             item {
                 TodayHero(
                     plan = p,
@@ -190,6 +197,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     editable = editable,
                     onFeedback = { id, kind -> vm.giveFeedback(id, kind) },
                     onSwap = { swapFor = it },
+                    onAbout = { aboutId = it },
                 )
             }
             // One coach note: why today looks like this. The rest behind "More".
@@ -496,6 +504,7 @@ private fun PlanCard(
     editable: Boolean,
     onFeedback: (Long, FeedbackKind) -> Unit,
     onSwap: (PlannedExercise) -> Unit,
+    onAbout: (Long) -> Unit,
 ) {
     if (items.isEmpty()) return
     Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
@@ -507,6 +516,7 @@ private fun PlanCard(
                     editable = editable,
                     onFeedback = { onFeedback(item.exercise.id, it) },
                     onSwap = { onSwap(item) },
+                    onAbout = { onAbout(item.exercise.id) },
                 )
                 if (i < items.lastIndex) HorizontalDivider(color = Brand.Divider)
             }
@@ -521,6 +531,7 @@ private fun PlanRow(
     editable: Boolean,
     onFeedback: (FeedbackKind) -> Unit,
     onSwap: () -> Unit,
+    onAbout: () -> Unit,
 ) {
     var open by remember(item.exercise.id) { mutableStateOf(false) }
     val first = item.sets.firstOrNull()
@@ -533,6 +544,8 @@ private fun PlanRow(
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ExerciseThumb(item.exercise.name, 40.dp)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 item.supersetGroup?.let {
                     Text(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
@@ -575,6 +588,7 @@ private fun PlanRow(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 item.details.forEach { Text("• ${plainLanguage(it)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
+                TextButton(onClick = onAbout, contentPadding = PaddingValues(0.dp)) { Text(tr("How to do it, your records and history →")) }
                 if (editable) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                         SmallAction(tr("Too heavy")) { onFeedback(FeedbackKind.TOO_HEAVY) }
@@ -770,7 +784,7 @@ internal fun RoutineEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id == 0L) tr("New program") else tr("Edit program")) },
+        title = { Text(if (initial.id == 0L) tr("New routine") else tr("Edit routine")) },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 460.dp)) {
                 item {
@@ -781,16 +795,22 @@ internal fun RoutineEditorDialog(
                     )
                 }
                 itemsIndexed(items) { i, it ->
-                    Surface(shape = RoundedCornerShape(12.dp), color = Brand.Page, border = BorderStroke(1.dp, Brand.Line)) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(names[it.exerciseId] ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Page, border = BorderStroke(1.dp, Brand.Line)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                val exName = names[it.exerciseId] ?: tr("Exercise")
+                                ExerciseThumb(exName)
+                                Text(exName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { items.removeAt(i) }) { Text(tr("Remove")) }
                             }
-                            CountRow(tr("{0} sets", it.sets), { items[i] = it.copy(sets = (it.sets - 1).coerceIn(com.repwise.app.engine.Routines.SET_RANGE)) },
-                                { items[i] = it.copy(sets = (it.sets + 1).coerceIn(com.repwise.app.engine.Routines.SET_RANGE)) })
-                            CountRow(tr("{0} reps", it.reps), { items[i] = it.copy(reps = (it.reps - 1).coerceIn(com.repwise.app.engine.Routines.REP_RANGE)) },
-                                { items[i] = it.copy(reps = (it.reps + 1).coerceIn(com.repwise.app.engine.Routines.REP_RANGE)) })
+                            val sr = com.repwise.app.engine.Routines.SET_RANGE
+                            val rr = com.repwise.app.engine.Routines.REP_RANGE
+                            StepperRow(tr("Sets"), it.sets.toString(),
+                                { items[i] = it.copy(sets = (it.sets - 1).coerceIn(sr)) }, { items[i] = it.copy(sets = (it.sets + 1).coerceIn(sr)) },
+                                minusEnabled = it.sets > sr.first, plusEnabled = it.sets < sr.last)
+                            StepperRow(tr("Reps"), it.reps.toString(),
+                                { items[i] = it.copy(reps = (it.reps - 1).coerceIn(rr)) }, { items[i] = it.copy(reps = (it.reps + 1).coerceIn(rr)) },
+                                minusEnabled = it.reps > rr.first, plusEnabled = it.reps < rr.last)
                         }
                     }
                 }
@@ -800,7 +820,7 @@ internal fun RoutineEditorDialog(
                 item { Text(tr("The coach fills in the weights from your history when you start."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
                 error?.let { e -> item { Text(e, style = MaterialTheme.typography.bodySmall, color = Brand.Down) } }
                 if (initial.id != 0L) {
-                    item { TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete program"), color = Brand.Down) } }
+                    item { TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete routine"), color = Brand.Down) } }
                 }
             }
         },
@@ -818,7 +838,7 @@ internal fun RoutineEditorDialog(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text(tr("Delete this program?")) },
+            title = { Text(tr("Delete this routine?")) },
             text = { Text(tr("Workouts you already did with it stay in your history.")) },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(tr("Delete"), color = Brand.Down) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
@@ -826,12 +846,3 @@ internal fun RoutineEditorDialog(
     }
 }
 
-@Composable
-private fun CountRow(label: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = onMinus, modifier = Modifier.size(44.dp), contentPadding = PaddingValues(0.dp)) { Text("−") }
-        Spacer(Modifier.width(8.dp))
-        OutlinedButton(onClick = onPlus, modifier = Modifier.size(44.dp), contentPadding = PaddingValues(0.dp)) { Text("+") }
-    }
-}

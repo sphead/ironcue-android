@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.repwise.app.telemetry.Telemetry.appOpened()
         com.repwise.app.notify.Notifier.cancelRest(this)
         (application as RepWiseApp).backup.syncSoon()   // bring in changes from other phones
         (application as RepWiseApp).partner.refreshIfStale()

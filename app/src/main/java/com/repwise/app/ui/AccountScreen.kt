@@ -207,6 +207,8 @@ fun AccountScreen(
                 NotificationSettingsContent()
                 HorizontalDivider(color = Brand.Divider)
                 HealthConnectRows()
+                HorizontalDivider(color = Brand.Divider)
+                ShareUsageRow()
             }
 
             Group(tr("Your data")) {

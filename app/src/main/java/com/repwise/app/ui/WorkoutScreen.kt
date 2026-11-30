@@ -143,6 +143,7 @@ private fun NoActiveWorkout(onGoToCoach: () -> Unit, onStartEmpty: () -> Unit) {
 private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: () -> Unit) {
     val sets by vm.activeSets.collectAsStateWithLifecycle()
     val notes by vm.activeNotes.collectAsStateWithLifecycle()
+    val adjustNote by vm.adjustNote.collectAsStateWithLifecycle()
     val exercises by vm.exercises.collectAsStateWithLifecycle()
     val restEndsAt by vm.restEndsAt.collectAsStateWithLifecycle()
     val restTotal by vm.restTotalMs.collectAsStateWithLifecycle()
@@ -305,8 +306,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     sets.firstOrNull { it.supersetGroup == g && it.exerciseId != focused.exerciseId }?.let { byId[it.exerciseId]?.name }
                 }
                 val next = nextSetAfter(sets, focused)
+                adjustNote?.takeIf { it.first == focused.exerciseOrder }?.let { (_, msg) ->
+                    Text("💡 $msg", color = Focus.Accent, style = MaterialTheme.typography.bodyMedium)
+                }
                 FocusCard(
                     set = focused,
+                    finding = !focused.completed && block.none { it.completed } && (focused.targetWeightKg ?: 0.0) > 0 &&
+                        vm.isFindingWeight(focused.exerciseId, focused.workoutId),
                     exercise = ex,
                     setNumber = block.indexOfFirst { it.id == focused.id } + 1,
                     setCount = block.size,
@@ -443,7 +449,10 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             onDismiss = { showCustom = false },
         )
     }
-    howTo?.let { HowToDialog(it) { howTo = null } }
+    howTo?.let { n ->
+        val ex = exercises.firstOrNull { it.name == n || it.displayName == n }
+        if (ex != null) ExercisePage(vm, ex) { howTo = null } else HowToDialog(n) { howTo = null }
+    }
     platesFor?.let { PlatesDialog(it) { platesFor = null } }
     if (confirmFinish) {
         val done = sets.count { it.completed }
@@ -582,6 +591,7 @@ internal fun RestRing(leftMs: Long, totalMs: Long, onAdd: () -> Unit, onSkip: ()
 @Composable
 private fun FocusCard(
     set: SetEntity,
+    finding: Boolean = false,
     exercise: ExerciseEntity?,
     setNumber: Int,
     setCount: Int,
@@ -619,6 +629,12 @@ private fun FocusCard(
                     if (partner != null) {
                         Text(tr("Back to back with {0}. Rest after both.", partner), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
                     }
+                    if (finding) {
+                        Text(
+                            tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."),
+                            color = Focus.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     if (exercise != null && needsSpotter(exercise)) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
@@ -640,7 +656,7 @@ private fun FocusCard(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (exercise != null && ExerciseHowTo.forName(exercise.name) != null) {
-                    DarkChip(tr("How to"), Icons.Filled.Info, onHowTo)
+                    DarkChip(tr("About"), Icons.Filled.Info, onHowTo)
                 }
                 if (exercise?.equipType == EquipType.BARBELL && weight > 0) {
                     DarkChip(tr("Plates"), Icons.Filled.FitnessCenter) { onPlates(weight) }
@@ -953,19 +969,24 @@ internal fun ExercisePickerDialog(
                 Box(Modifier.height(380.dp)) {
                     LazyColumn(contentPadding = PaddingValues(top = 6.dp)) {
                         items(filtered, key = { it.id }) { ex ->
-                            Column(
+                            Row(
                                 Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 56.dp)
                                     .clickable { onPick(ex) }
-                                    .padding(vertical = 10.dp),
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(ex.name + if (ex.isCustom) " (yours)" else "", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "${ex.muscle.label} · ${ex.equipType.name.lowercase().replaceFirstChar { it.uppercase() }}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Brand.Muted,
-                                )
+                                ExerciseThumb(ex.name)
+                                Column {
+                                    Text(ex.name + if (ex.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "${ex.muscle.label} · ${ex.equipType.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Brand.Muted,
+                                    )
+                                }
                             }
                         }
                     }

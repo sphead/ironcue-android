@@ -564,6 +564,10 @@ class MainViewModel(
     /** Chooses a program for the whole crew and starts it for you. Everyone else gets "Join in". */
     fun setTogetherVisible(on: Boolean) { partner?.setFocused(on) }
 
+    /** Your history with one exercise, for the exercise page. */
+    fun exerciseStats(exerciseId: Long): com.repwise.app.engine.ExerciseStats =
+        com.repwise.app.engine.ExerciseDetail.compute(RepWiseRepository.toLogged(completedRows.value), exerciseId)
+
     fun startCrewProgram(program: com.repwise.app.engine.TrainingProgram, daysPerWeek: Int) {
         partner?.setCrewProgram(program.id, daysPerWeek) {
             val cp = partner.state.value.crew?.program ?: return@setCrewProgram
@@ -760,8 +764,37 @@ class MainViewModel(
 
     fun moveSetToNewExercise(set: SetEntity, exerciseId: Long) = viewModelScope.launch { repo.moveSetToNewExercise(set, exerciseId) }
 
+    private val _adjustNote = MutableStateFlow<Pair<Int, String>?>(null)
+    /** (exercise position, message) after the coach changed the rest of an exercise mid-workout. */
+    val adjustNote: StateFlow<Pair<Int, String>?> = _adjustNote.asStateFlow()
+
+    /** First time doing this exercise (nothing logged in an earlier workout): its first set finds your weight. */
+    fun isFindingWeight(exerciseId: Long, workoutId: Long): Boolean =
+        completedRows.value.none { it.set.exerciseId == exerciseId && it.set.workoutId != workoutId }
+
+    /** After a set: set the remaining sets of that exercise from how it went (only sets you haven't changed). */
+    private suspend fun adjustRemaining(logged: SetEntity) {
+        val tReps = logged.targetReps ?: return
+        val tRir = logged.targetRir ?: 2
+        val planned = logged.targetWeightKg ?: return
+        val ex = exercises.value.firstOrNull { it.id == logged.exerciseId } ?: return
+        val same = activeSets.value.filter { it.exerciseOrder == logged.exerciseOrder && it.id != logged.id }
+        val finding = same.none { it.completed } && isFindingWeight(logged.exerciseId, logged.workoutId)
+        val next = com.repwise.app.engine.InSession.nextWeight(
+            logged.weightKg, logged.reps, logged.rir, tReps, tRir, planned, ProgressionEngine.stepOf(ex.toInfo()), finding,
+        ) ?: return
+        val todo = same.filter { !it.completed && it.targetWeightKg != null && it.weightKg == it.targetWeightKg }
+        if (todo.isEmpty()) return
+        todo.forEach { repo.updateSet(it.copy(weightKg = next, targetWeightKg = next)) }
+        _adjustNote.value = logged.exerciseOrder to
+            if (next < planned) tr("That looked hard, so I lowered your next sets to {0}.", Units.w(next))
+            else if (finding) tr("Found your weight: next sets at {0}.", Units.w(next))
+            else tr("That looked easy, so I raised your next sets to {0}.", Units.w(next))
+    }
+
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         repo.updateSet(set.copy(completed = checked))
+        if (checked && set.weightKg > 0) adjustRemaining(set)
         if (liveState.value != null) canonicalName(set.exerciseId)?.let { name ->
             if (checked) partner?.sendSet(name, set.setIndex + 1, set.weightKg, set.reps) else partner?.sendUnset(name, set.setIndex + 1)
         }
@@ -809,6 +842,7 @@ class MainViewModel(
                 if (done.isNotEmpty()) activeProgram.value?.let { training.setProgram(com.repwise.app.engine.ProgramCatalog.advance(it)) }
             }
             if (done.isNotEmpty()) com.repwise.app.health.HealthSync.saveWorkout(w.title, w.startedAt, System.currentTimeMillis())
+            if (done.isNotEmpty()) com.repwise.app.telemetry.Telemetry.workoutFinished()
             if (done.isNotEmpty()) {
                 val minutes = (System.currentTimeMillis() - w.startedAt) / 60_000
                 val lines = done.groupBy { it.exerciseOrder }.toSortedMap().values.map { g ->

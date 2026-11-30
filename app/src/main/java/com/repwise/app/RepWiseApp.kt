@@ -21,6 +21,7 @@ class RepWiseApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.repwise.app.telemetry.Telemetry.init(this)
         com.repwise.app.health.HealthSync.init(this)
         com.repwise.app.sync.Tombstones.init(this)
         backup   // creates the backup manager so changes can schedule a backup

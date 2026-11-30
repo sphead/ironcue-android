@@ -235,7 +235,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun LineChart(points: List<E1rmPoint>, modifier: Modifier = Modifier) {
+internal fun LineChart(points: List<E1rmPoint>, modifier: Modifier = Modifier) {
     val line = MaterialTheme.colorScheme.primary
     val grid = MaterialTheme.colorScheme.outlineVariant
     Canvas(modifier) {

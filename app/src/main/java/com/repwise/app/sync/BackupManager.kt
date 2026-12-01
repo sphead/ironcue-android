@@ -234,7 +234,7 @@ class BackupManager(
             routines = routines,
             deleted = Tombstones.all(),
             program = training.program.value?.let { BProgram(it.id, it.daysPerWeek, it.startedAt, it.completed, it.together) },
-            trial = training.trial.value?.let { BTrial(it.programId, it.startedAt) },
+            trial = training.trial.value?.let { BTrial(it.programId, it.startedAt, it.workouts) },
         )
     }
 
@@ -291,7 +291,7 @@ class BackupManager(
                 }.getOrNull()?.let { dao.upsertProfile(it) }
             }
             plan.program?.let { p -> training.setProgram(com.repwise.app.engine.ActiveProgram(p.id, p.daysPerWeek, p.startedAt, p.completed, p.together)) }
-            plan.trial?.let { t -> training.setTrial(com.repwise.app.engine.ProgramTrial(t.programId, t.startedAt)) }
+            plan.trial?.let { t -> training.setTrial(com.repwise.app.engine.ProgramTrial(t.programId, t.startedAt, t.workouts)) }
         }
         Tombstones.replace(plan.tombstones)
         return plan.addWorkouts.size

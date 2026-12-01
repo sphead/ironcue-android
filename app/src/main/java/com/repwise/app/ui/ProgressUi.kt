@@ -394,6 +394,7 @@ private fun money(micros: Long, currency: String): String = runCatching {
 fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
     val pro by vm.pro.collectAsStateWithLifecycle()
     val plans by vm.proPlans.collectAsStateWithLifecycle()
+    val lifetime by vm.proLifetime.collectAsStateWithLifecycle()
     val status by vm.proStoreStatus.collectAsStateWithLifecycle()
     val message by vm.proMessage.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
@@ -488,6 +489,15 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
                             )
                         }
+                    }
+                    lifetime?.let { l ->
+                        OutlinedButton(
+                            onClick = { context.findActivity()?.let { vm.buyLifetime(it, l) } },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) { Text(tr("Pro for life · {0}", l.price), style = MaterialTheme.typography.titleSmall) }
+                        Text(tr("Pay once, no subscription."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                            modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }

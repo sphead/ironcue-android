@@ -64,6 +64,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenBody: () ->
     val muscleOf by vm.muscleOf.collectAsStateWithLifecycle()
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
     val goals by vm.goals.collectAsStateWithLifecycle()
+    val xpLevel by vm.xpLevel.collectAsStateWithLifecycle()
     var addGoal by remember { mutableStateOf(false) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -82,6 +83,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenBody: () ->
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (tab) {
                 0 -> {
+                    if (xpLevel.total > 0) item { LevelCard(xpLevel) }
                     recap?.takeIf { it.workouts > 0 }?.let { r -> item { HighlightsCard(r) } }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

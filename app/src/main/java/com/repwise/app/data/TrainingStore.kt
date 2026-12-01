@@ -105,13 +105,13 @@ class TrainingStore(context: Context) {
     }
 
     private val _trial = MutableStateFlow(
-        prefs.getString("trial_program", null)?.let { com.repwise.app.engine.ProgramTrial(it, prefs.getLong("trial_start", 0)) },
+        prefs.getString("trial_program", null)?.let { com.repwise.app.engine.ProgramTrial(it, prefs.getLong("trial_start", 0), prefs.getInt("trial_workouts", 0)) },
     )
-    /** The one-time 7-day trial of a Pro program (kept after it ends, so it isn't offered again). */
+    /** The one-time free trial (first 5 workouts) of a Pro program (kept after it ends, so it isn't offered again). */
     val trial: StateFlow<com.repwise.app.engine.ProgramTrial?> = _trial.asStateFlow()
 
     fun setTrial(t: com.repwise.app.engine.ProgramTrial) {
-        prefs.edit().putString("trial_program", t.programId).putLong("trial_start", t.startedAt).apply()
+        prefs.edit().putString("trial_program", t.programId).putLong("trial_start", t.startedAt).putInt("trial_workouts", t.workouts).apply()
         _trial.value = t
     }
 

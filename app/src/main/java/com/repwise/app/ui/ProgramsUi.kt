@@ -137,7 +137,7 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
                         pr.finished -> tr("Program complete. Pick your next one.")
                         pr.weeks != null -> tr("Week {0} of {1} · next: {2}", pr.week, pr.weeks, pr.day.title)
                         else -> tr("Next: {0}", pr.day.title)
-                    } + (view.trialDaysLeft?.let { " · " + tr("Free trial: {0} days left", it) } ?: "")
+                    } + (view.trialWorkoutsLeft?.let { " · " + tr("Free trial: {0} workouts left", it) } ?: "")
                         + (if (view.active.together && !view.locked) " · " + tr("with your crew") else ""),
                     style = MaterialTheme.typography.bodySmall, color = c.ink,
                 )
@@ -353,9 +353,9 @@ private fun ProgramDetailSheet(
             SafetyNote()
             when {
                 !canFollow && canTry -> {
-                    Button(onClick = { onStart(days, true) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Try free for 7 days")) }
+                    Button(onClick = { onStart(days, true) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Try your first 5 workouts free")) }
                     OutlinedButton(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Unlock with Pro")) }
-                    Text(tr("One free trial of any Pro program. After 7 days the coach goes back to picking your days unless you have Pro."),
+                    Text(tr("One free trial of any Pro program: its first 5 workouts. After that the coach goes back to picking your days unless you have Pro."),
                         style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
                 !canFollow -> Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {

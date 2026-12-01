@@ -383,9 +383,14 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
     LaunchedEffect(Unit) { vm.refreshPartner() }
     var confirmLeave by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<IroncueApi.Member?>(null) }
+    var community by remember { mutableStateOf(false) }
+    if (community) CommunityScreen(vm) { community = false }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        TopAppBar(title = { Text(tr("Together")) }, windowInsets = WindowInsets(0, 0, 0, 0))
+        TopAppBar(
+            title = { Text(tr("Together")) }, windowInsets = WindowInsets(0, 0, 0, 0),
+            actions = { if (ps.signedIn) TextButton(onClick = { community = true }) { Text(tr("Community")) } },
+        )
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

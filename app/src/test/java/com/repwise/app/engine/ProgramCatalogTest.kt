@@ -159,16 +159,18 @@ class ProgramCatalogTest {
         assertNull(normal.notes.firstOrNull { it.startsWith("Lighter week") })
     }
 
-    @Test fun trialIsSevenDaysOnOneProgram() {
+    @Test fun trialIsFiveWorkoutsOnOneProgram() {
         val day = 24L * 3_600_000
         assertTrue(ProgramCatalog.canStartTrial(ul, pro = false, trial = null))
         assertFalse(ProgramCatalog.canStartTrial(ppl, pro = false, trial = null))   // free anyway
         assertFalse(ProgramCatalog.canStartTrial(ul, pro = true, trial = null))
         val t = ProgramTrial(ul.id, 0)
         assertFalse(ProgramCatalog.canStartTrial(ProgramCatalog.byId("glute_focus")!!, pro = false, trial = t))
-        assertTrue(ProgramCatalog.canFollow(ul, pro = false, trial = t, now = 6 * day))
-        assertEquals(1, ProgramCatalog.trialDaysLeft(t, 6 * day + 1))
-        assertFalse(ProgramCatalog.canFollow(ul, pro = false, trial = t, now = 7 * day))
+        assertTrue(ProgramCatalog.canFollow(ul, pro = false, trial = t, now = 20 * day))   // days don't matter…
+        assertTrue(ProgramCatalog.canFollow(ul, pro = false, trial = t.copy(workouts = 4), now = day))
+        assertEquals(1, ProgramCatalog.trialWorkoutsLeft(t.copy(workouts = 4)))
+        assertFalse(ProgramCatalog.canFollow(ul, pro = false, trial = t.copy(workouts = 5), now = day))   // …workouts do
+        assertFalse(ProgramCatalog.canFollow(ul, pro = false, trial = t, now = 61 * day))   // with an outer limit
         assertFalse(ProgramCatalog.canFollow(ProgramCatalog.byId("glute_focus")!!, pro = false, trial = t, now = day))
         assertTrue(ProgramCatalog.canFollow(ul, pro = false, trial = null, now = 0, crewUnlocked = true))
         assertEquals(1, ProgramCatalog.previewFullDays(ul, pro = false))

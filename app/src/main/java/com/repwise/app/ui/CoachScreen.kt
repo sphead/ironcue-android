@@ -50,6 +50,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -266,7 +267,10 @@ fun RoutinesSection(vm: MainViewModel, onStarted: () -> Unit, onOpenPro: () -> U
     val exercises by vm.exercises.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     var editingRoutine by remember { mutableStateOf<com.repwise.app.engine.Routine?>(null) }
+    var shareError by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        shareError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Down) }
         if (routines.isEmpty()) {
             Text(
                 tr("Build your own routine. The coach fills in the weights from your history and adjusts them as you get stronger."),
@@ -279,6 +283,9 @@ fun RoutinesSection(vm: MainViewModel, onStarted: () -> Unit, onOpenPro: () -> U
                     Column(Modifier.weight(1f).clickable { editingRoutine = r }) {
                         Text(r.name, style = MaterialTheme.typography.titleSmall)
                         Text(tr("{0} exercises · tap to edit", r.items.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                    IconButton(onClick = { shareRoutine(context, vm, r) { shareError = it } }) {
+                        Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", r.name), tint = Brand.Blue)
                     }
                     Button(onClick = { vm.startRoutine(r, onStarted) }, enabled = active == null) { Text(tr("Start")) }
                 }

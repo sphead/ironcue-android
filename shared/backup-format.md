@@ -24,7 +24,7 @@ gzip-compressed. The server stores it as-is (it never reads it). Merge rules: `e
   "routines": [ { "id": 1793620800000, "name": "My push day", "items": [ { "exercise": "Bench press", "sets": 3, "reps": 8 } ] } ],
   "deleted": [ "w:<startedAt>", "b:<metric>:<takenAt>", "r:<routine id>" ],          // tombstones, newest 5000
   "program": null | { "id": "push_pull_legs", "daysPerWeek": 3, "startedAt": <ms>, "completed": 4, "together": false },
-  "trial": null | { "programId": "upper_lower_12", "startedAt": <ms> }                // the one-time 7-day program trial
+  "trial": null | { "programId": "upper_lower_12", "startedAt": <ms>, "workouts": 0..5 }  // the one-time program trial: its first 5 workouts (older backups: no "workouts" = 0)
 }
 ```
 

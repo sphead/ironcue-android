@@ -59,7 +59,10 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
         val token = accounts?.sessionToken ?: return
         if (purchases.isEmpty()) return
         io.launch {
-            for (p in purchases) com.repwise.app.auth.IroncueApi.linkGooglePurchase(token, p.purchaseToken)
+            for (p in purchases) {
+                if (LIFETIME_ID in p.products) com.repwise.app.auth.IroncueApi.linkGoogleLifetime(token, p.purchaseToken, LIFETIME_ID)
+                else com.repwise.app.auth.IroncueApi.linkGooglePurchase(token, p.purchaseToken)
+            }
             refreshServerPro()
         }
     }
@@ -83,6 +86,13 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
     )
 
     enum class Status { LOADING, READY, UNAVAILABLE }
+
+    /** Pro for life: a one-time purchase. null until Play returns it (or if it isn't set up in Play Console). */
+    data class Lifetime(val price: String, internal val details: ProductDetails)
+    private val _lifetime = MutableStateFlow<Lifetime?>(null)
+    val lifetime: StateFlow<Lifetime?> = _lifetime.asStateFlow()
+    private var subActive = false
+    private var lifeActive = false
 
     private val _plans = MutableStateFlow<List<Plan>>(emptyList())
     val plans: StateFlow<List<Plan>> = _plans.asStateFlow()
@@ -113,7 +123,27 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
 
     private fun refresh() {
         loadPlans()
+        loadLifetime()
         checkPurchases(reportRestore = false)
+    }
+
+    private fun loadLifetime() {
+        val params = QueryProductDetailsParams.newBuilder().setProductList(
+            listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(LIFETIME_ID).setProductType(BillingClient.ProductType.INAPP).build()),
+        ).build()
+        client.queryProductDetailsAsync(params) { result, details ->
+            val d = details.productDetailsList.firstOrNull()
+            val price = d?.oneTimePurchaseOfferDetails?.formattedPrice
+            _lifetime.value = if (result.responseCode == BillingClient.BillingResponseCode.OK && d != null && price != null) Lifetime(price, d) else null
+        }
+    }
+
+    fun buyLifetime(activity: Activity, l: Lifetime) {
+        val builder = BillingFlowParams.newBuilder().setProductDetailsParamsList(
+            listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(l.details).build()),
+        )
+        accountTag()?.let { builder.setObfuscatedAccountId(it) }
+        client.launchBillingFlow(activity, builder.build())
     }
 
     private fun loadPlans() {
@@ -179,27 +209,38 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
         client.queryPurchasesAsync(
             QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
         ) { result, purchases ->
-            if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                handle(purchases)
-                if (reportRestore) _message.value = if (_entitled.value) RESTORED else NOTHING_TO_RESTORE
-            } else if (reportRestore) {
-                _message.value = STORE_UNREACHABLE
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) handle(purchases, lifetime = false)
+            // Then the one-time lifetime purchase.
+            client.queryPurchasesAsync(
+                QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
+            ) { r2, inapp ->
+                if (r2.responseCode == BillingClient.BillingResponseCode.OK) handle(inapp, lifetime = true)
+                if (reportRestore) {
+                    _message.value = if (result.responseCode != BillingClient.BillingResponseCode.OK) STORE_UNREACHABLE
+                    else if (_entitled.value) RESTORED else NOTHING_TO_RESTORE
+                }
             }
         }
     }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
         when (result.responseCode) {
-            BillingClient.BillingResponseCode.OK -> handle(purchases.orEmpty())
+            BillingClient.BillingResponseCode.OK -> {
+                val list = purchases.orEmpty()
+                handle(list.filter { PRODUCT_ID in it.products }, lifetime = false)
+                handle(list.filter { LIFETIME_ID in it.products }, lifetime = true)
+            }
             BillingClient.BillingResponseCode.USER_CANCELED -> Unit
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> checkPurchases(reportRestore = false)
             else -> _message.value = PURCHASE_FAILED
         }
     }
 
-    private fun handle(purchases: List<Purchase>) {
-        val active = purchases.filter { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
-        _entitled.value = active.isNotEmpty()
+    private fun handle(purchases: List<Purchase>, lifetime: Boolean) {
+        val id = if (lifetime) LIFETIME_ID else PRODUCT_ID
+        val active = purchases.filter { id in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        if (lifetime) lifeActive = active.isNotEmpty() else subActive = active.isNotEmpty()
+        _entitled.value = subActive || lifeActive
         sendToServer(active)
         active.filter { !it.isAcknowledged }.forEach { p ->
             // Unacknowledged purchases are refunded by Play after 3 days.
@@ -209,6 +250,8 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
 
     companion object {
         const val PRODUCT_ID = "ironcue_pro"
+        /** Play Console → Products → In-app products: a one-time product with this id. */
+        const val LIFETIME_ID = "ironcue_pro_lifetime"
         // Message keys; the screen translates them with tr().
         const val RESTORED = "Pro restored on this phone."
         const val NOTHING_TO_RESTORE = "No Ironcue Pro subscription found for this Google account."

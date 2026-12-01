@@ -101,6 +101,11 @@ data class Celebration(
     val records: List<PersonalRecord>,
     val share: ShareSummary,
     val badges: List<com.repwise.app.engine.EarnedBadge> = emptyList(),
+    /** The post-workout story: a few plain sentences about what you did. */
+    val story: List<String> = emptyList(),
+    val facts: com.repwise.app.engine.WorkoutFacts? = null,
+    /** The workout summary, ready to post to the public feed. */
+    val post: org.json.JSONObject? = null,
 )
 
 data class ProgramView(
@@ -109,8 +114,8 @@ data class ProgramView(
     val progress: com.repwise.app.engine.ProgramProgress,
     /** A Pro program while Pro is off: kept, but the coach picks your days until you're Pro again. */
     val locked: Boolean,
-    /** In the free 7-day trial: days left. */
-    val trialDaysLeft: Int? = null,
+    /** In the free trial: workouts left. */
+    val trialWorkoutsLeft: Int? = null,
 )
 
 data class ShareSummary(val title: String, val subtitle: String, val lines: List<String>, val records: List<String>)
@@ -432,6 +437,8 @@ class MainViewModel(
     fun loadProStore() { billing?.start() }
     fun buyPro(activity: android.app.Activity, plan: com.repwise.app.billing.ProBilling.Plan) { billing?.buy(activity, plan) }
     fun restorePro() { billing?.restore() }
+    val proLifetime: StateFlow<com.repwise.app.billing.ProBilling.Lifetime?> = billing?.lifetime ?: MutableStateFlow(null)
+    fun buyLifetime(activity: android.app.Activity, l: com.repwise.app.billing.ProBilling.Lifetime) { billing?.buyLifetime(activity, l) }
     fun clearProMessage() { billing?.clearMessage() }
 
     val block: StateFlow<ProgramBlock?> = training?.block ?: MutableStateFlow(null)
@@ -514,7 +521,7 @@ class MainViewModel(
         val inTrial = !isPro && !program.free && com.repwise.app.engine.ProgramCatalog.trialActive(trial, program.id, now)
         ProgramView(program, a!!, com.repwise.app.engine.ProgramCatalog.progress(program, a),
             locked = !canFollow(program, a),
-            trialDaysLeft = if (inTrial) com.repwise.app.engine.ProgramCatalog.trialDaysLeft(trial, now) else null)
+            trialWorkoutsLeft = if (inTrial) com.repwise.app.engine.ProgramCatalog.trialWorkoutsLeft(trial) else null)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Following this crew's program together, in a crew whose owner has Pro: Pro programs are included. */
@@ -563,6 +570,51 @@ class MainViewModel(
 
     /** Chooses a program for the whole crew and starts it for you. Everyone else gets "Join in". */
     fun setTogetherVisible(on: Boolean) { partner?.setFocused(on) }
+
+    // ---------------------------------------------------------------- public profile and feed (opt-in), share links
+
+    /** Runs a server call with this account's sign-in; Rejected(401) when signed out. */
+    suspend fun <T> withAccount(call: suspend (String) -> com.repwise.app.auth.IroncueApi.Result<T>): com.repwise.app.auth.IroncueApi.Result<T> {
+        val token = accounts?.sessionToken ?: return com.repwise.app.auth.IroncueApi.Result.Rejected(401, "signed_out")
+        return call(token)
+    }
+
+    private val _pendingRoutine = MutableStateFlow<String?>(null)
+    /** A shared-routine link that was opened (its code), waiting to be shown. */
+    val pendingRoutine: StateFlow<String?> = _pendingRoutine.asStateFlow()
+    fun setPendingRoutine(code: String?) { _pendingRoutine.value = code?.takeIf { Regex("[A-HJ-NP-Z2-9]{8}").matches(it) } }
+
+    private val _socialProfile = MutableStateFlow<com.repwise.app.auth.IroncueApi.Profile?>(null)
+    /** Your public profile, if you made one (loaded when the feed or the post option is shown). */
+    val socialProfile: StateFlow<com.repwise.app.auth.IroncueApi.Profile?> = _socialProfile.asStateFlow()
+    private val _blocked = MutableStateFlow<List<String>>(emptyList())
+    val blockedUsers: StateFlow<List<String>> = _blocked.asStateFlow()
+
+    fun loadSocial() = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.socialMe(it) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked }
+    }
+    fun setSocialProfile(p: com.repwise.app.auth.IroncueApi.Profile?) { _socialProfile.value = p }
+    fun setBlocked(list: List<String>) { _blocked.value = list }
+
+    /** Shares a routine as a link (ironcue.app/r/…). [onDone] gets the link, or null when it failed. */
+    fun shareRoutineLink(r: com.repwise.app.engine.Routine, onDone: (String?) -> Unit) = viewModelScope.launch {
+        val names = exercises.value.associate { it.id to (canonicalName(it.id) ?: it.name) }
+        val items = r.items.mapNotNull { i -> names[i.exerciseId]?.let { Triple(it, i.sets, i.reps) } }
+        val res = withAccount { com.repwise.app.auth.IroncueApi.shareRoutine(it, r.name, items) }
+        onDone((res as? com.repwise.app.auth.IroncueApi.Result.Ok)?.value)
+    }
+
+    /** Opens a shared routine (from a link) and saves it as one of your routines. Returns an error message or null. */
+    fun importSharedRoutine(shared: com.repwise.app.auth.IroncueApi.SharedRoutine, onDone: (String?) -> Unit) = viewModelScope.launch {
+        val byName = exercises.value.associateBy { (canonicalName(it.id) ?: it.name).lowercase() }
+        val items = shared.items.mapNotNull { (n, sets, reps) ->
+            byName[n.lowercase()]?.let { com.repwise.app.engine.RoutineItem(it.id, sets.coerceIn(com.repwise.app.engine.Routines.SET_RANGE), reps.coerceIn(com.repwise.app.engine.Routines.REP_RANGE)) }
+        }
+        if (items.isEmpty()) { onDone(tr("None of these exercises are in your exercise list.")); return@launch }
+        val err = saveRoutine(com.repwise.app.engine.Routine(name = shared.name.take(40), items = items), exercises.value.map { it.id }.toSet())
+        onDone(err)
+    }
 
     /** Your history with one exercise, for the exercise page. */
     fun exerciseStats(exerciseId: Long): com.repwise.app.engine.ExerciseStats =
@@ -634,7 +686,7 @@ class MainViewModel(
     /** Returns null when saved, otherwise a message for the user. */
     fun saveRoutine(r: com.repwise.app.engine.Routine, known: Set<Long>): String? {
         if (r.id == 0L && !com.repwise.app.engine.Routines.canCreate(routines.value.size, pro.value)) {
-            return tr("Free accounts can keep {0} programs. Ironcue Pro makes it unlimited.", com.repwise.app.engine.Routines.FREE_LIMIT)
+            return tr("Free accounts can keep {0} routines. Go Pro to build as many as you like.", com.repwise.app.engine.Routines.FREE_LIMIT)
         }
         val (clean, error) = com.repwise.app.engine.Routines.validate(r, known)
         clean?.let { training?.saveRoutine(it) }
@@ -823,6 +875,38 @@ class MainViewModel(
 
     fun skipRest() { _restEndsAt.value = null }
 
+    /** The lock-screen workout (Android notification): what to show, from the active workout and rest timer. */
+    val workoutNotice: StateFlow<com.repwise.app.notify.WorkoutNotice?> =
+        combine(activeWorkout, activeSets, _restEndsAt, exercises) { w, sets, rest, exs ->
+            if (w == null) return@combine null
+            val next = sets.firstOrNull { !it.completed }
+            val name = next?.let { n -> exs.firstOrNull { it.id == n.exerciseId }?.name }
+            val block = next?.let { n -> sets.filter { it.exerciseOrder == n.exerciseOrder } }
+            com.repwise.app.notify.WorkoutNotice(
+                workout = w.title,
+                current = next?.let { tr("{0} · Set {1} of {2}", name ?: tr("Exercise"), block!!.indexOf(it) + 1, block.size) },
+                target = next?.let { n ->
+                    val reps = n.targetReps ?: n.reps
+                    val kg = n.targetWeightKg ?: n.weightKg
+                    if (kg > 0) "${Units.w(kg)} × $reps" else tr("{0} reps", reps)
+                },
+                restEndsAt = rest,
+                canLog = next != null,
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Buttons on the lock-screen workout. */
+    fun onWorkoutAction(a: com.repwise.app.notify.WorkoutNotification.Action) {
+        when (a) {
+            com.repwise.app.notify.WorkoutNotification.Action.ADD30 -> extendRest(30)
+            com.repwise.app.notify.WorkoutNotification.Action.SKIP -> skipRest()
+            com.repwise.app.notify.WorkoutNotification.Action.DONE -> activeSets.value.firstOrNull { !it.completed }?.let { s ->
+                // Logged as planned: the planned weight and reps.
+                logSet(s.copy(weightKg = s.targetWeightKg ?: s.weightKg, reps = s.targetReps ?: s.reps, completed = true))
+            }
+        }
+    }
+
     fun finishWorkout(onDone: () -> Unit) = viewModelScope.launch {
         activeWorkout.value?.let { w ->
             val done = activeSets.value.filter { it.completed }
@@ -840,6 +924,10 @@ class MainViewModel(
             if (training != null && w.id == training.programWorkoutId) {
                 training.programWorkoutId = -1
                 if (done.isNotEmpty()) activeProgram.value?.let { training.setProgram(com.repwise.app.engine.ProgramCatalog.advance(it)) }
+                // A workout of the program on trial uses up one of the free trial workouts.
+                val t = training.trial.value
+                if (done.isNotEmpty() && t != null && !pro.value && t.programId == activeProgram.value?.id && t.workouts < com.repwise.app.engine.ProgramCatalog.TRIAL_WORKOUTS)
+                    training.setTrial(t.copy(workouts = t.workouts + 1))
             }
             if (done.isNotEmpty()) com.repwise.app.health.HealthSync.saveWorkout(w.title, w.startedAt, System.currentTimeMillis())
             if (done.isNotEmpty()) com.repwise.app.telemetry.Telemetry.workoutFinished()
@@ -851,7 +939,38 @@ class MainViewModel(
                     tr("{0} · {1} sets · {2}", names[g.first().exerciseId] ?: tr("Exercise"), g.size, bt)
                 }
                 val volume = done.sumOf { it.weightKg * it.reps }
+                // Who was in the live session with you (before leaving it below).
+                val togetherWith = liveState.value?.let { l ->
+                    val ps = partnerState.value
+                    ps.crew?.members.orEmpty().filter { it.id != ps.myId && it.id in l.online }.map { it.name.split(" ").first() }
+                }.orEmpty()
                 if (liveState.value != null) { partner?.sendFinish(done.size, volume); partner?.leaveAfterWorkout() }
+                val facts = com.repwise.app.engine.WorkoutSummary.compute(logged, history, infos, records.size)
+                val story = buildList {
+                    val total = Units.whole(facts.volumeKg)
+                    val pct = facts.changePct
+                    when {
+                        facts.volumeKg <= 0 -> add(tr("{0} sets done.", facts.sets))
+                        pct == null -> add(tr("You lifted {0} in total.", total))
+                        pct > 0 -> add(tr("You lifted {0} in total, {1}% more than last time.", total, pct))
+                        pct < 0 -> add(tr("You lifted {0} in total, {1}% less than last time. Easier days are part of the plan.", total, -pct))
+                        else -> add(tr("You lifted {0} in total, the same as last time.", total))
+                    }
+                    if (facts.topMuscles.isNotEmpty()) {
+                        val m = facts.topMuscles.map { it.label.lowercase() }
+                        add(tr("Most of the work: {0}.", m.joinToString(tr(" and "))))
+                    }
+                    if (togetherWith.isNotEmpty()) add(tr("You trained together with {0}.", togetherWith.joinToString(", ")))
+                }
+                val summaryJson = org.json.JSONObject()
+                    .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
+                    .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
+                    .put("exercises", org.json.JSONArray(done.groupBy { it.exerciseOrder }.toSortedMap().values.take(20).map { g ->
+                        val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
+                        org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
+                            .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
+                    }))
+                    .put("records", org.json.JSONArray(records.take(10).map { it.text }))
                 partner?.postSummary(org.json.JSONObject()
                     .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
                     .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
@@ -865,6 +984,9 @@ class MainViewModel(
                     records,
                     ShareSummary(w.title, tr("{0} min · {1} sets · {2}", minutes, done.size, Units.whole(volume)), lines.take(6), records.map { it.text }),
                     newBadges,
+                    story = story,
+                    facts = facts,
+                    post = summaryJson,
                 )
             }
         }
@@ -881,6 +1003,11 @@ class MainViewModel(
     val trophies: StateFlow<com.repwise.app.engine.Trophies?> = combine(repo.completedSets, localizedExercises, repo.profile, useLbs) { rows, exs, p, lbs ->
         com.repwise.app.engine.Achievements.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.toInfo() }, p?.daysPerWeek ?: 3, lbs)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** XP and level: every workout counts. */
+    val xpLevel: StateFlow<com.repwise.app.engine.Xp.Level> = repo.completedSets
+        .map { com.repwise.app.engine.Xp.level(com.repwise.app.engine.Xp.fromHistory(RepWiseRepository.toLogged(it))) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), com.repwise.app.engine.Xp.level(0))
 
     /** Your best set on every exercise. */
     val bestLifts: StateFlow<List<com.repwise.app.engine.BestLift>> = combine(repo.completedSets, localizedExercises) { rows, exs ->

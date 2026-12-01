@@ -339,7 +339,20 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     LiveReactionsOverlay(vm)
     }
     val celebration by vm.celebration.collectAsStateWithLifecycle()
-    celebration?.let { CelebrationDialog(it) { vm.dismissCelebration() } }
+    val socialProfile by vm.socialProfile.collectAsStateWithLifecycle()
+    var postSummary by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var showCommunity by remember { mutableStateOf(false) }
+    LaunchedEffect(celebration != null) { if (celebration != null) vm.loadSocial() }
+    celebration?.let { c ->
+        CelebrationDialog(c, onPost = {
+            if (socialProfile?.public == true) postSummary = c.post else showCommunity = true
+            vm.dismissCelebration()
+        }) { vm.dismissCelebration() }
+    }
+    postSummary?.let { PostWorkoutDialog(vm, it) { postSummary = null } }
+    if (showCommunity) CommunityScreen(vm) { showCommunity = false }
+    val pendingRoutine by vm.pendingRoutine.collectAsStateWithLifecycle()
+    pendingRoutine?.let { code -> SharedRoutineDialog(vm, code) { vm.setPendingRoutine(null) } }
 
     // Android back on a tab other than Coach goes to Coach first (standard bottom-nav behaviour).
     BackHandler(enabled = showTabs && route != Tab.COACH.route) { nav.switchTab(Tab.COACH.route) }

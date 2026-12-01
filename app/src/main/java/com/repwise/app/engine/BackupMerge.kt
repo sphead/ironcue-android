@@ -41,7 +41,7 @@ data class BProfile(
 /** The Ironcue program you follow, and your one-time 7-day program trial. */
 data class BProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int, val together: Boolean)
 
-data class BTrial(val programId: String, val startedAt: Long)
+data class BTrial(val programId: String, val startedAt: Long, val workouts: Int = 0)
 
 data class Backup(
     val createdAt: Long,

@@ -58,6 +58,10 @@ class MainActivity : ComponentActivity() {
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
         (application as RepWiseApp).billing.start()
         handleInvite(intent)
+        // The workout on the lock screen: kept up to date while the app runs (also in the background).
+        val ctx = applicationContext
+        lifecycleScope.launch { vm.workoutNotice.collect { com.repwise.app.notify.WorkoutNotification.update(ctx, it) } }
+        lifecycleScope.launch { com.repwise.app.notify.WorkoutNotification.actions.collect { vm.onWorkoutAction(it) } }
         enableEdgeToEdge()
         setContent {
             RepWiseTheme {
@@ -82,6 +86,13 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (code != null) vm.setPendingJoinCode(code)
+        // Shared routines: ironcue://routine/CODE or ironcue.app/r/?c=CODE.
+        val routine = when {
+            uri.scheme == "ironcue" && uri.host == "routine" -> uri.lastPathSegment
+            uri.host == "ironcue.app" && uri.path?.startsWith("/r") == true -> uri.getQueryParameter("c")
+            else -> null
+        }
+        if (routine != null) vm.setPendingRoutine(routine.uppercase())
     }
 
     override fun onStart() {

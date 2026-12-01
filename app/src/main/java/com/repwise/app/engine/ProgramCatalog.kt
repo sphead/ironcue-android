@@ -86,7 +86,8 @@ data class TrainingProgram(
 data class ActiveProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int = 0, val together: Boolean = false)
 
 /** A free 7-day try of one Pro program (one per person). */
-data class ProgramTrial(val programId: String, val startedAt: Long)
+/** The free trial of one Pro program: its first [ProgramCatalog.TRIAL_WORKOUTS] workouts. */
+data class ProgramTrial(val programId: String, val startedAt: Long, val workouts: Int = 0)
 
 data class ProgramProgress(
     val week: Int,
@@ -440,25 +441,27 @@ object ProgramCatalog {
     private val byIdMap = all.associateBy { it.id }
     fun byId(id: String?): TrainingProgram? = id?.let { byIdMap[it] }
 
-    const val TRIAL_DAYS = 7
+    /** The trial counts workouts, not days: people who train twice a week get the same trial as daily lifters. */
+    const val TRIAL_WORKOUTS = 5
+    /** …but it doesn't last forever. */
+    const val TRIAL_MAX_DAYS = 60
     private const val DAY_MS = 24L * 3_600_000
 
     /** Free users can follow the free programs; Pro unlocks all. */
     fun canUse(program: TrainingProgram, pro: Boolean): Boolean = pro || program.free
 
     /**
-     * Whether you can follow [program] right now: Pro, a free program, your 7-day trial of it,
+     * Whether you can follow [program] right now: Pro, a free program, your free trial of it (first 5 workouts),
      * or following it together with a crew whose owner has Pro.
      */
     fun canFollow(program: TrainingProgram, pro: Boolean, trial: ProgramTrial?, now: Long, crewUnlocked: Boolean = false): Boolean =
         canUse(program, pro) || crewUnlocked || trialActive(trial, program.id, now)
 
     fun trialActive(trial: ProgramTrial?, programId: String, now: Long): Boolean =
-        trial != null && trial.programId == programId && now - trial.startedAt < TRIAL_DAYS * DAY_MS
+        trial != null && trial.programId == programId && trial.workouts < TRIAL_WORKOUTS && now - trial.startedAt < TRIAL_MAX_DAYS * DAY_MS
 
-    /** Whole days left in the trial (0 when over). */
-    fun trialDaysLeft(trial: ProgramTrial?, now: Long): Int =
-        trial?.let { (((it.startedAt + TRIAL_DAYS * DAY_MS) - now + DAY_MS - 1) / DAY_MS).toInt().coerceAtLeast(0) } ?: 0
+    /** Free workouts left in the trial (0 when over). */
+    fun trialWorkoutsLeft(trial: ProgramTrial?): Int = trial?.let { (TRIAL_WORKOUTS - it.workouts).coerceAtLeast(0) } ?: 0
 
     /** The trial can be used once, on any Pro program. */
     fun canStartTrial(program: TrainingProgram, pro: Boolean, trial: ProgramTrial?): Boolean = !pro && !program.free && trial == null

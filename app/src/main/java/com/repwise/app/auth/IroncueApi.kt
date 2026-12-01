@@ -179,6 +179,84 @@ object IroncueApi {
             ProStatus(it.optBoolean("pro"), if (it.isNull("expiresAt")) null else it.optLong("expiresAt"))
         }
 
+    suspend fun linkGoogleLifetime(token: String, purchaseToken: String, productId: String): Result<ProStatus> =
+        call("POST", "/v1/pro/google", token, JSONObject().put("purchaseToken", purchaseToken).put("productId", productId)) {
+            ProStatus(it.optBoolean("pro"), if (it.isNull("expiresAt")) null else it.optLong("expiresAt"))
+        }
+
+    // ---------------------------------------------------------------- public profile and feed (opt-in)
+
+    data class Profile(val username: String, val displayName: String, val public: Boolean)
+    data class SocialMe(val profile: Profile?, val blocked: List<String>)
+    data class Post(
+        val id: String, val username: String, val displayName: String, val mine: Boolean, val caption: String,
+        val createdAt: Long, val likes: Int, val liked: Boolean, val workout: FeedItem,
+    )
+    data class UserPage(
+        val username: String, val displayName: String, val mine: Boolean, val followers: Int, val following: Int,
+        val isFollowing: Boolean, val posts: List<Post>,
+    )
+
+    private fun profileOf(o: JSONObject) = Profile(o.getString("username"), o.optString("displayName"), o.optBoolean("public"))
+    private fun feedItemOf(o: JSONObject) = FeedItem(
+        o.optString("userId"), o.optLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
+        o.optDouble("volumeKg", 0.0),
+        o.optJSONArray("exercises")?.objects()?.map { FeedExercise(it.optString("name"), it.optInt("sets"), it.optString("best")) } ?: emptyList(),
+        o.optJSONArray("records")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+    )
+    private fun postOf(o: JSONObject) = Post(
+        o.getString("id"), o.optString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optString("caption"),
+        o.optLong("createdAt"), o.optInt("likes"), o.optBoolean("liked"), feedItemOf(o.optJSONObject("workout") ?: JSONObject()),
+    )
+
+    suspend fun socialMe(token: String): Result<SocialMe> = call("GET", "/v1/social/profile", token, null) { b ->
+        SocialMe(b.optJSONObject("profile")?.let { profileOf(it) }, b.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
+    }
+    suspend fun setProfile(token: String, username: String, displayName: String, public: Boolean): Result<Profile> =
+        call("PUT", "/v1/social/profile", token, JSONObject().put("username", username).put("displayName", displayName).put("public", public)) {
+            profileOf(it.getJSONObject("profile"))
+        }
+    suspend fun deleteProfile(token: String): Result<Unit> = call("DELETE", "/v1/social/profile", token, null) { }
+    suspend fun createPost(token: String, summary: JSONObject, caption: String): Result<String> =
+        call("POST", "/v1/social/posts", token, JSONObject().put("summary", summary).put("caption", caption)) { it.getString("id") }
+    suspend fun deletePost(token: String, id: String): Result<Unit> = call("DELETE", "/v1/social/posts/$id", token, null) { }
+    suspend fun socialFeed(token: String, discover: Boolean, before: Long?): Result<List<Post>> =
+        call("GET", "/v1/social/feed?kind=${if (discover) "discover" else "following"}${before?.let { "&before=$it" } ?: ""}", token, null) { b ->
+            b.getJSONArray("posts").objects().map { postOf(it) }
+        }
+    suspend fun userPage(token: String, username: String): Result<UserPage> = call("GET", "/v1/social/users/$username", token, null) { o ->
+        UserPage(o.getString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optInt("followers"), o.optInt("following"),
+            o.optBoolean("isFollowing"), o.getJSONArray("posts").objects().map { postOf(it) })
+    }
+    suspend fun like(token: String, postId: String, on: Boolean): Result<Unit> = call(if (on) "PUT" else "DELETE", "/v1/social/likes/$postId", token, null) { }
+    suspend fun follow(token: String, username: String, on: Boolean): Result<Unit> =
+        call("POST", if (on) "/v1/social/follow" else "/v1/social/unfollow", token, JSONObject().put("username", username)) { }
+    suspend fun block(token: String, username: String, on: Boolean): Result<Unit> =
+        call("POST", if (on) "/v1/social/block" else "/v1/social/unblock", token, JSONObject().put("username", username)) { }
+    suspend fun report(token: String, postId: String?, username: String?, reason: String): Result<Unit> =
+        call("POST", "/v1/social/report", token, JSONObject().put("reason", reason).apply {
+            postId?.let { put("postId", it) }; username?.let { put("username", it) }
+        }) { }
+
+    // ---------------------------------------------------------------- share links
+
+    data class SharedRoutine(val name: String, val items: List<Triple<String, Int, Int>>, val by: String?)
+    suspend fun shareRoutine(token: String, name: String, items: List<Triple<String, Int, Int>>): Result<String> =
+        call("POST", "/v1/share", token, JSONObject().put("kind", "routine").put("data", JSONObject().put("name", name).put("items",
+            org.json.JSONArray(items.map { (n, s, r) -> JSONObject().put("name", n).put("sets", s).put("reps", r) })))) { it.getString("url") }
+    suspend fun shareProgram(token: String, programId: String, daysPerWeek: Int): Result<String> =
+        call("POST", "/v1/share", token, JSONObject().put("kind", "program").put("data", JSONObject().put("id", programId).put("daysPerWeek", daysPerWeek))) {
+            it.getString("url")
+        }
+    /** Opening a link needs no account. Returns a routine, or a program as (id, days) in the second slot. */
+    suspend fun openShare(code: String): Result<Pair<SharedRoutine?, Pair<String, Int>?>> = call("GET", "/v1/share/$code", null, null) { o ->
+        val d = o.getJSONObject("data")
+        if (o.optString("kind") == "routine") SharedRoutine(d.optString("name"), d.getJSONArray("items").objects().map {
+            Triple(it.optString("name"), it.optInt("sets", 3), it.optInt("reps", 10))
+        }, if (o.isNull("by")) null else o.optString("by")) to null
+        else null to (d.optString("id") to d.optInt("daysPerWeek", 3))
+    }
+
     data class BackupMeta(val version: Int, val updatedAt: Long)
 
     /** null = no backup yet. */

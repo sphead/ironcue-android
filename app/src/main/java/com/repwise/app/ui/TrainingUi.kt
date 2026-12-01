@@ -237,42 +237,44 @@ fun CustomExerciseDialog(
 // ---------------------------------------------------------------- personal-record celebration + share
 
 @Composable
-fun CelebrationDialog(c: Celebration, onDismiss: () -> Unit) {
+fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val title = when {
+        c.facts?.leveledUp == true -> tr("🎉 Level {0}!", c.facts.levelAfter.level)
         c.badges.isNotEmpty() && c.records.isNotEmpty() -> tr("🎉 New records and badges!")
         c.badges.isNotEmpty() -> if (c.badges.size == 1) tr("🎉 New badge!") else tr("🎉 New badges!")
         c.records.isNotEmpty() -> tr("🎉 New personal {0}!", if (c.records.size == 1) tr("record") else tr("records"))
-        else -> tr("Workout saved")
+        else -> tr("Workout done")
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (c.records.isEmpty() && c.badges.isEmpty()) {
-                    Text("${c.share.title} · ${c.share.subtitle}")
-                    Text(tr("Nice work. Your coach has updated the next session."), color = Brand.Muted)
-                } else {
-                    c.badges.forEach { b ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            HexMedal(b.def.medal(), b.def.tier, true, 52.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(b.def.title(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                                Text(b.def.description(), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                            }
-                            IconButton(onClick = { ShareCards.shareBadge(context, b) }) {
-                                Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", b.def.title()), tint = Brand.Blue)
-                            }
+                Text("${c.share.title} · ${c.share.subtitle}", style = MaterialTheme.typography.titleSmall)
+                c.story.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                c.facts?.let { f -> LevelCard(f.levelAfter, gained = f.xpGained) }
+                c.badges.forEach { b ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HexMedal(b.def.medal(), b.def.tier, true, 52.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(b.def.title(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                            Text(b.def.description(), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        }
+                        IconButton(onClick = { ShareCards.shareBadge(context, b) }) {
+                            Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", b.def.title()), tint = Brand.Blue)
                         }
                     }
-                    c.records.forEach { Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
-                    Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                c.records.forEach { Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
+                Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = { shareWorkout(context, c.share.copy(lines = (c.story + c.share.lines).take(6))) }) { Text(tr("Share image")) }
+                    if (onPost != null && c.post != null) androidx.compose.material3.OutlinedButton(onClick = onPost) { Text(tr("Post to feed")) }
                 }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
-        dismissButton = { TextButton(onClick = { shareWorkout(context, c.share) }) { Text(tr("Share workout")) } },
     )
 }
 

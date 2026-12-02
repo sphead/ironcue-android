@@ -2,6 +2,24 @@ package com.repwise.app.ui
 
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -95,6 +113,8 @@ private fun errorText(e: String): String = when (e) {
     "no_links" -> tr("Links and @mentions aren't allowed.")
     "bad_name" -> tr("Enter a display name (no links).")
     "no_profile" -> tr("Make your profile public to post.")
+    "bad_gym" -> tr("Enter your gym's name (no links).")
+    "gym_unavailable" -> tr("Gym names aren't available yet. Try again later.")
     "signed_out" -> tr("Sign in to use the community.")
     else -> tr("Something went wrong. Try again.")
 }
@@ -105,101 +125,236 @@ private fun <T> Result<T>.problem(): String? = when (this) {
     Result.Offline -> tr("No connection. Try again.")
 }
 
-/** The public feed: Following and Discover, opt-in profile, report and block. */
-@OptIn(ExperimentalMaterial3Api::class)
+// ---------------------------------------------------------------- the Community tab (Feed · Boards · Challenges · Crew)
+
+private enum class Section(val labelEn: String) { FEED("Feed"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew") }
+
+private val AVATAR_COLORS = listOf(
+    Color(0xFF0F766E), Color(0xFF9333EA), Color(0xFFC2410C), Color(0xFFBE185D), Color(0xFFB45309), Color(0xFF2563EB), Color(0xFF4D7C0F),
+)
+
 @Composable
-fun CommunityScreen(vm: MainViewModel, onDismiss: () -> Unit) {
-    val profile by vm.socialProfile.collectAsStateWithLifecycle()
+private fun Avatar(name: String, size: Int = 40) {
+    val letter = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    val color = AVATAR_COLORS[Math.floorMod(name.lowercase().hashCode(), AVATAR_COLORS.size)]
+    Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Text(letter, color = Color.White, fontWeight = FontWeight.Bold, style = if (size >= 56) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall)
+    }
+}
+
+private fun muscleLabel(key: String): String =
+    runCatching { com.repwise.app.model.Muscle.valueOf(key.uppercase()).label }.getOrElse { key.replaceFirstChar { it.uppercase() } }
+
+private fun programName(id: String?): String? = id?.let { com.repwise.app.engine.ProgramCatalog.byId(it)?.name }
+
+private fun reasonText(p: IroncueApi.Person): String = when (p.reason) {
+    "crew" -> tr("In your crew")
+    "program" -> programName(p.programId)?.let { tr("Also on {0}", it) } ?: tr("On the same program")
+    "gym" -> tr("Trains at your gym")
+    "friends" -> if ((p.count ?: 1) == 1) tr("Followed by 1 person you follow") else tr("Followed by {0} people you follow", p.count ?: 1)
+    "level" -> tr("Similar level and schedule")
+    else -> p.level?.let { tr("Level {0}", it) } ?: ""
+}
+
+/** The Community tab. Crew holds everything that was in Together, unchanged. */
+@Composable
+fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit, onOpenPrograms: () -> Unit) {
     val account by vm.account.collectAsStateWithLifecycle()
-    var discover by rememberSaveable { mutableStateOf(false) }
-    val posts = remember { mutableStateListOf<IroncueApi.Post>() }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val profile by vm.socialProfile.collectAsStateWithLifecycle()
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    var section by rememberSaveable { mutableStateOf(Section.FEED) }
+    var search by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf(false) }
     var openUser by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(ps.pendingCode) { if (ps.pendingCode != null) section = Section.CREW }
+    LaunchedEffect(account) {
+        if (account != null) { vm.loadSocial(); vm.loadChallenges(); vm.syncCommunity() }
+    }
+
+    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Community"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                if (account != null) {
+                    IconButton(onClick = { editProfile = true }) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
+                            Text((profile?.displayName ?: account?.name ?: "?").take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            if (account != null) {
+                Surface(
+                    onClick = { search = true }, shape = RoundedCornerShape(12.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp).heightIn(min = 44.dp),
+                ) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Filled.Search, null, tint = Brand.Muted, modifier = Modifier.size(18.dp))
+                        Text(tr("Search people and routines"), color = Brand.Muted)
+                    }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Section.entries.forEach { sct ->
+                    FilterChip(selected = section == sct, onClick = { section = sct }, label = { Text(tr(sct.labelEn)) })
+                }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            when {
+                section == Section.CREW -> TogetherScreen(vm, onSignIn, onGoToWorkout, onPro, onOpenPrograms, embedded = true)
+                account == null -> SignedOut(onSignIn)
+                section == Section.FEED -> FeedSection(vm, onUser = { openUser = it }, onSetUp = { editProfile = true }, onSearch = { search = true }, onGoToWorkout = onGoToWorkout)
+                section == Section.BOARDS -> BoardsSection(vm, onUser = { openUser = it }, onSettings = { editProfile = true })
+                section == Section.CHALLENGES -> ChallengesSection(vm)
+            }
+        }
+    }
+    if (search) SearchDialog(vm, onUser = { openUser = it }, onOpenPrograms = { search = false; onOpenPrograms() }, onDismiss = { search = false })
+    if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false })
+    openUser?.let { u -> UserPageDialog(vm, u, onOpenPrograms = { openUser = null; onOpenPrograms() }, onGoToWorkout = { openUser = null; onGoToWorkout() }, onDismiss = { openUser = null }) }
+}
+
+@Composable
+private fun SignedOut(onSignIn: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("Sign in to see the community"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(tr("Follow people, see boards and join monthly challenges. Your workouts stay private unless you post them."), color = Brand.Muted)
+                Button(onClick = onSignIn, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Sign in with Google")) }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- feed
+
+@Composable
+private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: () -> Unit, onSearch: () -> Unit, onGoToWorkout: () -> Unit) {
+    val profile by vm.socialProfile.collectAsStateWithLifecycle()
+    var forYou by rememberSaveable { mutableStateOf(false) }
+    val posts = remember { mutableStateListOf<IroncueApi.Post>() }
+    val suggested = remember { mutableStateListOf<IroncueApi.Person>() }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
+    var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { vm.loadSocial() }
-    LaunchedEffect(discover, reload, account) {
+    LaunchedEffect(forYou, reload) {
         loading = true; error = null
-        val r = vm.withAccount { IroncueApi.socialFeed(it, discover, null) }
+        val r = vm.withAccount { IroncueApi.socialFeed(it, forYou, null) }
         posts.clear()
         if (r is Result.Ok) posts.addAll(r.value) else error = r.problem()
         loading = false
     }
+    LaunchedEffect(reload) {
+        val r = vm.withAccount { IroncueApi.suggestions(it) }
+        suggested.clear()
+        if (r is Result.Ok) suggested.addAll(r.value.take(6))
+    }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
-            Column {
-                TopAppBar(
-                    title = { Text(tr("Community")) },
-                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
-                    actions = {
-                        if (account != null) TextButton(onClick = { editProfile = true }) { Text(if (profile?.public == true) "@${profile!!.username}" else tr("Your profile")) }
-                    },
-                )
-                if (account == null) {
-                    Text(tr("Sign in (Account) to see the community and share your workouts."), Modifier.padding(16.dp), color = Brand.Muted)
-                    return@Column
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !forYou, onClick = { forYou = false }, label = { Text(tr("Following")) })
+                FilterChip(selected = forYou, onClick = { forYou = true }, label = { Text(tr("For you")) })
+            }
+        }
+        if (profile?.public != true) item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Share your workouts with the community"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
+                    Text(tr("Pick a username to post workouts and follow people. Your profile stays off until you turn it on, and you choose every post."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
+                    Button(onClick = onSetUp, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Set up my profile")) }
                 }
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !discover, onClick = { discover = false }, label = { Text(tr("Following")) })
-                    FilterChip(selected = discover, onClick = { discover = true }, label = { Text(tr("Discover")) })
-                }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (profile?.public != true) item {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(tr("Share your workouts with the community"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
-                                Text(tr("Pick a username to post workouts and follow people. Your profile stays off until you turn it on, and you choose every post."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
-                                Button(onClick = { editProfile = true }) { Text(tr("Set up my profile")) }
+            }
+        }
+        if (suggested.isNotEmpty()) item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Suggested for you"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onSearch) { Text(tr("See all")) }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        suggested.toList().forEach { p ->
+                            Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Brand.Line), color = Brand.Card, modifier = Modifier.width(132.dp)) {
+                                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(Modifier.clickable { onUser(p.username) }) { Avatar(p.displayName) }
+                                    Text(p.displayName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(reasonText(p), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                                    Button(
+                                        onClick = {
+                                            suggested.remove(p)
+                                            scope.launch { vm.withAccount { IroncueApi.follow(it, p.username, true) } }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
+                                    ) { Text(tr("Follow")) }
+                                }
                             }
                         }
-                    }
-                    if (loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
-                    error?.let { e -> item { Text(e, color = Brand.Muted) } }
-                    if (!loading && error == null && posts.isEmpty()) item {
-                        Text(
-                            if (discover) tr("No posts yet. Be the first: finish a workout and tap Post.")
-                            else tr("Follow people from Discover to see their workouts here."),
-                            color = Brand.Muted,
-                        )
-                    }
-                    items(posts, key = { it.id }) { p ->
-                        PostCard(
-                            p,
-                            onUser = { openUser = p.username },
-                            onLike = {
-                                val i = posts.indexOfFirst { it.id == p.id }
-                                if (i >= 0) posts[i] = p.copy(liked = !p.liked, likes = p.likes + if (p.liked) -1 else 1)
-                                scope.launch { vm.withAccount { IroncueApi.like(it, p.id, !p.liked) } }
-                            },
-                            onChanged = { reload++ },
-                            vm = vm,
-                        )
                     }
                 }
             }
         }
+        if (loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        error?.let { e -> item { Text(e, color = Brand.Muted) } }
+        if (!loading && error == null && posts.isEmpty()) item {
+            Text(
+                if (forYou) tr("No posts yet. Be the first: finish a workout and tap Post.")
+                else tr("Follow people from Discover to see their workouts here."),
+                color = Brand.Muted,
+            )
+        }
+        items(posts, key = { it.id }) { p ->
+            StoryPostCard(
+                p, vm,
+                onUser = { onUser(p.username) },
+                onLike = {
+                    val i = posts.indexOfFirst { it.id == p.id }
+                    if (i >= 0) posts[i] = p.copy(liked = !p.liked, likes = (p.likes + if (p.liked) -1 else 1).coerceAtLeast(0))
+                    scope.launch { vm.withAccount { IroncueApi.like(it, p.id, !p.liked) } }
+                },
+                onCopy = { copying = p },
+                onChanged = { reload++ },
+            )
+        }
     }
-    if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false; reload++ })
-    openUser?.let { u -> UserPageDialog(vm, u, onDismiss = { openUser = null; reload++ }) }
+    copying?.let { p -> CopyWorkoutDialog(vm, p, onStarted = { copying = null; onGoToWorkout() }, onDismiss = { copying = null }) }
 }
 
+/** The sentence at the top of a post: how much, compared to last time. */
+private fun storyLine(w: IroncueApi.FeedItem): String {
+    val title = w.title.ifBlank { tr("their workout") }
+    return when {
+        w.volumeKg <= 0 -> tr("{0} sets on {1}.", w.sets, title)
+        w.changePct == null || w.changePct == 0 -> tr("Lifted {0} on {1}.", Units.whole(w.volumeKg), title)
+        w.changePct > 0 -> tr("Lifted {0} on {1}, {2}% more than last time.", Units.whole(w.volumeKg), title, w.changePct)
+        else -> tr("Lifted {0} on {1}, {2}% less than last time.", Units.whole(w.volumeKg), title, -w.changePct)
+    }
+}
+
+private val MUSCLE_SHADES = listOf(Color(0xFF2563EB), Color(0xFF60A5FA), Color(0xFFBFDBFE))
+
+/** Story style: one plain sentence, a bar of sets per muscle, records, like and Copy workout. */
 @Composable
-private fun PostCard(p: IroncueApi.Post, onUser: () -> Unit, onLike: () -> Unit, onChanged: () -> Unit, vm: MainViewModel) {
+private fun StoryPostCard(p: IroncueApi.Post, vm: MainViewModel, onUser: () -> Unit, onLike: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val w = p.workout
     Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable(onClick = onUser)) {
-                    Text(p.displayName, style = MaterialTheme.typography.titleSmall)
-                    Text("@${p.username} · ${fmtDate(p.createdAt)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                Row(Modifier.weight(1f).clickable(onClick = onUser), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Avatar(p.displayName, 36)
+                    Column {
+                        Text(p.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("@${p.username} · ${fmtDate(p.createdAt)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+                    }
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More")) }
@@ -217,20 +372,37 @@ private fun PostCard(p: IroncueApi.Post, onUser: () -> Unit, onLike: () -> Unit,
                 }
             }
             if (p.caption.isNotBlank()) Text(p.caption, style = MaterialTheme.typography.bodyLarge)
-            Text(w.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(tr("{0} min · {1} sets · {2}", w.minutes, w.sets, Units.whole(w.volumeKg)), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            w.exercises.take(4).forEach { e -> Text("${e.name} · ${e.best}", style = MaterialTheme.typography.bodySmall) }
+            Text(storyLine(w), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (w.muscles.isNotEmpty()) {
+                val total = w.muscles.sumOf { it.second }.coerceAtLeast(1)
+                Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    w.muscles.take(3).forEachIndexed { i, (_, n) ->
+                        Box(Modifier.weight(n.toFloat() / total).fillMaxHeight().background(MUSCLE_SHADES[i]))
+                    }
+                }
+                Text(
+                    w.muscles.take(3).joinToString(" · ") { (k, n) -> "${muscleLabel(k)} $n" } + " " + tr("sets"),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                )
+            }
+            Text(tr("{0} min · {1} sets", w.minutes, w.sets), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             w.records.take(3).forEach { r -> Text("★ $r", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Brand.Blue) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onLike, enabled = !p.mine) {
                     Icon(if (p.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (p.liked) tr("Unlike") else tr("Like"), tint = if (p.liked) Brand.Down else Brand.Muted)
                 }
-                Text(if (p.likes == 1) tr("1 like") else tr("{0} likes", p.likes), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                Text(if (p.likes == 1) tr("1 like") else tr("{0} likes", p.likes), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
+                if (!p.mine && w.exercises.isNotEmpty()) {
+                    FilledTonalButton(onClick = onCopy, modifier = Modifier.heightIn(min = 40.dp)) {
+                        Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(tr("Copy workout"))
+                    }
+                }
             }
         }
     }
     if (reporting) ReportDialog(onDismiss = { reporting = false }) { reason ->
-        reporting = false
         scope.launch { vm.withAccount { IroncueApi.report(it, p.id, null, reason) } }
     }
     if (confirmBlock) AlertDialog(
@@ -243,6 +415,521 @@ private fun PostCard(p: IroncueApi.Post, onUser: () -> Unit, onLike: () -> Unit,
         }) { Text(tr("Block"), color = Brand.Down) } },
         dismissButton = { TextButton(onClick = { confirmBlock = false }) { Text(tr("Cancel")) } },
     )
+}
+
+/** Copy a posted workout: their exercises, sets and reps; your own weights. */
+@Composable
+private fun CopyWorkoutDialog(vm: MainViewModel, p: IroncueApi.Post, onStarted: () -> Unit, onDismiss: () -> Unit) {
+    var error by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Copy \"{0}\"", p.workout.title.ifBlank { tr("workout") })) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                p.workout.exercises.take(20).forEach { e ->
+                    Row {
+                        Text(e.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("${e.sets} × ${if (e.reps > 0) e.reps else 10}", style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                    }
+                }
+                Surface(shape = RoundedCornerShape(10.dp), color = Brand.BlueSoft) {
+                    Text(
+                        tr("Their weights stay theirs. Your coach picks a starting weight for you from your own history; lift by your own capacity."),
+                        Modifier.padding(10.dp), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk,
+                    )
+                }
+                if (saved) Text(tr("Saved to My routines (Programs tab)."), color = Brand.Up, style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.copyWorkout(p, start = true, onStarted = onStarted) { e -> error = e } }) { Text(tr("Start now")) }
+        },
+        dismissButton = {
+            if (saved) TextButton(onClick = onDismiss) { Text(tr("Done")) }
+            else TextButton(onClick = { vm.copyWorkout(p, start = false, onStarted = {}) { e -> if (e == null) saved = true else error = e } }) { Text(tr("Save as routine")) }
+        },
+    )
+}
+
+// ---------------------------------------------------------------- search and suggestions
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchDialog(vm: MainViewModel, onUser: (String) -> Unit, onOpenPrograms: () -> Unit, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf(0) } // 0 people, 1 routines, 2 programs
+    val people = remember { mutableStateListOf<IroncueApi.Person>() }
+    val routines = remember { mutableStateListOf<IroncueApi.FoundRoutine>() }
+    val suggested = remember { mutableStateListOf<IroncueApi.Person>() }
+    val following = remember { mutableStateMapOf<String, Boolean>() }
+    var openRoutine by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val q = query.trim().removePrefix("@")
+
+    LaunchedEffect(Unit) {
+        val r = vm.withAccount { IroncueApi.suggestions(it) }
+        if (r is Result.Ok) suggested.addAll(r.value)
+    }
+    LaunchedEffect(q, kind) {
+        people.clear(); routines.clear()
+        if (q.length < 2 || kind == 2) return@LaunchedEffect
+        kotlinx.coroutines.delay(350) // wait for typing to pause
+        loading = true
+        if (kind == 0) {
+            val r = vm.withAccount { IroncueApi.searchPeople(it, q) }
+            if (r is Result.Ok) people.addAll(r.value)
+        } else {
+            val r = vm.withAccount { IroncueApi.searchRoutines(it, q) }
+            if (r is Result.Ok) routines.addAll(r.value)
+        }
+        loading = false
+    }
+    fun toggle(p: IroncueApi.Person) {
+        val now = !(following[p.username] ?: p.isFollowing)
+        following[p.username] = now
+        scope.launch { vm.withAccount { IroncueApi.follow(it, p.username, now) } }
+    }
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column {
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
+                    OutlinedTextField(
+                        query, { query = it.take(40) }, Modifier.weight(1f), singleLine = true,
+                        placeholder = { Text(tr("Search people and routines")) },
+                        leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    )
+                }
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(tr("People"), tr("Routines"), tr("Programs")).forEachIndexed { i, l -> FilterChip(selected = kind == i, onClick = { kind = i }, label = { Text(l) }) }
+                }
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                    when (kind) {
+                        0 -> {
+                            if (q.length >= 2) {
+                                if (!loading && people.isEmpty()) item { Text(tr("No one found."), color = Brand.Muted) }
+                                items(people, key = { "p" + it.username }) { p ->
+                                    PersonRow(p, p.level?.let { tr("Level {0}", it) } ?: "", following[p.username] ?: p.isFollowing, { onUser(p.username) }) { toggle(p) }
+                                }
+                            } else {
+                                item { Text(tr("People you may know"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 6.dp)) }
+                                if (suggested.isEmpty()) item { Text(tr("Suggestions appear as more people join and post."), color = Brand.Muted) }
+                                items(suggested, key = { "s" + it.username }) { p ->
+                                    PersonRow(p, reasonText(p), following[p.username] ?: false, { onUser(p.username) }) { toggle(p) }
+                                }
+                            }
+                        }
+                        1 -> {
+                            if (q.length < 2) item { Text(tr("Type a routine name, like \"push\" or \"legs\"."), color = Brand.Muted) }
+                            else if (!loading && routines.isEmpty()) item { Text(tr("No shared routines found."), color = Brand.Muted) }
+                            items(routines, key = { it.code }) { r ->
+                                Surface(onClick = { openRoutine = r.code }, shape = RoundedCornerShape(12.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text(r.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(tr("{0} exercises · by @{1}", r.exercises, r.by), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            val list = com.repwise.app.engine.ProgramCatalog.all.filter { q.isBlank() || it.name.contains(q, ignoreCase = true) }
+                            items(list, key = { it.id }) { prog ->
+                                Surface(onClick = onOpenPrograms, shape = RoundedCornerShape(12.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Text(prog.name, style = MaterialTheme.typography.titleSmall)
+                                        Text(tr("Open in Programs"), style = MaterialTheme.typography.bodySmall, color = Brand.Link)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Text(
+                            tr("Private profiles and people you've blocked never show up in search or suggestions."),
+                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+    openRoutine?.let { c -> SharedRoutineDialog(vm, c) { openRoutine = null } }
+}
+
+@Composable
+private fun PersonRow(p: IroncueApi.Person, detail: String, isFollowing: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.weight(1f).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Avatar(p.displayName)
+            Column {
+                Text(p.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOf("@${p.username}", detail).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (isFollowing) OutlinedButton(onClick = onToggle) { Text(tr("Following")) }
+        else Button(onClick = onToggle) { Text(tr("Follow")) }
+    }
+}
+
+// ---------------------------------------------------------------- boards
+
+@Composable
+private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSettings: () -> Unit) {
+    val profile by vm.socialProfile.collectAsStateWithLifecycle()
+    var improvers by rememberSaveable { mutableStateOf(false) }
+    var scope by rememberSaveable { mutableStateOf("everyone") }
+    var board by remember { mutableStateOf<IroncueApi.Board?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(improvers, scope, profile?.onBoards) {
+        error = null
+        when (val r = vm.withAccount { IroncueApi.board(it, improvers, scope) }) {
+            is Result.Ok -> board = r.value
+            else -> error = r.problem()
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = !improvers, onClick = { improvers = false }, label = { Text(tr("Most consistent")) })
+                    FilterChip(selected = improvers, onClick = { improvers = true }, label = { Text(tr("Biggest improvers")) })
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("everyone" to tr("Everyone"), "following" to tr("Following"), "gym" to tr("My gym"), "level" to tr("My level")).forEach { (k, l) ->
+                        FilterChip(selected = scope == k, onClick = { scope = k }, label = { Text(l) })
+                    }
+                }
+            }
+        }
+        if (board?.onBoards == false) item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        if (profile?.public == true) tr("You're not on the boards. Turn on \"Show me on boards\" in your profile to join.")
+                        else tr("Make a public profile and turn on \"Show me on boards\" to join."),
+                        Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk,
+                    )
+                    Button(onClick = onSettings) { Text(tr("Settings")) }
+                }
+            }
+        }
+        if (scope == "gym" && profile?.gym == null) item {
+            Text(tr("Add your gym in your profile to see people who train there."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (improvers) tr("Stronger in 30 days") else tr("Weeks in a row on goal"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(tr("Opt-in"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                    val b = board
+                    when {
+                        error != null -> Text(error!!, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp))
+                        b == null -> CircularProgressIndicator(Modifier.padding(16.dp))
+                        b.entries.isEmpty() -> Text(tr("No one here yet. Boards fill up as people opt in."), color = Brand.Muted, modifier = Modifier.padding(top = 8.dp))
+                        else -> {
+                            b.entries.forEach { e -> BoardRow(e.rank, e.displayName, if (improvers) "" else tr("Goal {0}×/week", e.goal), boardValue(e.value, improvers), e.mine) { onUser(e.username) } }
+                            val you = b.youRank
+                            if (you != null && b.entries.none { it.mine }) {
+                                Text("···", color = Brand.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
+                                BoardRow(you, tr("You"), "", boardValue(b.youValue ?: 0.0, improvers), true) {}
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (improvers) item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+                Text(
+                    tr("Ranks the % gain in estimated strength over 30 days, against your own start. A beginner adding 20% beats a strong lifter adding 2%. Impossible jumps are left out."),
+                    Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk,
+                )
+            }
+        }
+    }
+}
+
+private fun boardValue(v: Double, improvers: Boolean): String =
+    if (improvers) "+" + java.math.BigDecimal(v).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "%"
+    else tr("{0} wk", v.toInt())
+
+@Composable
+private fun BoardRow(rank: Int, name: String, detail: String, value: String, mine: Boolean, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (mine) Brand.BlueSoft else Color.Transparent).clickable(enabled = !mine, onClick = onOpen).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("$rank", Modifier.width(28.dp), fontWeight = FontWeight.ExtraBold, color = Brand.Muted, textAlign = TextAlign.Center)
+        Avatar(name, 34)
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+        Text(value, fontWeight = FontWeight.Bold, color = Brand.Link)
+    }
+}
+
+// ---------------------------------------------------------------- monthly challenges
+
+private fun challengeTitle(kind: String, target: Int): String = when (kind) {
+    "workouts" -> tr("{0} workouts this month", target)
+    "sets" -> tr("{0} sets this month", target)
+    else -> tr("Set {0} records this month", target)
+}
+private fun challengeBlurb(kind: String, target: Int): String = when (kind) {
+    "workouts" -> tr("Any workout counts. Finish {0} to earn this month's badge.", target)
+    "sets" -> tr("Every completed set counts, across all your workouts.")
+    else -> tr("Any new personal record counts: heavier, more reps, or a higher estimated max.")
+}
+private fun badgeLabel(id: String): String = runCatching {
+    val ym = java.time.YearMonth.parse(id.substring(0, 7))
+    ym.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()).uppercase()
+}.getOrElse { "?" }
+
+@Composable
+private fun ChallengesSection(vm: MainViewModel) {
+    val data by vm.communityChallenges.collectAsStateWithLifecycle()
+    val local = remember(data) { vm.monthProgress() }
+    LaunchedEffect(Unit) { vm.loadChallenges() }
+    val d = data
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (d == null) { item { CircularProgressIndicator() }; return@LazyColumn }
+        val main = d.list.firstOrNull { it.kind == "workouts" }
+        main?.let { c ->
+            item {
+                val progress = if (c.joined) maxOf(c.progress, local[c.kind] ?: 0) else 0
+                val daysLeft = ((c.endsAt - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
+                Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF1E3A8A)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row {
+                            Text(tr("THIS MONTH'S CHALLENGE"), style = MaterialTheme.typography.labelMedium, color = Color(0xFFC3D4FF), modifier = Modifier.weight(1f))
+                            Text(tr("{0} days left", daysLeft), style = MaterialTheme.typography.labelMedium, color = Color(0xFFC3D4FF))
+                        }
+                        Text(challengeTitle(c.kind, c.target), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        Text(challengeBlurb(c.kind, c.target), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0E7FF))
+                        Row {
+                            Text(if (c.joined) tr("{0} of {1} done", progress.coerceAtMost(c.target), c.target) else tr("Not joined yet"), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(tr("{0} joined", c.members), color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                        if (c.joined) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                repeat(c.target) { i -> Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(if (i < progress) Color(0xFF8AB4FF) else Color(0xFF2E3D66))) }
+                            }
+                        }
+                        if (c.following > 0) Text(if (c.following == 1) tr("1 person you follow is in it.") else tr("{0} people you follow are in it.", c.following), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0E7FF))
+                        if (c.joined) TextButton(onClick = { vm.joinChallenge(c.id, false) }) { Text(tr("Leave"), color = Color(0xFFC3D4FF)) }
+                        else Button(onClick = { vm.joinChallenge(c.id, true) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Join")) }
+                    }
+                }
+            }
+        }
+        item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tr("Also this month"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    d.list.filter { it.kind != "workouts" }.forEach { c ->
+                        val progress = if (c.joined) maxOf(c.progress, local[c.kind] ?: 0) else 0
+                        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(challengeTitle(c.kind, c.target), style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    if (c.joined) tr("{0} of {1} · {2} joined", progress.coerceAtMost(c.target), c.target, c.members) else tr("{0} joined", c.members),
+                                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                                )
+                            }
+                            if (c.joined) OutlinedButton(onClick = { vm.joinChallenge(c.id, false) }) { Text(tr("Leave")) }
+                            else Button(onClick = { vm.joinChallenge(c.id, true) }) { Text(tr("Join")) }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Your badges"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    if (d.badges.isEmpty()) Text(tr("Finish a challenge to earn its badge."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        d.badges.forEach { id ->
+                            Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E3A8A)), contentAlignment = Alignment.Center) {
+                                Text(badgeLabel(id), color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text(tr("Joining shares only your count for this month (workouts, sets or records), never your workouts."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- profile and privacy
+
+@Composable
+fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
+    val current by vm.socialProfile.collectAsStateWithLifecycle()
+    val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    var username by remember { mutableStateOf(current?.username ?: "") }
+    var name by remember { mutableStateOf(current?.displayName ?: account?.name?.split(" ")?.firstOrNull().orEmpty()) }
+    var gym by remember { mutableStateOf(current?.gym ?: "") }
+    var public by remember { mutableStateOf(current?.public ?: true) }
+    var discoverable by remember { mutableStateOf(current?.discoverable ?: true) }
+    var onBoards by remember { mutableStateOf(current?.onBoards ?: false) }
+    var showProgram by remember { mutableStateOf(current?.showProgram ?: true) }
+    var agreed by remember { mutableStateOf(current != null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Your public profile")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '.' }.take(20) },
+                    label = { Text(tr("Username")) }, prefix = { Text("@") }, singleLine = true)
+                OutlinedTextField(name, { name = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Display name")) }, singleLine = true)
+                OutlinedTextField(gym, { gym = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Gym (optional)")) }, singleLine = true,
+                    supportingText = { Text(tr("Just a name you type. Ironcue never uses your location.")) })
+                Toggle(tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), public) { public = it }
+                Toggle(tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), discoverable, enabled = public) { discoverable = it }
+                Toggle(tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), onBoards, enabled = public) { onBoards = it }
+                Toggle(tr("Show my program"), tr("Lets people see and start the program you follow."), showProgram, enabled = public) { showProgram = it }
+                if (current == null) Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { agreed = !agreed }) {
+                    Checkbox(agreed, { agreed = it })
+                    Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."), style = MaterialTheme.typography.bodySmall)
+                }
+                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+                if (blocked.isNotEmpty()) {
+                    Text(tr("Blocked"), style = MaterialTheme.typography.labelLarge)
+                    blocked.forEach { u ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("@$u", Modifier.weight(1f))
+                            TextButton(onClick = { scope.launch { vm.withAccount { IroncueApi.block(it, u, false) }; vm.loadSocial() } }) { Text(tr("Unblock")) }
+                        }
+                    }
+                }
+                if (current != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete my profile and posts"), color = Brand.Down) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && agreed, onClick = {
+                if (!IroncueApi.USERNAME.matches(username)) { error = tr("Usernames are 3–20 letters, numbers, dots or underscores."); return@TextButton }
+                busy = true; error = null
+                scope.launch {
+                    val p = IroncueApi.Profile(username, name.trim(), public, discoverable, onBoards, showProgram, gym.trim().ifBlank { null })
+                    val r = vm.withAccount { IroncueApi.setProfile(it, p) }
+                    busy = false
+                    if (r is Result.Ok) { vm.setSocialProfile(r.value); vm.syncCommunity(force = true); onDismiss() } else error = r.problem()
+                }
+            }) { Text(tr("Save")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
+    )
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text(tr("Delete your public profile?")) },
+        text = { Text(tr("Your profile, posts, likes, follows, board numbers and challenge entries are deleted. Your workouts in the app aren't affected.")) },
+        confirmButton = { TextButton(onClick = {
+            confirmDelete = false
+            scope.launch { vm.withAccount { IroncueApi.deleteProfile(it) }; vm.setSocialProfile(null); onDismiss() }
+        }) { Text(tr("Delete"), color = Brand.Down) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
+    )
+}
+
+@Composable
+private fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) Brand.Ink else Brand.Muted)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+        Switch(on && enabled, onChange, enabled = enabled)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit) {
+    var page by remember { mutableStateOf<IroncueApi.UserPage?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var reporting by remember { mutableStateOf(false) }
+    var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(username, reload) {
+        val r = vm.withAccount { IroncueApi.userPage(it, username) }
+        if (r is Result.Ok) page = r.value else error = if (r is Result.Rejected && r.code == 404) tr("This profile isn't available.") else r.problem()
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column {
+                TopAppBar(
+                    title = { Text("@$username") },
+                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
+                    actions = { if (page?.mine == false) TextButton(onClick = { reporting = true }) { Text(tr("Report")) } },
+                )
+                val p = page
+                if (p == null) {
+                    Text(error ?: tr("Loading…"), Modifier.padding(16.dp), color = Brand.Muted)
+                    return@Column
+                }
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Avatar(p.displayName, 64)
+                                Column {
+                                    Text(p.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(listOfNotNull(p.level?.let { tr("Level {0}", it) }, programName(p.programId)).joinToString(" · "), color = Brand.Muted)
+                                    p.gym?.let { Text(tr("Trains at {0}", it), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth()) {
+                                listOfNotNull(
+                                    p.streak?.takeIf { it > 0 }?.let { tr("{0} wk", it) to tr("Streak") },
+                                    "${p.followers}" to tr("Followers"),
+                                    "${p.following}" to tr("Following"),
+                                    "${p.posts.size}" to tr("Posts"),
+                                ).forEach { (v, l) ->
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(v, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        Text(l, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                    }
+                                }
+                            }
+                            if (!p.mine) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (p.isFollowing) OutlinedButton(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, false) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Following")) }
+                                else Button(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, true) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Follow")) }
+                                programName(p.programId)?.let { FilledTonalButton(onClick = onOpenPrograms, modifier = Modifier.weight(1f)) { Text(tr("See program"), maxLines = 1) } }
+                            }
+                        }
+                    }
+                    items(p.posts, key = { it.id }) { post ->
+                        StoryPostCard(post, vm, onUser = {}, onLike = {
+                            scope.launch { vm.withAccount { IroncueApi.like(it, post.id, !post.liked) }; reload++ }
+                        }, onCopy = { copying = post }, onChanged = { reload++ })
+                    }
+                }
+            }
+        }
+    }
+    if (reporting) ReportDialog(onDismiss = { reporting = false }) { reason ->
+        scope.launch { vm.withAccount { IroncueApi.report(it, null, username, reason) } }
+    }
+    copying?.let { p -> CopyWorkoutDialog(vm, p, onStarted = { copying = null; onGoToWorkout() }, onDismiss = { copying = null }) }
 }
 
 @Composable
@@ -271,128 +958,6 @@ fun ReportDialog(onDismiss: () -> Unit, onReport: (String) -> Unit) {
         },
         dismissButton = { if (!sent) TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
-}
-
-@Composable
-private fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
-    val current by vm.socialProfile.collectAsStateWithLifecycle()
-    val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
-    val account by vm.account.collectAsStateWithLifecycle()
-    var username by remember { mutableStateOf(current?.username ?: "") }
-    var name by remember { mutableStateOf(current?.displayName ?: account?.name?.split(" ")?.firstOrNull().orEmpty()) }
-    var public by remember { mutableStateOf(current?.public ?: true) }
-    var agreed by remember { mutableStateOf(current != null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Your public profile")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 520.dp).androidxScroll()) {
-                OutlinedTextField(username, { username = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' }.take(20) },
-                    label = { Text(tr("Username")) }, prefix = { Text("@") }, singleLine = true)
-                OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("Display name")) }, singleLine = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Public"), style = MaterialTheme.typography.bodyLarge)
-                        Text(tr("Anyone using Ironcue can see your profile and the workouts you post."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    }
-                    Switch(public, { public = it })
-                }
-                if (current == null) Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { agreed = !agreed }) {
-                    androidx.compose.material3.Checkbox(agreed, { agreed = it })
-                    Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."), style = MaterialTheme.typography.bodySmall)
-                }
-                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
-                if (blocked.isNotEmpty()) {
-                    Text(tr("Blocked"), style = MaterialTheme.typography.labelLarge)
-                    blocked.forEach { u ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("@$u", Modifier.weight(1f))
-                            TextButton(onClick = { scope.launch { vm.withAccount { IroncueApi.block(it, u, false) }; vm.loadSocial() } }) { Text(tr("Unblock")) }
-                        }
-                    }
-                }
-                if (current != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete my profile and posts"), color = Brand.Down) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy && agreed, onClick = {
-                busy = true; error = null
-                scope.launch {
-                    val r = vm.withAccount { IroncueApi.setProfile(it, username, name, public) }
-                    busy = false
-                    if (r is Result.Ok) { vm.setSocialProfile(r.value); onDismiss() } else error = r.problem()
-                }
-            }) { Text(tr("Save")) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text(tr("Delete your public profile?")) },
-        text = { Text(tr("Your profile, posts, likes and follows are deleted. Your workouts in the app aren't affected.")) },
-        confirmButton = { TextButton(onClick = {
-            confirmDelete = false
-            scope.launch { vm.withAccount { IroncueApi.deleteProfile(it) }; vm.setSocialProfile(null); onDismiss() }
-        }) { Text(tr("Delete"), color = Brand.Down) } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(tr("Cancel")) } },
-    )
-}
-
-@Composable
-private fun Modifier.androidxScroll(): Modifier = this.verticalScroll(androidx.compose.foundation.rememberScrollState())
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun UserPageDialog(vm: MainViewModel, username: String, onDismiss: () -> Unit) {
-    var page by remember { mutableStateOf<IroncueApi.UserPage?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableStateOf(0) }
-    var reporting by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(username, reload) {
-        val r = vm.withAccount { IroncueApi.userPage(it, username) }
-        if (r is Result.Ok) page = r.value else error = if (r is Result.Rejected && r.code == 404) tr("This profile isn't available.") else r.problem()
-    }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
-            Column {
-                TopAppBar(
-                    title = { Text("@$username") },
-                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
-                    actions = { if (page?.mine == false) TextButton(onClick = { reporting = true }) { Text(tr("Report")) } },
-                )
-                val p = page
-                if (p == null) {
-                    Text(error ?: tr("Loading…"), Modifier.padding(16.dp), color = Brand.Muted)
-                    return@Column
-                }
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(p.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Text(tr("{0} followers · {1} following", p.followers, p.following), color = Brand.Muted)
-                            if (!p.mine) {
-                                if (p.isFollowing) OutlinedButton(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, false) }; reload++ } }) { Text(tr("Following")) }
-                                else Button(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, true) }; reload++ } }) { Text(tr("Follow")) }
-                            }
-                        }
-                    }
-                    items(p.posts, key = { it.id }) { post ->
-                        PostCard(post, onUser = {}, onLike = {
-                            scope.launch { vm.withAccount { IroncueApi.like(it, post.id, !post.liked) }; reload++ }
-                        }, onChanged = { reload++ }, vm = vm)
-                    }
-                }
-            }
-        }
-    }
-    if (reporting) ReportDialog(onDismiss = { reporting = false }) { reason ->
-        scope.launch { vm.withAccount { IroncueApi.report(it, null, username, reason) } }
-    }
 }
 
 // ---------------------------------------------------------------- post a finished workout

@@ -41,6 +41,8 @@ data class WorkoutFacts(
     val xpGained: Int,
     val levelBefore: Xp.Level,
     val levelAfter: Xp.Level,
+    /** Sets per muscle, most first (top 3), for the muscle bar on posts. */
+    val muscleSets: List<Pair<Muscle, Int>> = emptyList(),
 ) {
     val changePct: Int? get() = previousVolumeKg?.takeIf { it > 0 && volumeKg > 0 }?.let { Math.round((volumeKg - it) / it * 100).toInt() }
     val leveledUp: Boolean get() = levelAfter.level > levelBefore.level
@@ -56,8 +58,9 @@ object WorkoutSummary {
             .groupBy { it.workoutId }.values
             .filter { w -> val ids = w.map { it.exerciseId }.toSet(); mine.isNotEmpty() && (ids intersect mine).size * 2 >= mine.size }
             .maxByOrNull { it.first().startedAt }
-        val muscles = done.mapNotNull { infos[it.exerciseId]?.muscle }.groupingBy { it }.eachCount()
-            .entries.sortedByDescending { it.value }.take(2).map { it.key }
+        val counts = done.mapNotNull { infos[it.exerciseId]?.muscle }.groupingBy { it }.eachCount()
+            .entries.sortedWith(compareByDescending<Map.Entry<Muscle, Int>> { it.value }.thenBy { it.key.ordinal })
+        val muscles = counts.take(2).map { it.key }
         val before = Xp.fromHistory(history)
         val gained = Xp.forWorkout(done.size, records)
         return WorkoutFacts(
@@ -68,6 +71,7 @@ object WorkoutSummary {
             xpGained = gained,
             levelBefore = Xp.level(before),
             levelAfter = Xp.level(before + gained),
+            muscleSets = counts.take(3).map { it.key to it.value },
         )
     }
 }

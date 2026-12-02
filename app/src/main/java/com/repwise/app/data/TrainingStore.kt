@@ -136,6 +136,10 @@ class TrainingStore(context: Context) {
 
     fun removeGoal(exerciseId: Long) = writeGoals(_goals.value.filter { it.exerciseId != exerciseId })
 
+    /** Personal records set in a month ("2026-12"), for the monthly records challenge. */
+    fun monthRecords(month: String): Int = prefs.getInt("records_$month", 0)
+    fun addMonthRecords(month: String, n: Int) { prefs.edit().putInt("records_$month", monthRecords(month) + n).apply() }
+
     fun setPro(on: Boolean) {
         prefs.edit().putBoolean("pro", on).apply()
         _pro.value = on

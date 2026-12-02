@@ -616,6 +616,95 @@ class MainViewModel(
         onDone(err)
     }
 
+    /** Copy a workout from a post as your routine; the coach picks your own weights. [start] also starts it. */
+    fun copyWorkout(post: com.repwise.app.auth.IroncueApi.Post, start: Boolean, onStarted: () -> Unit, onDone: (String?) -> Unit) = viewModelScope.launch {
+        val byName = exercises.value.associateBy { (canonicalName(it.id) ?: it.name).lowercase() }
+        val items = post.workout.exercises.take(20).mapNotNull { e ->
+            byName[e.name.lowercase()]?.let {
+                com.repwise.app.engine.RoutineItem(it.id, e.sets.coerceIn(com.repwise.app.engine.Routines.SET_RANGE),
+                    (if (e.reps > 0) e.reps else 10).coerceIn(com.repwise.app.engine.Routines.REP_RANGE))
+            }
+        }
+        if (items.isEmpty()) { onDone(tr("None of these exercises are in your exercise list.")); return@launch }
+        val name = post.workout.title.take(40).ifBlank { tr("Copied workout") }
+        val r = com.repwise.app.engine.Routine(name = name, items = items)
+        val err = saveRoutine(r, exercises.value.map { it.id }.toSet())
+        if (err != null) { onDone(err); return@launch }
+        onDone(null)
+        if (start) routines.value.lastOrNull { it.name == name }?.let { startRoutine(it, onStarted) }
+    }
+
+    // ---------------------------------------------------------------- community: stats, challenges
+
+    private val _challenges = MutableStateFlow<com.repwise.app.auth.IroncueApi.Challenges?>(null)
+    val communityChallenges: StateFlow<com.repwise.app.auth.IroncueApi.Challenges?> = _challenges.asStateFlow()
+    private var lastStatsSync = 0L
+
+    private fun monthKey(t: Long = System.currentTimeMillis()): String =
+        java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneOffset.UTC).let { "%04d-%02d".format(it.year, it.monthValue) }
+
+    /** Records set this month (counted when workouts finish), for the records challenge. */
+    private fun addMonthRecords(n: Int) {
+        if (n > 0) training?.addMonthRecords(monthKey(), n)
+    }
+
+    /** This month's workouts, sets and records, for the challenges you joined. */
+    fun monthProgress(): Map<String, Int> {
+        val start = java.time.YearMonth.now(java.time.ZoneOffset.UTC).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        val rows = completedRows.value.filter { it.startedAt >= start && it.set.reps > 0 }
+        return mapOf(
+            "workouts" to rows.map { it.set.workoutId }.distinct().size,
+            "sets" to rows.size,
+            "records" to (training?.monthRecords(monthKey()) ?: 0),
+        )
+    }
+
+    fun loadChallenges() = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.challenges(it) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _challenges.value = r.value
+    }
+
+    fun joinChallenge(id: String, on: Boolean) = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.joinChallenge(it, id, on) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _challenges.value = r.value; if (on) syncCommunity(force = true) }
+    }
+
+    /**
+     * Sends the small totals: level, weekly goal, streak, 30-day strength change, program, and challenge counts.
+     * Only when signed in; the server keeps only what the profile's switches allow. At most every 30 minutes unless [force].
+     */
+    fun syncCommunity(force: Boolean = false) = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastStatsSync < 30 * 60_000L) return@launch
+        if (accounts?.sessionToken == null) return@launch
+        lastStatsSync = now
+        val profile = _socialProfile.value
+        val challenges = _challenges.value
+        val progress = monthProgress()
+        val joined = challenges?.list.orEmpty().filter { it.joined }.associate { it.id to (progress[it.kind] ?: 0) }
+        val stats = if (profile?.public == true) {
+            val logged = RepWiseRepository.toLogged(completedRows.value)
+            val workouts = repo.finishedWorkouts.first()
+            val goal = (currentProfile?.daysPerWeek ?: 3).coerceIn(1, 7)
+            val streak = com.repwise.app.engine.Streaks.compute(workouts.map { it.startedAt }, goal, now).weeks
+            val history = repo.coachHistory()
+            val improve = com.repwise.app.engine.FairFight.score(history, now - 30 * 86_400_000L, now).pct
+            val recent = workouts.filter { it.startedAt > now - 28 * 86_400_000L }
+            val zone = java.time.ZoneId.systemDefault()
+            val dayCounts = recent.groupingBy { java.time.Instant.ofEpochMilli(it.startedAt).atZone(zone).dayOfWeek.value - 1 }.eachCount()
+            val days = dayCounts.filter { it.value >= 2 }.keys.fold(0) { acc, d -> acc or (1 shl d) }
+            org.json.JSONObject()
+                .put("level", com.repwise.app.engine.Xp.level(com.repwise.app.engine.Xp.fromHistory(logged)).level.coerceIn(1, 500))
+                .put("goal", goal).put("days", days).put("streak", streak.coerceIn(0, 520))
+                .put("workouts30", workouts.count { it.startedAt > now - 30 * 86_400_000L }.coerceIn(0, 120))
+                .put("experience", experience().name.lowercase())
+                .put("improvePct", improve ?: org.json.JSONObject.NULL)
+                .put("programId", activeProgram.value?.id ?: org.json.JSONObject.NULL)
+        } else null
+        if (stats == null && joined.isEmpty()) return@launch
+        withAccount { com.repwise.app.auth.IroncueApi.putStats(it, stats, joined) }
+    }
+
     /** Your history with one exercise, for the exercise page. */
     fun exerciseStats(exerciseId: Long): com.repwise.app.engine.ExerciseStats =
         com.repwise.app.engine.ExerciseDetail.compute(RepWiseRepository.toLogged(completedRows.value), exerciseId)
@@ -968,9 +1057,12 @@ class MainViewModel(
                     .put("exercises", org.json.JSONArray(done.groupBy { it.exerciseOrder }.toSortedMap().values.take(20).map { g ->
                         val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
                         org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
+                            .put("reps", g.map { it.targetReps ?: it.reps }.sorted()[g.size / 2].coerceIn(1, 100))
                             .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text }))
+                    .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
+                    .apply { facts.changePct?.let { put("changePct", it) } }
                 partner?.postSummary(org.json.JSONObject()
                     .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
                     .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
@@ -980,6 +1072,8 @@ class MainViewModel(
                             .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text })))
+                addMonthRecords(records.size)
+                syncCommunity(force = true)
                 _celebration.value = Celebration(
                     records,
                     ShareSummary(w.title, tr("{0} min · {1} sets · {2}", minutes, done.size, Units.whole(volume)), lines.take(6), records.map { it.text }),

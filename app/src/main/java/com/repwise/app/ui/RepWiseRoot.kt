@@ -68,7 +68,7 @@ private enum class Tab(val route: String, private val labelEn: String, val icon:
     COACH("coach", "Today", Icons.Filled.Today),
     WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
     PROGRAMS("programs", "Programs", Icons.Filled.CalendarMonth),
-    TOGETHER("together", "Together", Icons.Filled.Groups),
+    TOGETHER("together", "Community", Icons.Filled.Groups),
     STATS("stats", "Progress", Icons.Filled.Insights),
     ;
 
@@ -273,7 +273,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(ROUTE_PLATES) { key(useLbs) { PlateCalculatorScreen(onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }
             composable(Tab.TOGETHER.route) {
-                TogetherScreen(
+                CommunityTab(
                     vm,
                     onSignIn = { vm.signInWithGoogle(context) },
                     onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
@@ -341,16 +341,22 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val celebration by vm.celebration.collectAsStateWithLifecycle()
     val socialProfile by vm.socialProfile.collectAsStateWithLifecycle()
     var postSummary by remember { mutableStateOf<org.json.JSONObject?>(null) }
-    var showCommunity by remember { mutableStateOf(false) }
+    // No public profile yet: set it up first, then post.
+    var setUpThenPost by remember { mutableStateOf<org.json.JSONObject?>(null) }
     LaunchedEffect(celebration != null) { if (celebration != null) vm.loadSocial() }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = {
-            if (socialProfile?.public == true) postSummary = c.post else showCommunity = true
+            if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
         }) { vm.dismissCelebration() }
     }
     postSummary?.let { PostWorkoutDialog(vm, it) { postSummary = null } }
-    if (showCommunity) CommunityScreen(vm) { showCommunity = false }
+    setUpThenPost?.let { pending ->
+        ProfileEditor(vm) {
+            setUpThenPost = null
+            if (vm.socialProfile.value?.public == true) postSummary = pending
+        }
+    }
     val pendingRoutine by vm.pendingRoutine.collectAsStateWithLifecycle()
     pendingRoutine?.let { code -> SharedRoutineDialog(vm, code) { vm.setPendingRoutine(null) } }
 

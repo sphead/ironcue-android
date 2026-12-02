@@ -373,7 +373,7 @@ fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false)
 /** The Together tab: your training partner or crew, in one place. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit, onOpenPrograms: () -> Unit = {}) {
+fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit, onOpenPrograms: () -> Unit = {}, embedded: Boolean = false) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val live by vm.liveState.collectAsStateWithLifecycle()
@@ -383,14 +383,8 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
     LaunchedEffect(Unit) { vm.refreshPartner() }
     var confirmLeave by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<IroncueApi.Member?>(null) }
-    var community by remember { mutableStateOf(false) }
-    if (community) CommunityScreen(vm) { community = false }
-
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        TopAppBar(
-            title = { Text(tr("Together")) }, windowInsets = WindowInsets(0, 0, 0, 0),
-            actions = { if (ps.signedIn) TextButton(onClick = { community = true }) { Text(tr("Community")) } },
-        )
+        if (!embedded) TopAppBar(title = { Text(tr("Together")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

@@ -191,11 +191,14 @@ object IroncueApi {
     data class Profile(
         val username: String, val displayName: String, val public: Boolean,
         val discoverable: Boolean = true, val onBoards: Boolean = false, val showProgram: Boolean = true, val gym: String? = null,
+        val allowCopy: Boolean = true,
     )
     data class SocialMe(val profile: Profile?, val blocked: List<String>)
     data class Post(
         val id: String, val username: String, val displayName: String, val mine: Boolean, val caption: String,
         val createdAt: Long, val likes: Int, val liked: Boolean, val workout: FeedItem,
+        /** The author lets people copy this workout (the server leaves out reps otherwise). */
+        val copyable: Boolean = false,
     )
     data class UserPage(
         val username: String, val displayName: String, val mine: Boolean, val followers: Int, val following: Int,
@@ -212,6 +215,7 @@ object IroncueApi {
     private fun profileOf(o: JSONObject) = Profile(
         o.getString("username"), o.optString("displayName"), o.optBoolean("public"),
         o.optBoolean("discoverable", true), o.optBoolean("onBoards", false), o.optBoolean("showProgram", true), o.str("gym"),
+        o.optBoolean("allowCopy", true),
     )
     private fun feedItemOf(o: JSONObject) = FeedItem(
         o.optString("userId"), o.optLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
@@ -224,6 +228,7 @@ object IroncueApi {
     private fun postOf(o: JSONObject) = Post(
         o.getString("id"), o.optString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optString("caption"),
         o.optLong("createdAt"), o.optInt("likes"), o.optBoolean("liked"), feedItemOf(o.optJSONObject("workout") ?: JSONObject()),
+        o.optBoolean("copyable", false),
     )
 
     suspend fun socialMe(token: String): Result<SocialMe> = call("GET", "/v1/social/profile", token, null) { b ->
@@ -231,7 +236,8 @@ object IroncueApi {
     }
     suspend fun setProfile(token: String, p: Profile): Result<Profile> =
         call("PUT", "/v1/social/profile", token, JSONObject().put("username", p.username).put("displayName", p.displayName).put("public", p.public)
-            .put("discoverable", p.discoverable).put("onBoards", p.onBoards).put("showProgram", p.showProgram).put("gym", p.gym ?: "")) {
+            .put("discoverable", p.discoverable).put("onBoards", p.onBoards).put("showProgram", p.showProgram).put("gym", p.gym ?: "")
+            .put("allowCopy", p.allowCopy)) {
             profileOf(it.getJSONObject("profile"))
         }
     suspend fun deleteProfile(token: String): Result<Unit> = call("DELETE", "/v1/social/profile", token, null) { }

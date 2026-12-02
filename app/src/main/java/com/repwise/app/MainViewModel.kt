@@ -673,6 +673,7 @@ class MainViewModel(
 
     /** Copy a workout from a post as your routine; the coach picks your own weights. [start] also starts it. */
     fun copyWorkout(post: com.repwise.app.auth.IroncueApi.Post, start: Boolean, onStarted: () -> Unit, onDone: (String?) -> Unit) = viewModelScope.launch {
+        if (!post.copyable) { onDone(tr("This person doesn't let others copy their workouts.")); return@launch }
         val byName = exercises.value.associateBy { (canonicalName(it.id) ?: it.name).lowercase() }
         val items = post.workout.exercises.take(20).mapNotNull { e ->
             byName[e.name.lowercase()]?.let {
@@ -698,20 +699,20 @@ class MainViewModel(
     private fun monthKey(t: Long = System.currentTimeMillis()): String =
         java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneOffset.UTC).let { "%04d-%02d".format(it.year, it.monthValue) }
 
-    /** Records set this month (counted when workouts finish), for the records challenge. */
-    private fun addMonthRecords(n: Int) {
-        if (n > 0) training?.addMonthRecords(monthKey(), n)
-    }
 
     /** This month's workouts, sets and records, for the challenges you joined. */
-    fun monthProgress(): Map<String, Int> {
+    fun monthProgress(all: List<com.repwise.app.data.SetWithDate> = completedRows.value): Map<String, Int> {
         val start = java.time.YearMonth.now(java.time.ZoneOffset.UTC).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
-        val rows = completedRows.value.filter { it.startedAt >= start && it.set.reps > 0 }
-        return mapOf(
-            "workouts" to rows.map { it.set.workoutId }.distinct().size,
-            "sets" to rows.size,
-            "records" to (training?.monthRecords(monthKey()) ?: 0),
-        )
+        val rows = all.filter { it.startedAt >= start && it.set.reps > 0 }
+        // Records are recounted from history every time, so deleting a workout takes its records out too.
+        val logged = RepWiseRepository.toLogged(all.filter { it.set.reps > 0 })
+        val names = exercises.value.associate { it.id to it.name }
+        var records = 0
+        for ((wid, sets) in logged.filter { it.startedAt >= start }.groupBy { it.workoutId }) {
+            val t = sets.first().startedAt
+            records += Records.detect(sets, logged.filter { it.startedAt < t && it.workoutId != wid }, names).size
+        }
+        return mapOf("workouts" to rows.map { it.set.workoutId }.distinct().size, "sets" to rows.size, "records" to records)
     }
 
     fun loadChallenges() = viewModelScope.launch {
@@ -735,10 +736,11 @@ class MainViewModel(
         lastStatsSync = now
         val profile = _socialProfile.value
         val challenges = _challenges.value
-        val progress = monthProgress()
+        val rowsNow = repo.completedSets.first() // straight from the database (right after a delete, too)
+        val progress = monthProgress(rowsNow)
         val joined = challenges?.list.orEmpty().filter { it.joined }.associate { it.id to (progress[it.kind] ?: 0) }
         val stats = if (profile?.public == true) {
-            val logged = RepWiseRepository.toLogged(completedRows.value)
+            val logged = RepWiseRepository.toLogged(rowsNow)
             val workouts = repo.finishedWorkouts.first()
             val goal = (currentProfile?.daysPerWeek ?: 3).coerceIn(1, 7)
             val streak = com.repwise.app.engine.Streaks.compute(workouts.map { it.startedAt }, goal, now).weeks
@@ -1127,7 +1129,6 @@ class MainViewModel(
                             .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text })))
-                addMonthRecords(records.size)
                 syncCommunity(force = true)
                 _celebration.value = Celebration(
                     records,
@@ -1184,7 +1185,11 @@ class MainViewModel(
         _restEndsAt.value = null
     }
 
-    fun deleteWorkout(id: Long) = viewModelScope.launch { repo.deleteWorkout(id)?.let { partner?.deleteSummary(it) } }
+    /** Deletes the workout here, its crew summary and its public post, then updates goals, boards and challenges. */
+    fun deleteWorkout(id: Long) = viewModelScope.launch {
+        repo.deleteWorkout(id)?.let { partner?.deleteSummary(it) }
+        syncCommunity(force = true)
+    }
     // ---------------------------------------------------------------- v0.8: Pro, programs, goals, streaks, recap
 
 

@@ -237,8 +237,8 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         scope.launch { if (IroncueApi.putActivity(t, summary) is Result.Ok) load() }
     }
 
+    /** Also removes the workout's public post, so it runs whenever you're signed in (crew or not). */
     fun deleteSummary(startedAt: Long) {
-        if (_state.value.crew == null) return
         val t = token ?: return
         scope.launch { IroncueApi.deleteActivity(t, startedAt) }
     }

@@ -411,7 +411,7 @@ private fun StoryPostCard(p: IroncueApi.Post, vm: MainViewModel, onUser: () -> U
                     Icon(if (p.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (p.liked) tr("Unlike") else tr("Like"), tint = if (p.liked) Brand.Down else Brand.Muted)
                 }
                 Text(if (p.likes == 1) tr("1 like") else tr("{0} likes", p.likes), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
-                if (!p.mine && w.exercises.isNotEmpty()) {
+                if (p.copyable && w.exercises.isNotEmpty()) {
                     FilledTonalButton(onClick = onCopy, modifier = Modifier.heightIn(min = 40.dp)) {
                         Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -724,7 +724,7 @@ private fun ChallengesSection(vm: MainViewModel) {
         val main = d.list.firstOrNull { it.kind == "workouts" }
         main?.let { c ->
             item {
-                val progress = if (c.joined) maxOf(c.progress, local[c.kind] ?: 0) else 0
+                val progress = if (c.joined) (local[c.kind] ?: c.progress) else 0
                 val daysLeft = ((c.endsAt - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
                 Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF1E3A8A)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -755,7 +755,7 @@ private fun ChallengesSection(vm: MainViewModel) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tr("Also this month"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     d.list.filter { it.kind != "workouts" }.forEach { c ->
-                        val progress = if (c.joined) maxOf(c.progress, local[c.kind] ?: 0) else 0
+                        val progress = if (c.joined) (local[c.kind] ?: c.progress) else 0
                         Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(challengeTitle(c.kind, c.target), style = MaterialTheme.typography.titleSmall)
@@ -806,6 +806,7 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
     var discoverable by remember { mutableStateOf(current?.discoverable ?: true) }
     var onBoards by remember { mutableStateOf(current?.onBoards ?: false) }
     var showProgram by remember { mutableStateOf(current?.showProgram ?: true) }
+    var allowCopy by remember { mutableStateOf(current?.allowCopy ?: true) }
     var agreed by remember { mutableStateOf(current != null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -825,6 +826,7 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
                 Toggle(tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), discoverable, enabled = public) { discoverable = it }
                 Toggle(tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), onBoards, enabled = public) { onBoards = it }
                 Toggle(tr("Show my program"), tr("Lets people see and start the program you follow."), showProgram, enabled = public) { showProgram = it }
+                Toggle(tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), allowCopy, enabled = public) { allowCopy = it }
                 if (current == null) Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { agreed = !agreed }) {
                     Checkbox(agreed, { agreed = it })
                     Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."), style = MaterialTheme.typography.bodySmall)
@@ -847,7 +849,7 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
                 if (!IroncueApi.USERNAME.matches(username)) { error = tr("Usernames are 3–20 letters, numbers, dots or underscores."); return@TextButton }
                 busy = true; error = null
                 scope.launch {
-                    val p = IroncueApi.Profile(username, name.trim(), public, discoverable, onBoards, showProgram, gym.trim().ifBlank { null })
+                    val p = IroncueApi.Profile(username, name.trim(), public, discoverable, onBoards, showProgram, gym.trim().ifBlank { null }, allowCopy)
                     val r = vm.withAccount { IroncueApi.setProfile(it, p) }
                     busy = false
                     if (r is Result.Ok) { vm.setSocialProfile(r.value); vm.syncCommunity(force = true); onDismiss() } else error = r.problem()

@@ -616,6 +616,61 @@ class MainViewModel(
         onDone(err)
     }
 
+    /**
+     * A finished workout as a post: exercises with sets, reps and best set, records, change vs the last
+     * similar workout and sets per main muscle. Works for any past workout (from History).
+     */
+    suspend fun postSummaryFor(workoutId: Long): org.json.JSONObject? {
+        val w = repo.workout(workoutId).first() ?: return null
+        val done = repo.setsFor(workoutId).first().filter { it.completed && it.reps > 0 }
+        if (done.isEmpty()) return null
+        val names = exercises.value.associate { it.id to it.name }
+        val infos = allInfos().associateBy { it.id }
+        val all = RepWiseRepository.toLogged(completedRows.value)
+        val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
+        val before = all.filter { it.startedAt < w.startedAt }
+        val records = Records.detect(logged, before, names)
+        val facts = com.repwise.app.engine.WorkoutSummary.compute(logged, before, infos, records.size)
+        val end = w.finishedAt ?: w.startedAt
+        return org.json.JSONObject()
+            .put("startedAt", w.startedAt).put("finishedAt", end).put("title", w.title)
+            .put("minutes", ((end - w.startedAt) / 60_000L).toInt().coerceIn(0, 600)).put("sets", done.size)
+            .put("volumeKg", done.sumOf { it.weightKg * it.reps })
+            .put("exercises", org.json.JSONArray(done.groupBy { it.exerciseOrder }.toSortedMap().values.take(20).map { g ->
+                val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
+                org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
+                    .put("reps", g.map { it.targetReps ?: it.reps }.sorted()[g.size / 2].coerceIn(1, 100))
+                    .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
+            }))
+            .put("records", org.json.JSONArray(records.take(10).map { it.text }))
+            .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
+            .apply { facts.changePct?.let { put("changePct", it) } }
+    }
+
+    // ---------------------------------------------------------------- activity inbox
+
+    private val _openCommunity = MutableStateFlow(0)
+    /** Bumped when a community notification is tapped: the app switches to Community and opens the inbox. */
+    val openCommunity: StateFlow<Int> = _openCommunity.asStateFlow()
+    fun requestCommunity() { _openCommunity.value++ }
+
+    private val _activity = MutableStateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>>(emptyList())
+    val activity: StateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>> = _activity.asStateFlow()
+    private val _activitySeen = MutableStateFlow(training?.activitySeen ?: 0L)
+    /** Newest activity you haven't opened the inbox for yet. */
+    val activityUnseen: StateFlow<Int> = combine(_activity, _activitySeen) { list, seen -> list.count { it.at > seen } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    fun loadActivity() = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.activity(it, null) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _activity.value = r.value
+    }
+    fun markActivitySeen() {
+        val newest = _activity.value.maxOfOrNull { it.at } ?: return
+        training?.activitySeen = newest
+        _activitySeen.value = newest
+    }
+
     /** Copy a workout from a post as your routine; the coach picks your own weights. [start] also starts it. */
     fun copyWorkout(post: com.repwise.app.auth.IroncueApi.Post, start: Boolean, onStarted: () -> Unit, onDone: (String?) -> Unit) = viewModelScope.launch {
         val byName = exercises.value.associateBy { (canonicalName(it.id) ?: it.name).lowercase() }

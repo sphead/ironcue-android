@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
 
     /** ironcue://join/CODE, or an ironcue.app/join/?c=CODE link. */
     private fun handleInvite(intent: android.content.Intent?) {
+        if (intent?.getStringExtra(com.repwise.app.notify.CommunityCheck.EXTRA_OPEN) == com.repwise.app.notify.CommunityCheck.OPEN_COMMUNITY) vm.requestCommunity()
         val uri = intent?.data ?: return
         val code = when {
             uri.scheme == "ironcue" && uri.host == "join" -> uri.lastPathSegment

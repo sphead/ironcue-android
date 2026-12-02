@@ -167,6 +167,28 @@ fun NotificationSettingsContent() {
     ToggleRow(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), s.restDone) { on ->
         if (on) enable(s.copy(restDone = true)) else update(s.copy(restDone = false))
     }
+    HorizontalDivider(color = Brand.Divider)
+
+    // Community: checked a few times a day by the phone itself (no push service).
+    var c by remember { mutableStateOf(com.repwise.app.notify.CommunityCheck.settings(context)) }
+    var pendingC by remember { mutableStateOf<com.repwise.app.notify.CommunityNotify?>(null) }
+    val askC = rememberPermissionAsk { granted ->
+        permitted = granted
+        pendingC?.let { if (granted) { c = it; com.repwise.app.notify.CommunityCheck.save(context, it) } }
+        pendingC = null
+    }
+    fun setC(n: com.repwise.app.notify.CommunityNotify, turningOn: Boolean) {
+        if (turningOn && !permitted) { pendingC = n; askC() } else { c = n; com.repwise.app.notify.CommunityCheck.save(context, n) }
+    }
+    Text(tr("Community"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+    Text(
+        tr("Ironcue checks a few times a day, so these can arrive a few hours late. Never between 9 pm and 8 am."),
+        style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    ToggleRow(tr("New followers"), tr("When someone follows you"), c.follows) { setC(c.copy(follows = it), it) }
+    ToggleRow(tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), c.likes) { setC(c.copy(likes = it), it) }
+    ToggleRow(tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), c.challenges) { setC(c.copy(challenges = it), it) }
+    ToggleRow(tr("Posts from people you follow"), tr("Off by default: it can get busy"), c.posts) { setC(c.copy(posts = it), it) }
 }
 
 @Composable

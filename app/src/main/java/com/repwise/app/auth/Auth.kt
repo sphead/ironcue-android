@@ -52,9 +52,23 @@ class AccountStore(context: Context) {
         set(v) { prefs.edit().putString("userId", v).apply() }
 
     /** Ironcue server session (null if the server couldn't be reached at sign-in). Kept out of backups. */
+    // Encrypted with a key that lives in the phone's Android Keystore (it can't be copied off the phone).
+    // An older plain value is moved to the encrypted one the first time it's read.
     var sessionToken: String?
-        get() = prefs.getString("session", null)
-        set(v) { prefs.edit().putString("session", v).apply() }
+        get() {
+            prefs.getString("session_enc", null)?.let { return TokenSeal.open(it) }
+            val plain = prefs.getString("session", null) ?: return null
+            TokenSeal.seal(plain)?.let { prefs.edit().putString("session_enc", it).remove("session").apply() }
+            return plain
+        }
+        set(v) {
+            val sealed = v?.let { TokenSeal.seal(it) }
+            prefs.edit().apply {
+                if (v == null) { remove("session_enc"); remove("session") }
+                else if (sealed != null) { putString("session_enc", sealed); remove("session") }
+                else putString("session", v) // Keystore unavailable on this phone: app-private storage only
+            }.apply()
+        }
 
     /** Sign out: back to the login screen. */
     fun clear() {
@@ -62,6 +76,40 @@ class AccountStore(context: Context) {
         _account.value = null
         _skipped.value = false
     }
+}
+
+/** AES-256-GCM with a non-exportable Android Keystore key. */
+internal object TokenSeal {
+    private const val ALIAS = "ironcue_session_v1"
+
+    private fun key(): javax.crypto.SecretKey? = runCatching {
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? javax.crypto.SecretKey) ?: javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore",
+        ).apply {
+            init(
+                android.security.keystore.KeyGenParameterSpec.Builder(
+                    ALIAS, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT,
+                ).setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256).build(),
+            )
+        }.generateKey()
+    }.getOrNull()
+
+    fun seal(text: String): String? = runCatching {
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.ENCRYPT_MODE, key() ?: return null)
+        val out = c.iv + c.doFinal(text.toByteArray(Charsets.UTF_8))
+        android.util.Base64.encodeToString(out, android.util.Base64.NO_WRAP)
+    }.getOrNull()
+
+    fun open(sealed: String): String? = runCatching {
+        val raw = android.util.Base64.decode(sealed, android.util.Base64.NO_WRAP)
+        val c = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(javax.crypto.Cipher.DECRYPT_MODE, key() ?: return null, javax.crypto.spec.GCMParameterSpec(128, raw, 0, 12))
+        String(c.doFinal(raw, 12, raw.size - 12), Charsets.UTF_8)
+    }.getOrNull()
 }
 
 sealed interface SignInResult {

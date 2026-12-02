@@ -298,6 +298,25 @@ object IroncueApi {
     suspend fun joinChallenge(token: String, id: String, on: Boolean): Result<Challenges> =
         call("POST", if (on) "/v1/social/challenges/join" else "/v1/social/challenges/leave", token, JSONObject().put("id", id)) { challengesOf(it) }
 
+    /** One line in the activity inbox. kind: follow, likes, badge, post. */
+    data class ActivityItem(
+        val kind: String, val at: Long, val username: String? = null, val displayName: String? = null,
+        val postId: String? = null, val title: String? = null, val count: Int = 0, val names: List<String> = emptyList(), val challengeId: String? = null,
+    )
+    suspend fun activity(token: String, since: Long?): Result<List<ActivityItem>> =
+        call("GET", "/v1/social/activity${since?.let { "?since=$it" } ?: ""}", token, null) { b ->
+            b.getJSONArray("items").objects().mapNotNull {
+                val kind = it.optString("kind").takeIf { k -> k in setOf("follow", "likes", "badge", "post") } ?: return@mapNotNull null
+                ActivityItem(kind, it.optLong("at"), it.str("username"), it.str("displayName"), it.str("postId"), it.str("title"),
+                    it.optInt("count"), it.optJSONArray("names")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: emptyList(),
+                    it.str("challengeId"))
+            }
+        }
+
+    /** A post built from a summary on the phone, for the composer's preview. */
+    fun previewPost(summary: JSONObject, username: String, displayName: String, caption: String): Post =
+        Post("preview", username, displayName, true, caption, System.currentTimeMillis(), 0, false, feedItemOf(summary))
+
     /** Small totals for suggestions, boards and challenges. [stats] null = only challenge progress. */
     suspend fun putStats(token: String, stats: JSONObject?, challenges: Map<String, Int>): Result<Unit> =
         call("PUT", "/v1/social/stats", token, JSONObject().apply {

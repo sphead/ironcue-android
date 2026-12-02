@@ -59,6 +59,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -601,6 +604,15 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
     var editing by remember { mutableStateOf<SetEntity?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Post this workout to the community (any past workout, not only right after finishing).
+    val account by vm.account.collectAsStateWithLifecycle()
+    val socialProfile by vm.socialProfile.collectAsStateWithLifecycle()
+    var composing by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var setUpFirst by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    val postScope = rememberCoroutineScope()
+    LaunchedEffect(account) { if (account != null) vm.loadSocial() }
+    composing?.let { PostComposer(vm, it) { composing = null } }
+    setUpFirst?.let { pending -> ProfileEditor(vm) { setUpFirst = null; if (vm.socialProfile.value?.public == true) composing = pending } }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
@@ -610,6 +622,12 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
                 history.firstOrNull { it.workout.id == workoutId }?.let { item ->
                     IconButton(onClick = { shareWorkout(context, vm.shareSummaryFor(item)) }) { Icon(Icons.Filled.Share, contentDescription = tr("Share")) }
                 }
+                if (account != null && workout?.finishedAt != null) IconButton(onClick = {
+                    postScope.launch {
+                        val sum = vm.postSummaryFor(workoutId) ?: return@launch
+                        if (socialProfile?.public == true) composing = sum else setUpFirst = sum
+                    }
+                }) { Icon(Icons.Filled.Groups, contentDescription = tr("Post to feed")) }
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = tr("Delete workout")) }
             },
             windowInsets = WindowInsets(0, 0, 0, 0),

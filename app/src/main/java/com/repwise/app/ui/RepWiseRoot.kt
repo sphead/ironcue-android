@@ -52,6 +52,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.repwise.app.MainViewModel
+import com.repwise.app.ShareSummary
 import com.repwise.app.AppStage
 import com.repwise.app.ProfileLoad
 import com.repwise.app.stageOf
@@ -178,6 +179,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val pendingJoin = vm.partnerState.collectAsStateWithLifecycle().value.pendingCode
     LaunchedEffect(route) { vm.setTogetherVisible(route == Tab.TOGETHER.route) }
     LaunchedEffect(pendingJoin) { if (pendingJoin != null) nav.switchTab(Tab.TOGETHER.route) }
+    val openCommunity by vm.openCommunity.collectAsStateWithLifecycle()
+    LaunchedEffect(openCommunity) { if (openCommunity > 0) nav.switchTab(Tab.TOGETHER.route) }
 
     val view = LocalView.current
     val themeDark = com.repwise.app.ui.theme.ThemePrefs.isDark
@@ -343,14 +346,16 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     var postSummary by remember { mutableStateOf<org.json.JSONObject?>(null) }
     // No public profile yet: set it up first, then post.
     var setUpThenPost by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var lastShare by remember { mutableStateOf<ShareSummary?>(null) }
     LaunchedEffect(celebration != null) { if (celebration != null) vm.loadSocial() }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = {
+            lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
         }) { vm.dismissCelebration() }
     }
-    postSummary?.let { PostWorkoutDialog(vm, it) { postSummary = null } }
+    postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->
         ProfileEditor(vm) {
             setUpThenPost = null

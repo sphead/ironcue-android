@@ -74,6 +74,7 @@ fun AccountScreen(
     onRetakeHealthCheck: () -> Unit,
     onDeleteAll: () -> Unit,
     onOpenPro: () -> Unit = {},
+    onInvite: () -> Unit = {},
     onExportCsv: ((String) -> Unit) -> Unit = {},
     onImportCsv: () -> Unit = {},
     // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
@@ -154,6 +155,8 @@ fun AccountScreen(
                 NavRow(tr("Plate calculator"), tr("Your bar and plates"), onPlateCalculator)
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Ironcue Pro"), tr("Programs, training blocks, goals, ask the coach, forecasts"), onOpenPro)
+                HorizontalDivider(color = Brand.Divider)
+                NavRow(tr("Invite a friend"), tr("You both get 2 weeks of Pro when they train twice"), if (account != null) onInvite else onSignIn)
             }
 
             Group(tr("App")) {

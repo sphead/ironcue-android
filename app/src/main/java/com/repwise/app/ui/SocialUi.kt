@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -151,12 +152,29 @@ private fun Avatar(name: String, size: Int = 40) {
     }
 }
 
+/** The checkmark next to the official Ironcue account's name (set by the server only). */
+@Composable
+private fun OfficialBadge(size: Int = 16) {
+    Icon(Icons.Filled.Verified, contentDescription = tr("Official Ironcue account"), tint = Brand.Blue, modifier = Modifier.size(size.dp))
+}
+
+/** A display name with the checkmark when it's the official account. */
+@Composable
+private fun NameLine(name: String, official: Boolean, style: androidx.compose.ui.text.TextStyle, bold: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (bold) FontWeight.Bold else null, modifier = Modifier.weight(1f, fill = false))
+        if (official) OfficialBadge()
+    }
+}
+
 private fun muscleLabel(key: String): String =
     runCatching { com.repwise.app.model.Muscle.valueOf(key.uppercase()).label }.getOrElse { key.replaceFirstChar { it.uppercase() } }
 
 private fun programName(id: String?): String? = id?.let { com.repwise.app.engine.ProgramCatalog.byId(it)?.name }
 
 private fun reasonText(p: IroncueApi.Person): String = when (p.reason) {
+    "official" -> tr("Weekly tips and news from Ironcue")
+    "active" -> tr("Active this week")
     "crew" -> tr("In your crew")
     "program" -> programName(p.programId)?.let { tr("Also on {0}", it) } ?: tr("On the same program")
     "gym" -> tr("Trains at your gym")
@@ -281,6 +299,7 @@ private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: ()
                 FilterChip(selected = forYou, onClick = { forYou = true }, label = { Text(tr("For you")) })
             }
         }
+        if (profile?.official == true) item { OfficialToolsCard(vm, onPosted = { reload++ }) }
         if (profile?.public != true) item {
             Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -302,7 +321,7 @@ private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: ()
                             Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, Brand.Line), color = Brand.Card, modifier = Modifier.width(132.dp)) {
                                 Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Box(Modifier.clickable { onUser(p.username) }) { Avatar(p.displayName) }
-                                    Text(p.displayName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    NameLine(p.displayName, p.official, MaterialTheme.typography.labelLarge)
                                     Text(reasonText(p), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                                     Button(
                                         onClick = {
@@ -359,7 +378,12 @@ private val MUSCLE_SHADES = listOf(Color(0xFF2563EB), Color(0xFF60A5FA), Color(0
 
 /** Story style: one plain sentence, a bar of sets per muscle, records, like and Copy workout. */
 @Composable
-private fun StoryPostCard(p: IroncueApi.Post, vm: MainViewModel, onUser: () -> Unit, onLike: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit, preview: Boolean = false) {
+private fun StoryPostCard(
+    p: IroncueApi.Post, vm: MainViewModel, onUser: () -> Unit, onLike: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit,
+    preview: Boolean = false,
+    /** The official account's own posts: pin to / unpin from the top of its page. */
+    onPin: (() -> Unit)? = null, pinned: Boolean = false,
+) {
     var menu by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var confirmBlock by remember { mutableStateOf(false) }
@@ -371,13 +395,16 @@ private fun StoryPostCard(p: IroncueApi.Post, vm: MainViewModel, onUser: () -> U
                 Row(Modifier.weight(1f).clickable(onClick = onUser), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Avatar(p.displayName, 36)
                     Column {
-                        Text(p.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        NameLine(p.displayName, p.official, MaterialTheme.typography.titleSmall)
                         Text("@${p.username} · ${fmtDate(p.createdAt)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
                     }
                 }
                 if (!preview) Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("More")) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (p.mine && onPin != null) {
+                            DropdownMenuItem(text = { Text(if (pinned) tr("Unpin from profile") else tr("Pin to profile")) }, onClick = { menu = false; onPin() })
+                        }
                         if (p.mine) {
                             DropdownMenuItem(text = { Text(tr("Delete post")) }, onClick = {
                                 menu = false
@@ -390,6 +417,19 @@ private fun StoryPostCard(p: IroncueApi.Post, vm: MainViewModel, onUser: () -> U
                     }
                 }
             }
+            if (pinned) Text(tr("PINNED"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+            when (p.kind) {
+                "text" -> Text(p.text.orEmpty(), style = MaterialTheme.typography.bodyLarge)
+                "tip" -> {
+                    Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                    Text(
+                        p.tip?.let { com.repwise.app.engine.OfficialTips.text(it) } ?: tr("Update Ironcue to see this tip."),
+                        style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(com.repwise.app.engine.OfficialTips.disclaimer, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                }
+            }
+            if (p.kind == "workout") {
             if (p.caption.isNotBlank()) Text(p.caption, style = MaterialTheme.typography.bodyLarge)
             Text(storyLine(w), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             if (w.muscles.isNotEmpty()) {
@@ -406,12 +446,13 @@ private fun StoryPostCard(p: IroncueApi.Post, vm: MainViewModel, onUser: () -> U
             }
             Text(tr("{0} min · {1} sets", w.minutes, w.sets), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             w.records.take(3).forEach { r -> Text("★ $r", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Brand.Blue) }
+            }
             if (!preview) Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onLike, enabled = !p.mine) {
                     Icon(if (p.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (p.liked) tr("Unlike") else tr("Like"), tint = if (p.liked) Brand.Down else Brand.Muted)
                 }
                 Text(if (p.likes == 1) tr("1 like") else tr("{0} likes", p.likes), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
-                if (p.copyable && w.exercises.isNotEmpty()) {
+                if (p.kind == "workout" && p.copyable && w.exercises.isNotEmpty()) {
                     FilledTonalButton(onClick = onCopy, modifier = Modifier.heightIn(min = 40.dp)) {
                         Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -586,7 +627,7 @@ private fun PersonRow(p: IroncueApi.Person, detail: String, isFollowing: Boolean
         Row(Modifier.weight(1f).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Avatar(p.displayName)
             Column {
-                Text(p.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                NameLine(p.displayName, p.official, MaterialTheme.typography.titleSmall)
                 Text(listOf("@${p.username}", detail).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -811,14 +852,19 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var pickToFollow by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    if (pickToFollow) {
+        PickToFollowDialog(vm, onDone = { pickToFollow = false; onDismiss() })
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Your public profile")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '.' }.take(20) },
-                    label = { Text(tr("Username")) }, prefix = { Text("@") }, singleLine = true)
+                    label = { Text(tr("Username")) }, prefix = { Text("@") }, singleLine = true, enabled = current?.official != true)
                 OutlinedTextField(name, { name = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Display name")) }, singleLine = true)
                 OutlinedTextField(gym, { gym = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Gym (optional)")) }, singleLine = true,
                     supportingText = { Text(tr("Just a name you type. Ironcue never uses your location.")) })
@@ -852,7 +898,11 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
                     val p = IroncueApi.Profile(username, name.trim(), public, discoverable, onBoards, showProgram, gym.trim().ifBlank { null }, allowCopy)
                     val r = vm.withAccount { IroncueApi.setProfile(it, p) }
                     busy = false
-                    if (r is Result.Ok) { vm.setSocialProfile(r.value); vm.syncCommunity(force = true); onDismiss() } else error = r.problem()
+                    if (r is Result.Ok) {
+                        val firstTime = current == null && r.value.public
+                        vm.setSocialProfile(r.value); vm.syncCommunity(force = true)
+                        if (firstTime && vm.shouldShowPickToFollow()) pickToFollow = true else onDismiss()
+                    } else error = r.problem()
                 }
             }) { Text(tr("Save")) }
         },
@@ -908,12 +958,24 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                     return@Column
                 }
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (p.official) item {
+                        // The official account's banner.
+                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Blue) {
+                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Icon(Icons.Filled.Verified, null, tint = Color.White)
+                                Column {
+                                    Text(tr("Official Ironcue account"), color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text(tr("Weekly tips and news from the Ironcue team."), color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Avatar(p.displayName, 64)
                                 Column {
-                                    Text(p.displayName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    NameLine(p.displayName, p.official, MaterialTheme.typography.titleLarge, bold = true)
                                     Text(listOfNotNull(p.level?.let { tr("Level {0}", it) }, programName(p.programId)).joinToString(" · "), color = Brand.Muted)
                                     p.gym?.let { Text(tr("Trains at {0}", it), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
                                 }
@@ -938,10 +1000,22 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                             }
                         }
                     }
-                    items(p.posts, key = { it.id }) { post ->
+                    val pinId = p.pinned?.id
+                    val pinFor: (IroncueApi.Post) -> (() -> Unit)? = { post ->
+                        if (p.mine && p.official) ({ scope.launch { vm.withAccount { IroncueApi.pinPost(it, if (pinId == post.id) null else post.id) }; reload++ } })
+                        else null
+                    }
+                    p.pinned?.let { pinnedPost ->
+                        item(key = "pinned") {
+                            StoryPostCard(pinnedPost, vm, onUser = {}, onLike = {
+                                scope.launch { vm.withAccount { IroncueApi.like(it, pinnedPost.id, !pinnedPost.liked) }; reload++ }
+                            }, onCopy = { copying = pinnedPost }, onChanged = { reload++ }, onPin = pinFor(pinnedPost), pinned = true)
+                        }
+                    }
+                    items(p.posts.filter { it.id != pinId }, key = { it.id }) { post ->
                         StoryPostCard(post, vm, onUser = {}, onLike = {
                             scope.launch { vm.withAccount { IroncueApi.like(it, post.id, !post.liked) }; reload++ }
-                        }, onCopy = { copying = post }, onChanged = { reload++ })
+                        }, onCopy = { copying = post }, onChanged = { reload++ }, onPin = pinFor(post))
                     }
                 }
             }
@@ -1221,3 +1295,164 @@ fun SharedRoutineDialog(vm: MainViewModel, code: String, onDismiss: () -> Unit) 
         dismissButton = { if (shared != null && !saved && error == null) TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }
+
+// ---------------------------------------------------------------- day one: pick people to follow
+
+/** Shown once, right after you create your public profile: the official account and a few active people. */
+@Composable
+private fun PickToFollowDialog(vm: MainViewModel, onDone: () -> Unit) {
+    val people = remember { mutableStateListOf<IroncueApi.Person>() }
+    val picked = remember { mutableStateListOf<String>() }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        vm.markPickToFollowShown()
+        val r = vm.withAccount { IroncueApi.suggestions(it) }
+        if (r is Result.Ok) {
+            people.addAll(r.value.take(8))
+            picked.addAll(r.value.take(3).map { it.username })
+        }
+        loading = false
+        if (people.isEmpty()) onDone()
+    }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(tr("Pick 3 people to follow")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                Text(tr("Their workouts show up in your feed. You can unfollow any time."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                if (loading) CircularProgressIndicator()
+                people.forEach { p ->
+                    val on = p.username in picked
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { if (on) picked.remove(p.username) else picked.add(p.username) },
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Avatar(p.displayName)
+                        Column(Modifier.weight(1f)) {
+                            NameLine(p.displayName, p.official, MaterialTheme.typography.titleSmall)
+                            Text(reasonText(p), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Checkbox(on, { if (it) picked.add(p.username) else picked.remove(p.username) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && picked.isNotEmpty(), onClick = {
+                busy = true
+                scope.launch {
+                    picked.toList().forEach { u -> vm.withAccount { IroncueApi.follow(it, u, true) } }
+                    busy = false
+                    onDone()
+                }
+            }) { Text(if (picked.size == 1) tr("Follow 1") else tr("Follow {0}", picked.size)) }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text(tr("Skip")) } },
+    )
+}
+
+// ---------------------------------------------------------------- the official account's tools
+
+/** Only for the official Ironcue account: post an announcement, see and skip the upcoming weekly tips. */
+@Composable
+private fun OfficialToolsCard(vm: MainViewModel, onPosted: () -> Unit) {
+    var announcing by remember { mutableStateOf(false) }
+    var tips by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OfficialBadge()
+                Text(tr("Official tools"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
+            }
+            Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { announcing = true }) { Text(tr("New announcement")) }
+                OutlinedButton(onClick = { tips = true }) { Text(tr("Upcoming tips")) }
+            }
+        }
+    }
+    if (announcing) AnnounceDialog(vm, onDone = { posted -> announcing = false; if (posted) onPosted() })
+    if (tips) UpcomingTipsDialog(vm, onDismiss = { tips = false })
+}
+
+@Composable
+private fun AnnounceDialog(vm: MainViewModel, onDone: (Boolean) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = { onDone(false) },
+        title = { Text(tr("New announcement")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(text, { text = it.filter { c -> c == '\n' || !c.isISOControl() }.take(500) }, minLines = 4,
+                    supportingText = { Text("${text.length}/500 · " + tr("Text only, no links.")) }, modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !busy && text.trim().length >= 2, onClick = {
+                busy = true; error = null
+                scope.launch {
+                    val r = vm.withAccount { IroncueApi.announce(it, text.trim()) }
+                    busy = false
+                    if (r is Result.Ok) onDone(true) else error = r.problem()
+                }
+            }) { Text(tr("Post")) }
+        },
+        dismissButton = { TextButton(onClick = { onDone(false) }) { Text(tr("Cancel")) } },
+    )
+}
+
+@Composable
+private fun UpcomingTipsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    var tools by remember { mutableStateOf<IroncueApi.OfficialTools?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val r = vm.withAccount { IroncueApi.officialTools(it) }
+        if (r is Result.Ok) tools = r.value else error = r.problem()
+    }
+    fun toggle(tip: Int, skip: Boolean) = scope.launch {
+        val r = vm.withAccount { IroncueApi.skipTip(it, tip, skip) }
+        if (r is Result.Ok) tools = r.value else error = r.problem()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Upcoming tips")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                val t = tools
+                if (t == null) { Text(error ?: tr("Loading…"), color = Brand.Muted); return@Column }
+                Text(
+                    t.nextAt?.let { tr("Next one goes out {0}.", fmtDate(it)) } ?: tr("Next one goes out next week, at a random time between 9:00 and 19:00 New York time."),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                )
+                t.upcoming.forEachIndexed { i, u ->
+                    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (i == 0) tr("Next: tip {0}", u.tip) else tr("Tip {0}", u.tip), style = MaterialTheme.typography.labelMedium, color = Brand.Blue)
+                            Text(com.repwise.app.engine.OfficialTips.text(u.tip) ?: u.english, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { toggle(u.tip, true) }) { Text(tr("Skip")) }
+                    }
+                }
+                if (t.skipped.isNotEmpty()) {
+                    Text(tr("Skipped"), style = MaterialTheme.typography.labelLarge)
+                    t.skipped.forEach { n ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Tip {0}", n), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { toggle(n, false) }) { Text(tr("Undo")) }
+                        }
+                    }
+                }
+                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
+    )
+}
+

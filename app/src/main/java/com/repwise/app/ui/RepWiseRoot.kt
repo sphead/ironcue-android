@@ -174,6 +174,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // The live workout uses the dark "focus mode"; everything else is light.
     val focusMode = route == Tab.WORKOUT.route && active != null
     var showHistory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showInvite by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val showTabs = route in Tab.entries.map { it.route }
     // An invite link was opened: go to Together, where the join prompt waits.
     val pendingJoin = vm.partnerState.collectAsStateWithLifecycle().value.pendingCode
@@ -322,6 +323,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onRetakeHealthCheck = { nav.navigate(ROUTE_HEALTH_CHECK) },
                     onDeleteAll = { vm.deleteAllData(context) },
                     onOpenPro = { nav.navigate(ROUTE_PRO) },
+                    onInvite = { showInvite = true },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
                 )
@@ -340,6 +342,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     }
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
+    if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
     }
     val celebration by vm.celebration.collectAsStateWithLifecycle()
     val socialProfile by vm.socialProfile.collectAsStateWithLifecycle()

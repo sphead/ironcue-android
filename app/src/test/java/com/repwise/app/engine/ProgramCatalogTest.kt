@@ -161,7 +161,8 @@ class ProgramCatalogTest {
 
     @Test fun trialIsFiveWorkoutsOnOneProgram() {
         val day = 24L * 3_600_000
-        assertTrue(ProgramCatalog.canStartTrial(ul, pro = false, trial = null))
+        // New trials come from the store (1 week of Pro); old in-app trials keep running.
+        assertFalse(ProgramCatalog.canStartTrial(ul, pro = false, trial = null))
         assertFalse(ProgramCatalog.canStartTrial(ppl, pro = false, trial = null))   // free anyway
         assertFalse(ProgramCatalog.canStartTrial(ul, pro = true, trial = null))
         val t = ProgramTrial(ul.id, 0)

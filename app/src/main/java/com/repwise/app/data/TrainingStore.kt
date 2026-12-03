@@ -141,6 +141,21 @@ class TrainingStore(context: Context) {
         get() = prefs.getLong("activity_seen", 0L)
         set(v) { prefs.edit().putLong("activity_seen", v).apply() }
 
+    /** Joined with an invite code and not qualified yet: workouts are timed by the server. */
+    var invitePending: Boolean
+        get() = prefs.getBoolean("invite_pending", false)
+        set(v) { prefs.edit().putBoolean("invite_pending", v).apply() }
+
+    /** "workoutId:token" for the workout the server is timing (invite check). */
+    var inviteWorkout: String?
+        get() = prefs.getString("invite_workout", null)
+        set(v) { prefs.edit().putString("invite_workout", v).apply() }
+
+    /** "Pick 3 people to follow" was shown (once, after creating a public profile). */
+    var pickToFollowShown: Boolean
+        get() = prefs.getBoolean("pick_follow_shown", false)
+        set(v) { prefs.edit().putBoolean("pick_follow_shown", v).apply() }
+
     /** Week (Monday-based number) whose plan card was dismissed. */
     var planSeenWeek: Long
         get() = prefs.getLong("plan_seen_week", Long.MIN_VALUE)

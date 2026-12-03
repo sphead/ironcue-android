@@ -1113,6 +1113,7 @@ class MainViewModel(
     fun finishWorkout(onDone: () -> Unit) = viewModelScope.launch {
         activeWorkout.value?.let { w ->
             val done = activeSets.value.filter { it.completed }
+            inviteWorkoutFinished(w.id, done.size)
             val names = exercises.value.associate { it.id to it.name }
             val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
             val history = RepWiseRepository.toLogged(completedRows.value)
@@ -1300,6 +1301,62 @@ class MainViewModel(
             week, p.daysPerWeek, balance, block, pv?.program?.name, pv?.progress, st,
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // ---------------------------------------------------------------- invite a friend
+
+    private val _invite = MutableStateFlow<com.repwise.app.auth.IroncueApi.InviteInfo?>(null)
+    val invite: StateFlow<com.repwise.app.auth.IroncueApi.InviteInfo?> = _invite.asStateFlow()
+
+    /** Loads your code and progress; also tells the app whether to have workouts timed for an invite. */
+    suspend fun loadInvite(): com.repwise.app.auth.IroncueApi.Result<com.repwise.app.auth.IroncueApi.InviteInfo> {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.invite(it) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) applyInvite(r.value)
+        return r
+    }
+
+    suspend fun claimInvite(code: String): com.repwise.app.auth.IroncueApi.Result<com.repwise.app.auth.IroncueApi.InviteInfo> {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.claimInvite(it, code) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) applyInvite(r.value)
+        return r
+    }
+
+    private fun applyInvite(i: com.repwise.app.auth.IroncueApi.InviteInfo) {
+        _invite.value = i
+        training?.invitePending = i.joined?.qualified == false
+    }
+
+    /** A workout started while an invite is pending: the server notes the time (the phone's clock isn't trusted). */
+    private fun inviteWorkoutStarted(workoutId: Long) = viewModelScope.launch {
+        if (training?.invitePending != true) return@launch
+        if (training.inviteWorkout?.substringBefore(':') == workoutId.toString()) return@launch
+        val r = withAccount { com.repwise.app.auth.IroncueApi.inviteStart(it) }
+        val token = (r as? com.repwise.app.auth.IroncueApi.Result.Ok)?.value
+        if (token == null) { if (r is com.repwise.app.auth.IroncueApi.Result.Ok) training.invitePending = false; return@launch }
+        training.inviteWorkout = "$workoutId:$token"
+    }
+
+    /** The workout finished: send the set count; the server decides whether it counts. */
+    private fun inviteWorkoutFinished(workoutId: Long, sets: Int) = viewModelScope.launch {
+        val saved = training?.inviteWorkout ?: return@launch
+        if (saved.substringBefore(':') != workoutId.toString()) return@launch
+        training.inviteWorkout = null
+        val r = withAccount { com.repwise.app.auth.IroncueApi.inviteFinish(it, saved.substringAfter(':'), sets) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok && r.value.qualified) {
+            training.invitePending = false
+            loadInvite()
+        }
+    }
+
+    // A new active workout while an invite is pending: ask the server to time it.
+    init {
+        viewModelScope.launch { if (accounts?.sessionToken != null) runCatching { loadInvite() } }
+        viewModelScope.launch {
+            activeWorkout.map { it?.id }.distinctUntilChanged().collect { id -> if (id != null) inviteWorkoutStarted(id) }
+        }
+    }
+
+    fun shouldShowPickToFollow(): Boolean = training?.pickToFollowShown != true
+    fun markPickToFollowShown() { training?.pickToFollowShown = true }
 
     fun dismissWeekPlan() {
         val w = weekPlan.value?.week ?: return

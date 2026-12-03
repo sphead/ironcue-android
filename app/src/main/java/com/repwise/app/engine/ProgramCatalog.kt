@@ -463,8 +463,12 @@ object ProgramCatalog {
     /** Free workouts left in the trial (0 when over). */
     fun trialWorkoutsLeft(trial: ProgramTrial?): Int = trial?.let { (TRIAL_WORKOUTS - it.workouts).coerceAtLeast(0) } ?: 0
 
-    /** The trial can be used once, on any Pro program. */
-    fun canStartTrial(program: TrainingProgram, pro: Boolean, trial: ProgramTrial?): Boolean = !pro && !program.free && trial == null
+    /**
+     * No new in-app program trials: the store's 1-week free trial of Pro replaces them. A trial already started
+     * on an older version keeps running until its 5 workouts (or 60 days) are used up.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun canStartTrial(program: TrainingProgram, pro: Boolean, trial: ProgramTrial?): Boolean = false
 
     /**
      * Free users preview a Pro program: the first day in full; the other days only by name and number

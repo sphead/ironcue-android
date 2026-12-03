@@ -270,7 +270,7 @@ private fun pctChange(now: Double, before: Double): String {
 }
 
 @Composable
-private fun WeeklyReviewCard(r: WeeklyReview) {
+internal fun WeeklyReviewCard(r: WeeklyReview) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Your week in review"), style = MaterialTheme.typography.titleMedium)
@@ -311,7 +311,7 @@ private fun WeeklyReviewCard(r: WeeklyReview) {
 }
 
 @Composable
-private fun ForecastText(f: Forecast) {
+internal fun ForecastText(f: Forecast) {
     val rate = String.format(Locale.US, "%+.1f", Units.toDisplay(f.kgPerWeek)) + " " + Units.label
     val text = when {
         f.flat -> tr("Trend is flat. If it stays this way the coach will deload; you can also swap to a variation for a few weeks.")

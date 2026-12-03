@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -829,6 +830,11 @@ class MainViewModel(
         val days = (p as? ProfileLoad.Ready)?.profile?.daysPerWeek ?: return@combine null
         com.repwise.app.engine.WeekGoal.compute(sets, days, System.currentTimeMillis())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Every record you've set, newest first (Progress → Records). */
+    val recordHistory: StateFlow<List<com.repwise.app.engine.DatedRecord>> = combine(loggedSets, localizedExercises) { sets, exs ->
+        com.repwise.app.engine.RecordHistory.compute(sets, exs.associate { it.id to it.name }, timedIds())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Exercise id → muscle, for the muscle-balance donut. */
     val muscleOf: StateFlow<Map<Long, com.repwise.app.model.Muscle>> = repo.exercises

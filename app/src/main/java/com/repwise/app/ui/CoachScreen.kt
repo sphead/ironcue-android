@@ -37,6 +37,12 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -114,6 +120,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
     val shareChoice by com.repwise.app.telemetry.Telemetry.choice.collectAsStateWithLifecycle()
     val allExercises by vm.exercises.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
     var aboutId by remember { mutableStateOf<Long?>(null) }
     aboutId?.let { id -> allExercises.firstOrNull { it.id == id }?.let { ExercisePage(vm, it) { aboutId = null } } }
 
@@ -174,27 +181,35 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             else if (shareChoice == null && active == null) {
                 item { ShareUsageCard() }
             }
-            item {
-                TodayHero(
-                    plan = p,
-                    inProgress = active != null,
-                    goal = weekGoal,
-                    onStart = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
-                )
+            item(key = "week-strip") {
+                val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
+                WeekStripRow(strip, weekGoal)
             }
-            if (editable) item {
-                // Adjust today: replaces the old chat bubbles ("I'm feeling off today").
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    QuickReply("⏱ " + (if (minutes == null) tr("Time") else tr("{0} min", minutes)), selected = minutes != null) { timeDialog = true }
-                    QuickReply("😮‍💨 " + tr("Feeling off"), selected = choices.feelingOff) { vm.setFeelingOff(!choices.feelingOff) }
-                    QuickReply(
-                        "🚫 " + if (choices.avoid.isEmpty()) tr("Avoid an area")
-                        else tr("Avoiding: {0}", choices.avoid.joinToString(", ") { it.label.lowercase() }),
-                        selected = choices.avoid.isNotEmpty(),
-                    ) { avoidDialog = true }
+            item {
+                TodayCard(
+                    plan = p,
+                    program = programView,
+                    note = greeting(p, minutes).trim(),
+                    inProgress = active != null,
+                ) {
+                    if (editable) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AdjustChip(Icons.Filled.Timer, if (minutes == null) tr("Time") else tr("{0} min", minutes), selected = minutes != null) { timeDialog = true }
+                            AdjustChip(Icons.Filled.Bedtime, tr("Feeling tired"), selected = choices.feelingOff) { vm.setFeelingOff(!choices.feelingOff) }
+                            AdjustChip(
+                                Icons.Filled.Block,
+                                if (choices.avoid.isEmpty()) tr("Avoid an area")
+                                else tr("Avoiding: {0}", choices.avoid.joinToString(", ") { it.label.lowercase() }),
+                                selected = choices.avoid.isNotEmpty(),
+                            ) { avoidDialog = true }
+                        }
+                    }
                 }
             }
             warnings.forEach { w -> item { NoteCard(warning = true) { Text(w) } } }
+            if (p.items.isNotEmpty()) item {
+                Text(tr("THE PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 4.dp))
+            }
             item {
                 PlanCard(
                     items = p.items,
@@ -205,17 +220,18 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     onAbout = { aboutId = it },
                 )
             }
-            // One coach note: why today looks like this. The rest behind "More".
-            item {
+            // The rest of the coach's notes, behind "More".
+            if (others.isNotEmpty() || p.items.isNotEmpty()) item {
                 NoteCard {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(tr("COACH'S NOTE"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                        Text(greeting(p, minutes).trim())
                         if (moreNotes) {
                             others.forEach { Text(it) }
                             if (p.items.isNotEmpty()) Text(tr("Tap an exercise to see why I picked it, or to tell me it's too heavy or too light."), color = Brand.Muted)
+                        } else {
+                            Text(tr("Tap an exercise to see why I picked it, or to tell me it's too heavy or too light."), color = Brand.Muted, maxLines = 2)
                         }
-                        if (others.isNotEmpty() || p.items.isNotEmpty()) {
+                        if (others.isNotEmpty()) {
                             Text(
                                 if (moreNotes) tr("Less") else tr("More"),
                                 Modifier.clickable { moreNotes = !moreNotes }.padding(vertical = 4.dp),
@@ -223,6 +239,28 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                             )
                         }
                     }
+                }
+            }
+        }
+        // One Start button, always in reach.
+        Surface(color = Brand.Page) {
+            Column {
+                HorizontalDivider(color = Brand.Line)
+                Button(
+                    onClick = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
+                    enabled = active != null || p.items.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Brand.Blue, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(56.dp),
+                ) {
+                    Text(
+                        when {
+                            active != null -> tr("Continue workout")
+                            p.items.isEmpty() -> tr("Rest day")
+                            else -> tr("Start workout")
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
             }
         }
@@ -345,54 +383,91 @@ private fun greeting(p: WorkoutPlan, minutes: Int?): String {
     }
 }
 
-// ------------------------------------------------------------------ today hero (layout A)
+// ------------------------------------------------------------------ today (week strip + today card)
 
-/** Big blue card at the top of the Coach: what's on today, this week's goal ring, and one Start button. */
+/** Monday to Sunday: a green dot for each day you trained, today in blue. */
 @Composable
-private fun TodayHero(plan: WorkoutPlan, inProgress: Boolean, goal: com.repwise.app.engine.WeekGoal?, onStart: () -> Unit) {
-    Surface(shape = RoundedCornerShape(22.dp), color = Brand.Blue) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (inProgress) tr("IN PROGRESS") else tr("TODAY · ABOUT {0} MIN", plan.estimatedMinutes),
-                        style = MaterialTheme.typography.labelSmall, color = Color(0xFFC9DAFF),
-                    )
-                    Text(
-                        if (plan.items.isEmpty()) tr("Rest day") else plan.title,
-                        style = MaterialTheme.typography.headlineSmall, color = Color.White,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        plan.day.muscles.take(3).forEach { m ->
-                            Text(
-                                m.label,
-                                Modifier.background(Color(0x33FFFFFF), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
-                                style = MaterialTheme.typography.labelMedium, color = Color.White,
-                            )
-                        }
-                    }
-                }
-                if (goal != null) {
-                    GoalRing(goal.progress, 84.dp, 9.dp, track = Color(0x40FFFFFF), color = Color.White) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("${goal.workouts}/${goal.target}", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                            Text(tr("this week"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFC9DAFF))
-                        }
+private fun WeekStripRow(days: List<com.repwise.app.engine.StripDay>, goal: com.repwise.app.engine.WeekGoal?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (goal != null) {
+            Text(
+                if (goal.done) tr("Weekly goal reached. Anything extra is a bonus.") else tr("{0} of {1} workouts this week", goal.workouts, goal.target),
+                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+            )
+        }
+        Row(Modifier.fillMaxWidth()) {
+            days.forEach { d ->
+                val today = d.state == com.repwise.app.engine.StripState.TODAY || d.state == com.repwise.app.engine.StripState.TODAY_DONE
+                val trained = d.state == com.repwise.app.engine.StripState.DONE || d.state == com.repwise.app.engine.StripState.TODAY_DONE
+                val desc = d.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale(com.repwise.app.engine.I18n.lang)) +
+                    (if (trained) ", " + tr("trained") else "") + (if (today) ", " + tr("today") else "")
+                Column(
+                    Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = desc },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(d.letter, style = MaterialTheme.typography.labelMedium, color = if (today) Brand.Ink else Brand.Muted, fontWeight = if (today) FontWeight.Bold else null)
+                    val dot = Modifier.size(12.dp).clip(CircleShape)
+                    when {
+                        trained && today -> Box(dot.background(Brand.Up).border(2.dp, Brand.Blue, CircleShape))
+                        trained -> Box(dot.background(Brand.Up))
+                        today -> Box(dot.background(Brand.Blue))
+                        else -> Box(dot.border(1.5.dp, Brand.Line, CircleShape))
                     }
                 }
             }
-            if (goal != null && goal.done) {
-                Text(tr("Weekly goal reached. Anything extra is a bonus."), style = MaterialTheme.typography.bodySmall, color = Color(0xFFDBE6FF))
+        }
+    }
+}
+
+/** Today's workout in one card: what, how long, why, and the three quick changes. */
+@Composable
+private fun TodayCard(
+    plan: WorkoutPlan,
+    program: com.repwise.app.ProgramView?,
+    note: String,
+    inProgress: Boolean,
+    chips: @Composable () -> Unit,
+) {
+    Surface(shape = RoundedCornerShape(22.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val label = when {
+                inProgress -> tr("IN PROGRESS")
+                program != null && !program.locked && program.progress.weeks != null ->
+                    tr("{0} · WEEK {1} OF {2}", program.program.name.uppercase(), program.progress.week, program.progress.weeks)
+                program != null && !program.locked -> program.program.name.uppercase()
+                else -> tr("TODAY")
             }
-            Button(
-                onClick = onStart,
-                enabled = inProgress || plan.items.isNotEmpty(),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.Blue),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) {
-                Text(if (inProgress) tr("Continue workout") else tr("Start workout"), style = MaterialTheme.typography.titleMedium)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Brand.BlueInk)
+            Text(if (plan.items.isEmpty()) tr("Rest day") else plan.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            if (plan.items.isNotEmpty()) {
+                Text(
+                    listOf(
+                        tr("{0} min", plan.estimatedMinutes),
+                        if (plan.items.size == 1) tr("1 exercise") else tr("{0} exercises", plan.items.size),
+                        plan.day.muscles.take(2).joinToString(tr(" and ")) { it.label },
+                    ).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk,
+                )
             }
+            if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodyMedium)
+            chips()
+        }
+    }
+}
+
+/** A quick change to today's plan (icon + words, 44 dp tall). */
+@Composable
+private fun AdjustChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) Brand.Blue else Brand.Card,
+        border = BorderStroke(1.dp, if (selected) Brand.Blue else Brand.BlueBorder),
+        modifier = Modifier.heightIn(min = 44.dp).semantics { this.selected = selected },
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, contentDescription = null, tint = if (selected) Color.White else Brand.BlueInk, modifier = Modifier.size(18.dp))
+            Text(label, color = if (selected) Color.White else Brand.BlueInk, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

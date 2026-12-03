@@ -1,0 +1,71 @@
+package com.repwise.app.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+
+class RedesignTest {
+    private val zone = ZoneId.of("America/Toronto")
+    private fun at(y: Int, m: Int, d: Int, h: Int = 10) = LocalDate.of(y, m, d).atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+
+    @Test fun weekStripMarksTrainedDaysAndToday() {
+        // Thursday 3 Dec 2026; trained Monday and Wednesday, and last week (ignored).
+        val strip = WeekStrip.compute(listOf(at(2026, 11, 30), at(2026, 12, 2), at(2026, 11, 26)), at(2026, 12, 3, 9), zone, Locale.ENGLISH)
+        assertEquals(7, strip.size)
+        assertEquals(LocalDate.of(2026, 11, 30), strip[0].date)
+        assertEquals(listOf(StripState.DONE, StripState.PAST, StripState.DONE, StripState.TODAY, StripState.FUTURE, StripState.FUTURE, StripState.FUTURE), strip.map { it.state })
+        assertEquals("M", strip[0].letter)
+        val trainedToday = WeekStrip.compute(listOf(at(2026, 12, 3, 7)), at(2026, 12, 3, 9), zone, Locale.ENGLISH)
+        assertEquals(StripState.TODAY_DONE, trainedToday[3].state)
+        // Sunday: the week still starts on Monday.
+        val sunday = WeekStrip.compute(emptyList(), at(2026, 12, 6, 20), zone, Locale.ENGLISH)
+        assertEquals(LocalDate.of(2026, 11, 30), sunday[0].date)
+        assertEquals(StripState.TODAY, sunday[6].state)
+    }
+
+    @Test fun recordHistoryMatchesDetectWorkoutByWorkout() {
+        val rnd = java.util.Random(7)
+        val rows = mutableListOf<LoggedSet>()
+        var t = at(2026, 1, 1)
+        for (w in 1..40L) {
+            t += 2 * 86_400_000L
+            for (ex in 1..5L) {
+                if (rnd.nextInt(3) == 0) continue
+                repeat(1 + rnd.nextInt(3)) {
+                    val weight = if (ex == 4L || ex == 5L) 0.0 else (40 + rnd.nextInt(30)).toDouble()
+                    rows += LoggedSet(ex, w, weight, 3 + rnd.nextInt(10), rnd.nextInt(4), t)
+                }
+            }
+        }
+        val names = (1..5L).associateWith { "E$it" }
+        val timed = setOf(5L)
+        val expected = mutableListOf<Pair<Long, PersonalRecord>>()
+        rows.groupBy { it.workoutId }.toSortedMap().forEach { (wid, sets) ->
+            val before = rows.filter { it.workoutId < wid }
+            Records.detect(sets, before, names, timed).forEach { expected += wid to it }
+        }
+        val got = RecordHistory.compute(rows, names, timed)
+        assertEquals(expected.size, got.size)
+        val norm = { r: PersonalRecord -> "${r.exerciseId}|${r.kind}|${"%.3f".format(r.value)}|${"%.3f".format(r.previous)}" }
+        assertEquals(expected.map { "${it.first}|${norm(it.second)}" }.sorted(), got.map { "${it.workoutId}|${norm(it.record)}" }.sorted())
+        assertTrue(got.zipWithNext().all { (a, b) -> a.at >= b.at })
+    }
+
+    @Test fun bodyMapCoversEveryProgramAndGoal() {
+        ProgramCatalog.all.forEach { p ->
+            val lv = BodyMap.levels(p.id)
+            assertEquals(BodyArea.entries.size, lv.size)
+            assertTrue(p.id, lv.values.any { it > 0 })
+        }
+        val inGoals = BodyMap.goals.flatMap { it.programIds }.toSet()
+        ProgramCatalog.all.forEach { assertTrue("${it.id} has a goal", it.id in inGoals) }
+        BodyMap.goals.flatMap { it.programIds }.forEach { assertTrue(it, ProgramCatalog.byId(it) != null) }
+        assertTrue(BodyMap.backFirst(BodyMap.levels("glute_focus")))
+        assertTrue(!BodyMap.backFirst(BodyMap.levels("arms_shoulders")))
+        assertEquals(null, BodyMap.mainText(BodyMap.levels("first_steps")))
+        assertEquals("Glutes, Back of legs", BodyMap.mainText(BodyMap.levels("glute_focus")))
+    }
+}

@@ -173,7 +173,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val context = LocalContext.current
     // The live workout uses the dark "focus mode"; everything else is light.
     val focusMode = route == Tab.WORKOUT.route && active != null
-    var showHistory by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showInvite by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val showTabs = route in Tab.entries.map { it.route }
     // An invite link was opened: go to Together, where the join prompt waits.
@@ -249,7 +248,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 key(useLbs) {
                     WorkoutScreen(
                         vm = vm,
-                        onFinished = { showHistory = true; nav.switchTab(Tab.STATS.route) },
+                        onFinished = { nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.COACH.route) },
                         onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
                     )
@@ -257,24 +256,25 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
             composable(Tab.STATS.route) {
                 key(useLbs) {
-                    // Progress: Stats | History in one tab.
-                    Column(Modifier.fillMaxSize()) {
-                        TopAppBar(
-                            title = { Text(tr("Progress")) },
-                            actions = {
-                                Row(Modifier.padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilterChip(selected = !showHistory, onClick = { showHistory = false }, label = { Text(tr("Stats")) })
-                                    FilterChip(selected = showHistory, onClick = { showHistory = true }, label = { Text(tr("History")) })
-                                }
-                                AccountButton({ nav.navigate(ROUTE_ACCOUNT) })
-                            },
-                            windowInsets = WindowInsets(0, 0, 0, 0),
-                        )
-                        if (showHistory) HistoryScreen(vm, onOpenWorkout = { nav.navigate("workout/$it") }, header = false)
-                        else StatsScreen(vm, onOpenPro = { nav.navigate(ROUTE_PRO) }, onOpenBody = { nav.navigate(ROUTE_BODY) }, header = false)
-                    }
+                    ProgressHome(
+                        vm,
+                        onOpen = { nav.navigate(it) },
+                        onOpenBody = { nav.navigate(ROUTE_BODY) },
+                        onOpenWorkout = { nav.navigate("workout/$it") },
+                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                    )
                 }
             }
+            composable(ProgressRoutes.STRENGTH) { key(useLbs) { ProgressStrengthScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
+            composable(ProgressRoutes.MUSCLES) { ProgressMusclesScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) }
+            composable(ProgressRoutes.RECORDS) {
+                key(useLbs) {
+                    ProgressRecordsScreen(vm, onBack = { nav.popBackStack() }, onOpenWorkout = { nav.navigate("workout/$it") }, onOpenBadges = { nav.navigate(ProgressRoutes.BADGES) })
+                }
+            }
+            composable(ProgressRoutes.GOALS) { key(useLbs) { ProgressGoalsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
+            composable(ProgressRoutes.BADGES) { key(useLbs) { ProgressBadgesScreen(vm, onBack = { nav.popBackStack() }) } }
+            composable(ProgressRoutes.HISTORY) { key(useLbs) { ProgressHistoryScreen(vm, onBack = { nav.popBackStack() }, onOpenWorkout = { nav.navigate("workout/$it") }) } }
             composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PLATES) { key(useLbs) { PlateCalculatorScreen(onBack = { nav.popBackStack() }) } }
             composable(ROUTE_PRO) { ProScreen(vm, onBack = { nav.popBackStack() }) }

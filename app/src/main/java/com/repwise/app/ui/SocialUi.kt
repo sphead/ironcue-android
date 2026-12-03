@@ -52,6 +52,8 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -137,7 +139,7 @@ private fun <T> Result<T>.problem(): String? = when (this) {
 
 // ---------------------------------------------------------------- the Community tab (Feed · Boards · Challenges · Crew)
 
-private enum class Section(val labelEn: String) { FEED("Feed"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew") }
+private enum class Section(val labelEn: String) { HOME("Community"), FEED("Feed"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew") }
 
 private val AVATAR_COLORS = listOf(
     Color(0xFF0F766E), Color(0xFF9333EA), Color(0xFFC2410C), Color(0xFFBE185D), Color(0xFFB45309), Color(0xFF2563EB), Color(0xFF4D7C0F),
@@ -189,7 +191,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
     val ps by vm.partnerState.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf(Section.FEED) }
+    var section by rememberSaveable { mutableStateOf(Section.HOME) }
     var search by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf(false) }
     var openUser by remember { mutableStateOf<String?>(null) }
@@ -202,45 +204,35 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
         if (account != null) { vm.loadSocial(); vm.loadChallenges(); vm.syncCommunity(); vm.loadActivity() }
     }
 
+    androidx.activity.compose.BackHandler(enabled = section != Section.HOME) { section = Section.HOME }
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Community"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                if (account != null) {
-                    IconButton(onClick = { inbox = true }) {
-                        BadgedBox(badge = { if (unseen > 0) Badge { Text(if (unseen > 9) "9+" else "$unseen") } }) {
-                            Icon(Icons.Filled.Notifications, tr("Activity"))
-                        }
-                    }
-                    IconButton(onClick = { editProfile = true }) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
-                            Text((profile?.displayName ?: account?.name ?: "?").take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                AccountButton(onOpenAccount)
+        Row(Modifier.padding(start = if (section == Section.HOME) 16.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (section != Section.HOME) {
+                IconButton(onClick = { section = Section.HOME }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
             }
+            Text(tr(section.labelEn), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (account != null) {
-                Surface(
-                    onClick = { search = true }, shape = RoundedCornerShape(12.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp).heightIn(min = 44.dp),
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Search, null, tint = Brand.Muted, modifier = Modifier.size(18.dp))
-                        Text(tr("Search people and routines"), color = Brand.Muted)
+                IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
+                IconButton(onClick = { inbox = true }) {
+                    BadgedBox(badge = { if (unseen > 0) Badge { Text(if (unseen > 9) "9+" else "$unseen") } }) {
+                        Icon(Icons.Filled.Notifications, if (unseen > 0) tr("Activity, {0} new", unseen) else tr("Activity"))
                     }
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Section.entries.forEach { sct ->
-                    FilterChip(selected = section == sct, onClick = { section = sct }, label = { Text(tr(sct.labelEn)) })
-                }
-            }
+            AccountButton(onOpenAccount)
         }
         Box(Modifier.weight(1f)) {
             when {
                 section == Section.CREW -> TogetherScreen(vm, onSignIn, onGoToWorkout, onPro, onOpenPrograms, embedded = true)
                 account == null -> SignedOut(onSignIn)
+                section == Section.HOME -> CommunityHome(
+                    vm,
+                    onSection = { section = it },
+                    onUser = { openUser = it },
+                    onEditProfile = { editProfile = true },
+                    onSearch = { search = true },
+                    onGoToWorkout = onGoToWorkout,
+                )
                 section == Section.FEED -> FeedSection(vm, onUser = { openUser = it }, onSetUp = { editProfile = true }, onSearch = { search = true }, onGoToWorkout = onGoToWorkout)
                 section == Section.BOARDS -> BoardsSection(vm, onUser = { openUser = it }, onSettings = { editProfile = true })
                 section == Section.CHALLENGES -> ChallengesSection(vm)
@@ -251,6 +243,146 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     if (search) SearchDialog(vm, onUser = { openUser = it }, onOpenPrograms = { search = false; onOpenPrograms() }, onDismiss = { search = false })
     if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false })
     openUser?.let { u -> UserPageDialog(vm, u, onOpenPrograms = { openUser = null; onOpenPrograms() }, onGoToWorkout = { openUser = null; onGoToWorkout() }, onDismiss = { openUser = null }) }
+}
+
+// ---------------------------------------------------------------- community home
+
+@Composable
+private fun HomeTile(label: String, title: String, sub: String?, blue: Boolean = false, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(16.dp),
+        color = if (blue) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (blue) Brand.BlueBorder else Brand.Line),
+        modifier = modifier.heightIn(min = 112.dp),
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (blue) Brand.BlueInk else Brand.Muted)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = if (blue) Brand.BlueInk else Brand.Ink, maxLines = 2)
+            sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (blue) Brand.BlueInk else Brand.Muted, maxLines = 2) }
+        }
+    }
+}
+
+/** Community home: your profile, four doors (crew, challenge, boards, people), this week's tip and the latest posts. */
+@Composable
+private fun CommunityHome(
+    vm: MainViewModel,
+    onSection: (Section) -> Unit,
+    onUser: (String) -> Unit,
+    onEditProfile: () -> Unit,
+    onSearch: () -> Unit,
+    onGoToWorkout: () -> Unit,
+) {
+    val profile by vm.socialProfile.collectAsStateWithLifecycle()
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val challenges by vm.communityChallenges.collectAsStateWithLifecycle()
+    val posts = remember { mutableStateListOf<IroncueApi.Post>() }
+    var loading by remember { mutableStateOf(true) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        loading = true
+        val r = vm.withAccount { IroncueApi.socialFeed(it, false, null) }
+        posts.clear()
+        if (r is Result.Ok) posts.addAll(r.value)
+        loading = false
+    }
+    LaunchedEffect(Unit) { vm.loadChallenges() }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "me") {
+            val p = profile
+            if (p?.public == true) {
+                Surface(onClick = { onUser(p.username) }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Avatar(p.displayName, 52)
+                        Column(Modifier.weight(1f)) {
+                            NameLine(p.displayName, p.official, MaterialTheme.typography.titleMedium, bold = true)
+                            Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            Text(tr("My profile"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
+                        }
+                        IconButton(onClick = onEditProfile) { Icon(Icons.Filled.Edit, contentDescription = tr("Edit profile"), tint = Brand.Muted) }
+                    }
+                }
+            } else {
+                Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tr("Share your workouts with the community"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
+                        Text(tr("Pick a username to post workouts and follow people. Your profile stays off until you turn it on, and you choose every post."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
+                        Button(onClick = onEditProfile, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Set up my profile")) }
+                    }
+                }
+            }
+        }
+        if (profile?.official == true) item(key = "official") { OfficialToolsCard(vm, onPosted = { reload++ }) }
+        item(key = "tiles") {
+            val crew = ps.crew
+            val main = challenges?.list?.firstOrNull { it.kind == "workouts" } ?: challenges?.list?.firstOrNull()
+            val local = remember(challenges) { vm.monthProgress() }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeTile(
+                        tr("Crew"),
+                        when {
+                            ps.liveAvailable != null -> tr("Training now")
+                            crew != null -> if (crew.members.size == 1) tr("Just you so far") else tr("{0} members", crew.members.size)
+                            else -> tr("Train together")
+                        },
+                        if (ps.liveAvailable != null) tr("Tap to join live") else if (crew == null) tr("Up to 6 people") else null,
+                        blue = true, modifier = Modifier.weight(1f),
+                    ) { onSection(Section.CREW) }
+                    HomeTile(
+                        tr("Challenge"),
+                        main?.let { c -> if (c.joined) "${(local[c.kind] ?: c.progress).coerceAtMost(c.target)} / ${c.target}" else challengeTitle(c.kind, c.target) } ?: tr("This month"),
+                        main?.let { c -> if (c.joined) challengeTitle(c.kind, c.target) else tr("Not joined yet") },
+                        modifier = Modifier.weight(1f),
+                    ) { onSection(Section.CHALLENGES) }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeTile(tr("Boards"), tr("Most consistent"), tr("Biggest improvers"), modifier = Modifier.weight(1f)) { onSection(Section.BOARDS) }
+                    HomeTile(tr("Find people"), tr("Same program, same gym"), null, modifier = Modifier.weight(1f), onClick = onSearch)
+                }
+            }
+        }
+        val tip = posts.firstOrNull { it.kind == "tip" && it.official }
+        tip?.let { t ->
+            item(key = "tip") {
+                Surface(onClick = { onUser(t.username) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OfficialBadge(14)
+                            Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                        }
+                        Text(t.tip?.let { com.repwise.app.engine.OfficialTips.text(it) } ?: tr("Update Ironcue to see this tip."), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(com.repwise.app.engine.OfficialTips.disclaimer, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                }
+            }
+        }
+        item(key = "latest-head") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("LATEST FROM PEOPLE YOU FOLLOW"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.weight(1f))
+                TextButton(onClick = { onSection(Section.FEED) }) { Text(tr("See all")) }
+            }
+        }
+        val latest = posts.filter { it.kind == "workout" }.take(3)
+        when {
+            loading && posts.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+            latest.isEmpty() -> item {
+                Text(tr("Follow people from Discover to see their workouts here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            }
+            else -> items(latest, key = { "p" + it.id }) { p ->
+                Row(
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { onUser(p.username) }.heightIn(min = 56.dp).padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Avatar(p.displayName, 36)
+                    Column(Modifier.weight(1f)) {
+                        NameLine(p.displayName, p.official, MaterialTheme.typography.titleSmall)
+                        Text(storyLine(p.workout), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

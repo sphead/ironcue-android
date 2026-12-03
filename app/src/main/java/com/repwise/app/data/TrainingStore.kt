@@ -141,6 +141,11 @@ class TrainingStore(context: Context) {
         get() = prefs.getLong("activity_seen", 0L)
         set(v) { prefs.edit().putLong("activity_seen", v).apply() }
 
+    /** Week (Monday-based number) whose plan card was dismissed. */
+    var planSeenWeek: Long
+        get() = prefs.getLong("plan_seen_week", Long.MIN_VALUE)
+        set(v) { prefs.edit().putLong("plan_seen_week", v).apply() }
+
     /** Personal records set in a month ("2026-12"), for the monthly records challenge. */
     fun monthRecords(month: String): Int = prefs.getInt("records_$month", 0)
     fun addMonthRecords(month: String, n: Int) { prefs.edit().putInt("records_$month", monthRecords(month) + n).apply() }

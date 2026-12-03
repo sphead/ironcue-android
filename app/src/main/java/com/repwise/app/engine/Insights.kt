@@ -24,7 +24,16 @@ data class LoggedSet(
 // Weekly streaks (forgiving: weeks, not days)
 // ============================================================================
 
-data class Streak(val weeks: Int, val best: Int, val thisWeek: Int, val target: Int) {
+data class Streak(
+    val weeks: Int,
+    val best: Int,
+    val thisWeek: Int,
+    val target: Int,
+    /** Missed weeks inside the current streak that a monthly rest week covered (Monday-based week numbers). */
+    val restWeeks: List<Long> = emptyList(),
+    /** Last week was covered by this month's rest week: tell the user their streak is safe. */
+    val restWeekLastWeek: Boolean = false,
+) {
     val thisWeekDone: Boolean get() = thisWeek >= target
 }
 
@@ -33,9 +42,16 @@ object Streaks {
     fun weekIndex(t: Long, offsetMs: (Long) -> Long = { TimeZone.getDefault().getOffset(it).toLong() }): Long =
         Math.floorDiv(Math.floorDiv(t + offsetMs(t), DAY) + 3, 7L)
 
+    /** Calendar month (year * 12 + month) of a week's Monday. */
+    fun monthOfWeek(week: Long): Int = java.time.LocalDate.ofEpochDay(week * 7 - 3).let { it.year * 12 + it.monthValue }
+
     /**
      * A week counts when you hit your weekly target (your training days, at least 1).
      * The current week never breaks the streak while it's still running.
+     *
+     * Streak protection: one missed week per calendar month (the month its Monday falls in) is a rest week. It keeps
+     * the streak alive without adding to it. It's used automatically, only inside a streak (never two missed weeks
+     * in a row), and it's worked out from your history alone, so every phone agrees.
      */
     fun compute(
         workoutTimes: List<Long>,
@@ -47,19 +63,35 @@ object Streaks {
         val perWeek = workoutTimes.groupingBy { weekIndex(it, offsetMs) }.eachCount()
         val current = weekIndex(now, offsetMs)
         val thisWeek = perWeek[current] ?: 0
-        var streak = 0
-        var w = current - 1
-        while ((perWeek[w] ?: 0) >= goal) { streak++; w-- }
-        if (thisWeek >= goal) streak++
-        // Best streak ever.
-        var best = 0
         var run = 0
-        if (perWeek.isNotEmpty()) {
-            for (wk in perWeek.keys.min()..current) {
-                if ((perWeek[wk] ?: 0) >= goal) { run++; best = max(best, run) } else if (wk != current) run = 0
+        var best = 0
+        var restInRun = mutableListOf<Long>()
+        val usedMonths = HashSet<Int>()
+        var lastWasRest = false
+        val first = perWeek.keys.filter { it <= current }.minOrNull()
+        if (first != null) {
+            for (w in first until current) {
+                if ((perWeek[w] ?: 0) >= goal) {
+                    run++
+                    lastWasRest = false
+                } else if (run > 0 && !lastWasRest && usedMonths.add(monthOfWeek(w))) {
+                    restInRun.add(w)
+                    lastWasRest = true
+                } else {
+                    run = 0
+                    restInRun = mutableListOf()
+                    lastWasRest = false
+                }
+                best = max(best, run)
             }
         }
-        return Streak(streak, max(best, streak), thisWeek, goal)
+        if (thisWeek >= goal) run++
+        best = max(best, run)
+        return Streak(
+            weeks = run, best = best, thisWeek = thisWeek, target = goal,
+            restWeeks = if (run > 0) restInRun.toList() else emptyList(),
+            restWeekLastWeek = run > 0 && (current - 1) in restInRun,
+        )
     }
 }
 

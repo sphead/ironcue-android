@@ -1,6 +1,7 @@
 package com.repwise.app.ui
 
 import android.content.Context
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -78,7 +79,7 @@ object WorkoutViewPrefs {
 }
 
 /** A short message with an Undo button at the bottom of the workout screen. */
-data class UndoBar(val message: String, val undo: () -> Unit, val key: Long = System.nanoTime())
+data class UndoBar(val message: String, val undo: () -> Unit, val key: Long = System.nanoTime(), val showUndo: Boolean = true)
 
 private fun effortLabel(rir: Int?): String = when (rir) {
     null -> ""
@@ -173,6 +174,8 @@ fun ChecklistBody(
         val target = first.targetWeightKg ?: first.weightKg.takeIf { it > 0 }
         val warmups = if (ex != null && block.none { it.completed }) Warmups.forExercise(ex.toInfo(), target) else emptyList()
         var menuOpen by remember(first.exerciseOrder) { mutableStateOf(false) }
+        // "Too heavy today": only for weighted exercises with sets still to do.
+        val canLighten = ex != null && !isTimed(ex) && block.any { !it.completed && ((it.targetWeightKg ?: 0.0) > 0 || it.weightKg > 0) }
 
         Surface(
             shape = RoundedCornerShape(18.dp), color = Focus.Card,
@@ -210,10 +213,14 @@ fun ChecklistBody(
                     if (whyFor == first.exerciseOrder) {
                         Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp))
                     }
-                    TextButton(onClick = { whyFor = if (whyFor == first.exerciseOrder) null else first.exerciseOrder }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                        Text(if (whyFor == first.exerciseOrder) tr("Hide why") else tr("Why this weight?"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TextButton(onClick = { whyFor = if (whyFor == first.exerciseOrder) null else first.exerciseOrder }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Text(if (whyFor == first.exerciseOrder) tr("Hide why") else tr("Why this weight?"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium)
+                        }
+                        if (canLighten) TooHeavyButton(vm, first.exerciseOrder, name, onBar)
                     }
                 }
+                if (notes[first.exerciseId] == null && canLighten) TooHeavyButton(vm, first.exerciseOrder, name, onBar)
                 if (warmups.isNotEmpty()) {
                     Text(
                         tr("Warm-up: {0}", warmups.joinToString(", ") { "${Units.num(it.weightKg)}×${it.reps}" }),
@@ -514,4 +521,22 @@ fun MoveSetDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
+}
+
+/** "Too heavy today": lowers the rest of today's sets for this exercise; the coach learns from it. Undo puts them back. */
+@Composable
+internal fun TooHeavyButton(vm: com.repwise.app.MainViewModel, exerciseOrder: Int, name: String, onBar: (UndoBar) -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    TextButton(
+        onClick = {
+            scope.launch {
+                val r = vm.tooHeavyToday(exerciseOrder)
+                if (r == null) onBar(UndoBar(tr("Already at the lightest step for {0}.", name), {}, showUndo = false))
+                else onBar(UndoBar(tr("{0}: {1} for the rest of today. I'll remember this.", name, Units.w(r.weightKg)), { vm.undoTooHeavy(r) }))
+            }
+        },
+        contentPadding = PaddingValues(horizontal = 0.dp),
+    ) {
+        Text(tr("Too heavy today"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium)
+    }
 }

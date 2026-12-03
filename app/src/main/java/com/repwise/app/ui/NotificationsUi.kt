@@ -120,13 +120,13 @@ fun NotificationSettingsContent() {
     var pending by remember { mutableStateOf<NotifySettings?>(null) }
     val ask = rememberPermissionAsk { granted ->
         permitted = granted
-        pending?.let { update(if (granted) it else it.copy(reminders = false, weeklyRecap = false, comeback = false)) }
+        pending?.let { update(if (granted) it else it.copy(reminders = false, weeklyRecap = false, comeback = false, weekPlan = false)) }
         pending = null
     }
     /** Turning something on asks for permission first (Android 13+). */
     fun enable(n: NotifySettings) { pending = n.copy(asked = true); ask() }
 
-    if (!permitted && (s.reminders || s.weeklyRecap || s.comeback || s.restDone)) {
+    if (!permitted && (s.reminders || s.weeklyRecap || s.comeback || s.restDone || s.weekPlan)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Notifications are turned off for Ironcue on this phone."), style = MaterialTheme.typography.bodySmall, color = Brand.Down)
             OutlinedButton(onClick = { openAppNotificationSettings(context) }) { Text(tr("Open phone settings")) }
@@ -158,6 +158,10 @@ fun NotificationSettingsContent() {
     HorizontalDivider(color = Brand.Divider)
     ToggleRow(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), s.weeklyRecap) { on ->
         if (on) enable(s.copy(weeklyRecap = true)) else update(s.copy(weeklyRecap = false))
+    }
+    HorizontalDivider(color = Brand.Divider)
+    ToggleRow(tr("Monday plan"), tr("Monday morning: your workouts for the week, and your streak"), s.weekPlan) { on ->
+        if (on) enable(s.copy(weekPlan = true)) else update(s.copy(weekPlan = false))
     }
     HorizontalDivider(color = Brand.Divider)
     ToggleRow(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.COMEBACK_DAYS), s.comeback) { on ->

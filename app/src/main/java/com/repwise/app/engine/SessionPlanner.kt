@@ -204,6 +204,22 @@ object SessionPlanner {
     }
 
     /**
+     * "Machine busy": the [n] best alternatives from [options] (already filtered by swapOptions). Same movement and
+     * muscle first; then lifts you've done before (so your own numbers carry over), then a different piece of
+     * equipment (the busy one is likely the problem), then the original library over the extra exercises.
+     * [timesDone]: exerciseId → how many workouts you've logged it in.
+     */
+    fun bestSwaps(ex: ExerciseInfo, options: List<ExerciseInfo>, timesDone: Map<Long, Int>, n: Int = 3): List<ExerciseInfo> {
+        fun score(o: ExerciseInfo): Int =
+            (if (o.pattern == ex.pattern) 8 else 0) + (if (o.muscle == ex.muscle) 4 else 0) +
+                (if ((timesDone[o.id] ?: 0) > 0) 2 else 0) + (if (o.gear != ex.gear) 1 else 0) + (if (!o.extra) 1 else 0)
+        // sortedByDescending is stable, so equal scores keep the library order.
+        return options.filter { it.muscle == ex.muscle || it.pattern == ex.pattern }
+            .sortedByDescending { score(it) * 1000 + minOf(999, timesDone[it.id] ?: 0) }
+            .take(n)
+    }
+
+    /**
      * Converts a working weight between two exercises of the same pattern using typical
      * load ratios, rounded down ~5% to be safe. Returns null when no sensible conversion
      * exists (different pattern, or bodyweight → weighted), so the user picks the weight.

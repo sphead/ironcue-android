@@ -90,7 +90,7 @@ data class SessionChoices(
     val language: String = "",
 )
 
-data class SwapChoice(val exercise: ExerciseInfo, val preview: String)
+data class SwapChoice(val exercise: ExerciseInfo, val preview: String, val best: Boolean = false)
 
 data class GoalView(val goal: StrengthGoal, val name: String, val status: GoalStatus)
 
@@ -891,14 +891,53 @@ class MainViewModel(
         viewModelScope.launch { repo.addFeedback(exerciseId, kind) }
     }
 
+    /** What a "Too heavy today" tap changed, so it can be undone. */
+    data class TooHeavyResult(val weightKg: Double, val before: List<SetEntity>, val feedbackId: Long)
+
+    /**
+     * "Too heavy today" during a workout: the rest of this exercise's sets today go one step lighter (about 5%,
+     * at least one plate/dumbbell step), and the tap is saved as feedback. After two of these in 30 days the coach
+     * gets more careful with that exercise (it confirms the top of the rep range twice before adding weight).
+     * Returns null when there's nothing to lower (holds, bodyweight, already at the lightest step).
+     */
+    suspend fun tooHeavyToday(exerciseOrder: Int): TooHeavyResult? {
+        val open = activeSets.value.filter { it.exerciseOrder == exerciseOrder && !it.completed }
+        val first = open.firstOrNull() ?: return null
+        val info = exercises.value.firstOrNull { it.id == first.exerciseId }?.toInfo() ?: return null
+        if (info.timed) return null
+        val step = ProgressionEngine.stepOf(info)
+        val changed = open.mapNotNull { s ->
+            val current = if (s.weightKg > 0) s.weightKg else s.targetWeightKg ?: return@mapNotNull null
+            if (current <= step) return@mapNotNull null
+            val next = ProgressionEngine.lighterToday(current, step)
+            s to s.copy(targetWeightKg = next, weightKg = if (s.weightKg > 0) next else s.weightKg)
+        }
+        if (changed.isEmpty()) return null
+        changed.forEach { (_, after) -> repo.updateSet(after) }
+        val id = repo.addFeedbackUndoable(first.exerciseId, FeedbackKind.TOO_HEAVY)
+        val shown = changed.first().second.let { if (it.weightKg > 0) it.weightKg else it.targetWeightKg ?: 0.0 }
+        return TooHeavyResult(shown, changed.map { it.first }, id)
+    }
+
+    /** Puts the sets back as they were (only those still not logged) and forgets the feedback. */
+    fun undoTooHeavy(r: TooHeavyResult) = viewModelScope.launch {
+        val now = activeSets.value.associateBy { it.id }
+        // Only the weights go back, and only on sets you haven't logged since.
+        r.before.forEach { old ->
+            now[old.id]?.takeIf { !it.completed }?.let { repo.updateSet(it.copy(targetWeightKg = old.targetWeightKg, weightKg = old.weightKg)) }
+        }
+        repo.removeFeedback(r.feedbackId)
+    }
+
     // ---------------------------------------------------------------- swaps
 
     private fun allInfos(): List<ExerciseInfo> = exercises.value.map { it.toInfo() }
 
     private fun previewFor(from: ExerciseInfo, to: ExerciseInfo, weight: Double?): String {
         val converted = SessionPlanner.convertLoad(from, to, weight)
-        val equip = to.equipType.name.lowercase().replaceFirstChar { it.uppercase() }
+        val equip = to.gear.label
         val load = when {
+            to.timed -> tr("timed")
             converted == null -> tr("you pick the weight")
             converted == 0.0 -> tr("bodyweight")
             to.equipType == EquipType.DUMBBELL -> tr("≈ {0} per dumbbell", Units.w(converted))
@@ -911,8 +950,16 @@ class MainViewModel(
     fun swapOptionsForPlan(item: PlannedExercise): List<SwapChoice> {
         val equipment = currentProfile?.equipment ?: Equipment.FULL_GYM
         val inPlan = _plan.value?.items?.map { it.exercise.id }?.toSet() ?: emptySet()
-        return SessionPlanner.swapOptions(item.exercise, allInfos(), equipment, _choices.value.avoid, inPlan)
-            .map { SwapChoice(it, previewFor(item.exercise, it, item.sets.firstOrNull()?.weightKg)) }
+        val options = SessionPlanner.swapOptions(item.exercise, allInfos(), equipment, _choices.value.avoid, inPlan)
+        return bestFirst(item.exercise, options) { previewFor(item.exercise, it, item.sets.firstOrNull()?.weightKg) }
+    }
+
+    /** The 3 best alternatives (marked), then everything else in the usual order. */
+    private fun bestFirst(from: ExerciseInfo, options: List<ExerciseInfo>, preview: (ExerciseInfo) -> String): List<SwapChoice> {
+        val timesDone = completedRows.value.groupBy { it.set.exerciseId }.mapValues { (_, rows) -> rows.map { it.set.workoutId }.distinct().size }
+        val best = SessionPlanner.bestSwaps(from, options, timesDone)
+        val bestIds = best.map { it.id }.toSet()
+        return best.map { SwapChoice(it, preview(it), best = true) } + options.filter { it.id !in bestIds }.map { SwapChoice(it, preview(it)) }
     }
 
     fun swapPlanned(currentId: Long, newId: Long) = _choices.update { c ->
@@ -926,8 +973,8 @@ class MainViewModel(
         val from = infos.firstOrNull { it.id == exerciseId } ?: return emptyList()
         val equipment = currentProfile?.equipment ?: Equipment.FULL_GYM
         val inWorkout = activeSets.value.map { it.exerciseId }.toSet()
-        return SessionPlanner.swapOptions(from, infos, equipment, _choices.value.avoid, inWorkout)
-            .map { SwapChoice(it, previewFor(from, it, refWeight)) }
+        val options = SessionPlanner.swapOptions(from, infos, equipment, _choices.value.avoid, inWorkout)
+        return bestFirst(from, options) { previewFor(from, it, refWeight) }
     }
 
     fun swapInWorkout(order: Int, newExerciseId: Long) = viewModelScope.launch {
@@ -1229,6 +1276,36 @@ class MainViewModel(
     val streak: StateFlow<Streak?> = combine(repo.finishedWorkouts, repo.profile) { ws, p ->
         if (ws.isEmpty()) null else Streaks.compute(ws.map { it.startedAt }, p?.daysPerWeek ?: 3, System.currentTimeMillis())
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _planSeenWeek = MutableStateFlow(training?.planSeenWeek ?: Long.MIN_VALUE)
+
+    /**
+     * The Monday plan card on Today: shown on Monday and Tuesday until you close it. It's recomputed from your
+     * history, profile, program and streak, so it always matches what the coach will do.
+     */
+    val weekPlan: StateFlow<com.repwise.app.engine.WeekPlan?> = combine(
+        combine(completedRows, repo.profile, localizedExercises) { rows, p, exs -> Triple(rows, p, exs) },
+        blockStatus, programView, streak, _planSeenWeek,
+    ) { (rows, p, exs), block, pv, st, seen ->
+        if (p == null) return@combine null
+        val now = System.currentTimeMillis()
+        val zone = ZoneId.systemDefault()
+        val dow = java.time.Instant.ofEpochMilli(now).atZone(zone).dayOfWeek
+        if (dow != java.time.DayOfWeek.MONDAY && dow != java.time.DayOfWeek.TUESDAY) return@combine null
+        val week = Streaks.weekIndex(now)
+        if (seen == week) return@combine null
+        val muscleOf = exs.associate { it.id to it.muscle }
+        val balance = com.repwise.app.engine.MuscleBalance.compute(RepWiseRepository.toLogged(rows), muscleOf, 14, now)
+        com.repwise.app.engine.WeekPlanner.compute(
+            week, p.daysPerWeek, balance, block, pv?.program?.name, pv?.progress, st,
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun dismissWeekPlan() {
+        val w = weekPlan.value?.week ?: return
+        training?.planSeenWeek = w
+        _planSeenWeek.value = w
+    }
 
     val recap: StateFlow<MonthlyRecap?> = combine(repo.completedSets, localizedExercises, useLbs) { rows, exs, _ ->
         if (rows.isEmpty()) return@combine null

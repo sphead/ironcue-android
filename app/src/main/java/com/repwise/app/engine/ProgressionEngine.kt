@@ -607,6 +607,14 @@ object ProgressionEngine {
 
     fun stepOf(ex: ExerciseInfo): Double = Units.stepKg(ex.equipType, ex.incrementKg)
 
+    /** "Too heavy today": about 5% lighter, at least one step, landing on a loadable step, never below one step. */
+    fun lighterToday(current: Double, step: Double): Double {
+        if (step <= 0 || current <= step) return current
+        val target = kotlin.math.floor(current * 0.95 / step) * step
+        val next = if (target >= current) current - step else minOf(target, current - step)
+        return max(step, next)
+    }
+
     fun roundTo(value: Double, step: Double): Double =
         if (step <= 0) value else max(0.0, round(value / step) * step)
 

@@ -109,6 +109,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     val pro by vm.pro.collectAsStateWithLifecycle()
     val editable = active == null
     val weekGoal by vm.weekGoal.collectAsStateWithLifecycle()
+    val weekPlan by vm.weekPlan.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
     val shareChoice by com.repwise.app.telemetry.Telemetry.choice.collectAsStateWithLifecycle()
@@ -163,6 +164,9 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                         )
                     }
                 }
+            }
+            weekPlan?.takeIf { active == null }?.let { wp ->
+                item(key = "week-plan") { WeekPlanCard(wp, onClose = vm::dismissWeekPlan) }
             }
             if (askReminders && active == null) {
                 item { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
@@ -436,6 +440,27 @@ private fun TodayHeader(
 }
 
 /** A plain note card (amber for safety warnings). */
+/** Monday plan: this week's workouts, focus, lighter week and streak, in a few lines. */
+@Composable
+private fun WeekPlanCard(plan: com.repwise.app.engine.WeekPlan, onClose: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("YOUR WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClose) { Text(tr("Got it")) }
+            }
+            plan.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 10.dp)) }
+            Text(
+                tr("A suggestion based on your history. Train within your own capacity."),
+                style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(top = 2.dp, end = 10.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun NoteCard(warning: Boolean = false, content: @Composable () -> Unit) {
     Surface(
@@ -735,35 +760,39 @@ private fun AvoidAreaDialog(initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, o
     )
 }
 
-/** Shared with the Workout screen. */
+/** Shared with the Workout screen. The 3 best matches first; the rest behind "Show more". */
 @Composable
 fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) -> Unit, onDismiss: () -> Unit) {
+    var more by remember(options) { mutableStateOf(options.none { it.best }) }
+    val best = options.filter { it.best }
+    val rest = options.filterNot { it.best }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column {
                 Text(
-                    tr("Machine taken or not feeling it? Closest matches first. I've converted the weight for you."),
+                    tr("Machine taken or not feeling it? Same muscle and movement, with your weight carried over."),
                     style = MaterialTheme.typography.bodySmall,
                     color = Brand.Muted,
                 )
                 if (options.isEmpty()) {
                     Text(tr("Nothing else fits your equipment and the areas you're avoiding."), Modifier.padding(top = 12.dp))
                 }
-                Box(Modifier.heightIn(max = 380.dp)) {
+                Box(Modifier.heightIn(max = 420.dp)) {
                     LazyColumn {
-                        items(options, key = { it.exercise.id }) { o ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp)
-                                    .clickable { onPick(o) }
-                                    .padding(vertical = 10.dp),
-                            ) {
-                                Text(o.exercise.name, style = MaterialTheme.typography.titleSmall)
-                                Text(o.preview, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        if (best.isNotEmpty()) item(key = "best") {
+                            Text(tr("Best matches"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue, modifier = Modifier.padding(top = 10.dp))
+                        }
+                        items(best, key = { "b" + it.exercise.id }) { o -> SwapRow(o, onPick) }
+                        if (rest.isNotEmpty() && !more) item(key = "more") {
+                            TextButton(onClick = { more = true }) { Text(tr("Show {0} more", rest.size)) }
+                        }
+                        if (more) {
+                            if (best.isNotEmpty() && rest.isNotEmpty()) item(key = "others") {
+                                Text(tr("Other options"), style = MaterialTheme.typography.labelLarge, color = Brand.Muted, modifier = Modifier.padding(top = 10.dp))
                             }
+                            items(rest, key = { "r" + it.exercise.id }) { o -> SwapRow(o, onPick) }
                         }
                     }
                 }
@@ -772,6 +801,25 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
+}
+
+@Composable
+private fun SwapRow(o: SwapChoice, onPick: (SwapChoice) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable { onPick(o) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ExerciseThumb(o.exercise.name, 40.dp)
+        Column {
+            Text(o.exercise.name, style = MaterialTheme.typography.titleSmall)
+            Text(o.preview, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+    }
 }
 
 

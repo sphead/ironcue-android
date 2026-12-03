@@ -63,6 +63,12 @@ class RepWiseRepository(
     suspend fun addFeedback(exerciseId: Long, kind: FeedbackKind) =
         dao.insertFeedback(FeedbackEntity(exerciseId = exerciseId, kind = kind, createdAt = System.currentTimeMillis()))
 
+    /** Same as [addFeedback], returning the row id so an undo can remove it. */
+    suspend fun addFeedbackUndoable(exerciseId: Long, kind: FeedbackKind): Long =
+        dao.insertFeedbackReturningId(FeedbackEntity(exerciseId = exerciseId, kind = kind, createdAt = System.currentTimeMillis()))
+
+    suspend fun removeFeedback(id: Long) = dao.deleteFeedback(id)
+
     // ---- coach
 
     /** Builds today's plan; [options] carries time budget, swaps, feedback, "feeling off" and areas to avoid. */
@@ -223,6 +229,14 @@ class RepWiseRepository(
         if (history.isNotEmpty() && profile != null) {
             val scheme = ProgressionEngine.scheme(profile.goal, profile.experience, newEx.isCompound)
             val p = ProgressionEngine.prescribe(newEx.toInfo(), scheme, history)
+            newSets = List(count) { i ->
+                plannedToEntity(workoutId, newExerciseId, newOrder, i, p.sets[i.coerceAtMost(p.sets.lastIndex)], group)
+            }
+            note = tr("Swapped in for {0}. {1}", oldEx.name, p.reason)
+        } else if (newEx.toInfo().timed || oldEx.toInfo().timed) {
+            // Seconds and reps don't convert: the new exercise starts fresh.
+            val scheme = profile?.let { ProgressionEngine.scheme(it.goal, it.experience, newEx.isCompound) } ?: ProgressionEngine.Scheme(8, 12, 3, 2)
+            val p = ProgressionEngine.prescribe(newEx.toInfo(), scheme, emptyList())
             newSets = List(count) { i ->
                 plannedToEntity(workoutId, newExerciseId, newOrder, i, p.sets[i.coerceAtMost(p.sets.lastIndex)], group)
             }

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -96,6 +97,7 @@ import com.repwise.app.ui.theme.Brand
 import com.repwise.app.ui.theme.Focus
 import com.repwise.app.ui.theme.numberStyle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.max
 
 @Composable
@@ -176,6 +178,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     val tips = remember { WorkoutViewPrefs.showTips(context) }
     var menuOpen by remember { mutableStateOf(false) }
     var bar by remember { mutableStateOf<UndoBar?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(bar?.key) { if (bar != null) { delay(5000); bar = null } }
     /** Focus mode: the exercise just finished, waiting for the user to tap "Next". */
     var finishedOrder by remember { mutableStateOf<Int?>(null) }
@@ -316,6 +319,14 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     Text("💡 $msg", color = Focus.Accent, style = MaterialTheme.typography.bodyMedium)
                 }
                 FocusCard(
+                    onTooHeavy = {
+                        scope.launch {
+                            val r = vm.tooHeavyToday(focused.exerciseOrder)
+                            val n = ex?.name ?: tr("Exercise")
+                            bar = if (r == null) UndoBar(tr("Already at the lightest step for {0}.", n), {}, showUndo = false)
+                            else UndoBar(tr("{0}: {1} for the rest of today. I'll remember this.", n, Units.w(r.weightKg)), { vm.undoTooHeavy(r) })
+                        }
+                    },
                     set = focused,
                     finding = !focused.completed && block.none { it.completed } && (focused.targetWeightKg ?: 0.0) > 0 &&
                         vm.isFindingWeight(focused.exerciseId, focused.workoutId),
@@ -408,8 +419,10 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             Surface(color = Focus.Control, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(b.message, Modifier.weight(1f), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
-                    TextButton(onClick = { b.undo(); bar = null }, modifier = Modifier.heightIn(min = 44.dp)) {
+                    if (b.showUndo) TextButton(onClick = { b.undo(); bar = null }, modifier = Modifier.heightIn(min = 44.dp)) {
                         Text(tr("Undo"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
+                    } else TextButton(onClick = { bar = null }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(tr("OK"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -611,13 +624,15 @@ private fun FocusCard(
     warmups: List<com.repwise.app.engine.WarmupSet> = emptyList(),
     onHowTo: () -> Unit = {},
     onPlates: (Double) -> Unit = {},
+    onTooHeavy: (() -> Unit)? = null,
 ) {
     val step = exercise?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val perHand = exercise?.equipType == EquipType.DUMBBELL
     val bodyweight = exercise?.equipType == EquipType.BODYWEIGHT
     // Holds and carries are logged in seconds (kept in the reps field) with no weight.
     val timed = remember(exercise?.id, exercise?.name) { exercise?.toInfo()?.timed == true }
-    var weight by remember(set.id, Units.lbs) {
+    // Keyed on the coach's target too, so "Too heavy today" shows the lighter weight right away.
+    var weight by remember(set.id, set.targetWeightKg, Units.lbs) {
         mutableDoubleStateOf(if (timed) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0)
     }
     var reps by remember(set.id) { mutableIntStateOf(if (set.reps > 0) set.reps else set.targetReps ?: if (timed) 30 else 8) }
@@ -663,15 +678,18 @@ private fun FocusCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (exercise != null && ExerciseHowTo.forName(exercise.name) != null) {
                     DarkChip(tr("About"), Icons.Filled.Info, onHowTo)
                 }
                 if (exercise?.equipType == EquipType.BARBELL && weight > 0) {
                     DarkChip(tr("Plates"), Icons.Filled.FitnessCenter) { onPlates(weight) }
                 }
+                if (onTooHeavy != null && !timed && weight > 0 && !set.completed) {
+                    DarkChip(tr("Too heavy today"), Icons.Filled.ArrowDownward, onTooHeavy)
+                }
                 if (note != null) {
-                    DarkChip(if (showWhy) tr("Hide why") else tr("Why?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
+                    DarkChip(if (showWhy) tr("Hide why") else tr("Why this weight?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
                 }
             }
             if (note != null && showWhy) {

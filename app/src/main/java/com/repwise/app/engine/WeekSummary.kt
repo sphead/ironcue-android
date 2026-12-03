@@ -18,7 +18,7 @@ enum class MuscleGroup(private val labelEn: String, val weight: Int) {
             Muscle.BACK -> BACK
             Muscle.SHOULDERS -> SHOULDERS
             Muscle.BICEPS, Muscle.TRICEPS -> ARMS
-            Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES -> LEGS
+            Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES, Muscle.CALVES -> LEGS
             Muscle.CORE -> CORE
         }
     }
@@ -76,5 +76,54 @@ data class WeekGoal(val workouts: Int, val target: Int, val sets: Int) {
             val week = sets.filter { it.startedAt in monday..now }
             return WeekGoal(week.map { it.workoutId }.distinct().size, daysPerWeek.coerceIn(1, 7), week.size)
         }
+    }
+}
+
+/**
+ * The Monday plan card: what this week looks like, in a few lines. Suggestions only; the daily plan still
+ * comes from the coach (or your program) each day.
+ */
+data class WeekPlan(val week: Long, val lines: List<String>)
+
+object WeekPlanner {
+    fun compute(
+        week: Long,
+        daysPerWeek: Int,
+        balance: MuscleBalance,
+        block: BlockStatus?,
+        programName: String?,
+        program: ProgramProgress?,
+        streak: Streak?,
+    ): WeekPlan {
+        val days = daysPerWeek.coerceIn(1, 7)
+        val lines = mutableListOf<String>()
+        // How many workouts.
+        lines += if (programName != null && program != null && !program.finished) {
+            val days2 = program.daysPerWeek
+            if (program.weeks != null) tr("{0}, week {1} of {2}: {3} workouts this week.", programName, program.week, program.weeks, days2)
+            else tr("{0}, week {1}: {2} workouts this week.", programName, program.week, days2)
+        } else {
+            tr("{0} workouts this week.", days)
+        }
+        // Focus.
+        val phase = program?.takeIf { !it.finished }?.phase?.name
+        val lagging = balance.lagging
+        lines += when {
+            phase != null -> tr("Focus: {0}.", phase)
+            lagging != null -> tr("Focus: {0}. It fell behind lately, so the coach adds more.", lagging.label.lowercase())
+            else -> tr("Focus: balance. The coach picks your most recovered muscles each day.")
+        }
+        // Lighter or test week.
+        when {
+            program?.deload == true || block?.phase == BlockPhase.LIGHTER ->
+                lines += tr("Lighter week: weights drop a little so you recover and come back stronger.")
+            block?.phase == BlockPhase.TEST -> lines += tr("Test week: go for new bests on your main lifts.")
+        }
+        // Streak.
+        if (streak != null) when {
+            streak.restWeekLastWeek -> lines += tr("Last week was your rest week for this month, so your {0}-week streak is safe.", streak.weeks)
+            streak.weeks > 0 -> lines += tr("{0}-week streak. {1} workouts keep it going.", streak.weeks, streak.target)
+        }
+        return WeekPlan(week, lines)
     }
 }

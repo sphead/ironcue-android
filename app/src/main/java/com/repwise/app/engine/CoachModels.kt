@@ -5,6 +5,7 @@ import com.repwise.app.model.Equipment
 import com.repwise.app.model.Experience
 import com.repwise.app.model.FeedbackKind
 import com.repwise.app.model.Goal
+import com.repwise.app.model.Gear
 import com.repwise.app.model.Joint
 import com.repwise.app.model.Muscle
 import com.repwise.app.model.Pattern
@@ -21,6 +22,12 @@ data class ExerciseInfo(
     val pattern: Pattern = defaultPattern(muscle),
     val loadFactor: Double? = if (equipType == EquipType.BODYWEIGHT) null else 1.0,
     val stress: Set<Joint> = emptySet(),
+    /** Finer equipment kind (filters, "My gym", swaps). */
+    val gear: Gear = Gear.of(equipType),
+    /** Logged in seconds with no weight; the reps field holds the seconds. */
+    val timed: Boolean = false,
+    /** One of the extra exercises: the coach doesn't pick it on its own (see ExerciseCatalog.isExtra). */
+    val extra: Boolean = false,
 )
 
 /** One logged set, plus what the coach had prescribed for it (if anything). */

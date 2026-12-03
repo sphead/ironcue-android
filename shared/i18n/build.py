@@ -66,6 +66,9 @@ def collect():
         keys.setdefault(name, set()).update({"android", "ios"})
     sys.path.insert(0, os.path.join(HERE, ".."))
     from howto import H  # noqa: E402
+    from tips import TIPS, DISCLAIMER  # noqa: E402
+    for t in TIPS + [DISCLAIMER]:
+        keys.setdefault(t[0], set()).update({"android", "ios"})
     for name, (setup, cues, mistake) in H.items():
         keys.setdefault(name, set()).update({"android", "ios"})
         for t in [setup, mistake, *cues]:

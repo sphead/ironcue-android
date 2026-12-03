@@ -40,6 +40,8 @@ data class NotifySettings(
     val weeklyRecap: Boolean = false,
     val comeback: Boolean = false,
     val restDone: Boolean = true,
+    /** Monday morning: this week's plan (and whether a rest week kept your streak). */
+    val weekPlan: Boolean = false,
     /** The "Want reminders?" card on the Coach was answered or dismissed. */
     val asked: Boolean = false,
 )
@@ -60,6 +62,7 @@ object Notifier {
     private const val ID_RECAP = 2
     private const val ID_COMEBACK = 3
     private const val ID_REST = 4
+    private const val ID_PLAN = 5
     const val EXTRA_KIND = "kind"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -76,6 +79,7 @@ object Notifier {
             weeklyRecap = p.getBoolean("recap", false),
             comeback = p.getBoolean("comeback", false),
             restDone = p.getBoolean("rest", true),
+            weekPlan = p.getBoolean("week_plan", false),
             asked = p.getBoolean("asked", false),
         )
     }
@@ -86,7 +90,7 @@ object Notifier {
             .putString("days", s.days.sorted().joinToString(","))
             .putInt("hour", s.hour).putInt("minute", s.minute)
             .putBoolean("recap", s.weeklyRecap).putBoolean("comeback", s.comeback)
-            .putBoolean("rest", s.restDone).putBoolean("asked", s.asked)
+            .putBoolean("rest", s.restDone).putBoolean("week_plan", s.weekPlan).putBoolean("asked", s.asked)
             .apply()
         refresh(ctx)
     }
@@ -109,9 +113,13 @@ object Notifier {
                 val now = System.currentTimeMillis()
                 val goal = WeekGoal.compute(sets, days, now)
                 val last = sets.maxOfOrNull { it.startedAt }
+                // The streak as it will stand next Monday morning (for the Monday plan notification).
+                val monday = nextMonday(LocalDateTime.now(ZoneId.systemDefault()))
+                val streak = com.repwise.app.engine.Streaks.compute(sets.map { it.startedAt }.distinct(), days, monday)
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putInt("goal_workouts", goal.workouts).putInt("goal_target", goal.target).putInt("goal_sets", goal.sets)
                     .putLong("goal_week", weekStart(now)).putLong("last_workout", last ?: 0L)
+                    .putLong("plan_for", monday).putBoolean("plan_rest", streak.restWeekLastWeek).putInt("plan_streak", streak.weeks)
                     .apply()
                 schedule(app)
             }
@@ -140,6 +148,9 @@ object Notifier {
             set(ctx, ID_RECAP, "recap", sunday.atZone(zone).toInstant().toEpochMilli(), exact = false)
         }
 
+        cancel(ctx, ID_PLAN)
+        if (s.weekPlan) set(ctx, ID_PLAN, "plan", nextMonday(now), exact = false)
+
         cancel(ctx, ID_COMEBACK)
         val last = p.getLong("last_workout", 0L)
         if (s.comeback && last > 0) {
@@ -159,7 +170,7 @@ object Notifier {
 
     /** Account → Delete account and all data: forget settings, unschedule everything, clear shown notifications. */
     fun clear(ctx: Context) {
-        listOf(ID_REMIND, ID_RECAP, ID_COMEBACK, ID_REST).forEach { cancel(ctx, it) }
+        listOf(ID_REMIND, ID_RECAP, ID_COMEBACK, ID_REST, ID_PLAN).forEach { cancel(ctx, it) }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         NotificationManagerCompat.from(ctx).cancelAll()
     }
@@ -185,6 +196,14 @@ object Notifier {
 
     private fun cancel(ctx: Context, id: Int) {
         ctx.getSystemService(AlarmManager::class.java)?.cancel(pending(ctx, id, ""))
+    }
+
+    /** Next Monday at 08:00 local time (today if it's Monday before 8). */
+    private fun nextMonday(now: LocalDateTime): Long {
+        val zone = ZoneId.systemDefault()
+        var at = now.toLocalDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY)).atTime(8, 0)
+        if (!at.isAfter(now)) at = at.plusWeeks(1)
+        return at.atZone(zone).toInstant().toEpochMilli()
     }
 
     private fun weekStart(now: Long): Long {
@@ -228,6 +247,16 @@ object Notifier {
                 Quad(ID_RECAP, CH_RECAP, tr("Your week in Ironcue"),
                     if (done == 0) tr("No workouts logged this week. A short session on Monday gets you going again.")
                     else tr("{0} of {1} workouts and {2} sets this week. Open Progress to see your muscle balance.", done, target, if (sameWeek) p.getInt("goal_sets", 0) else 0))
+            }
+            "plan" -> {
+                schedule(ctx) // next Monday
+                // The snapshot is only trusted if it was made for this Monday.
+                val fresh = kotlin.math.abs(p.getLong("plan_for", 0L) - System.currentTimeMillis()) < 6 * 3_600_000L
+                val rest = fresh && p.getBoolean("plan_rest", false)
+                val weeks = p.getInt("plan_streak", 0)
+                Quad(ID_PLAN, CH_RECAP, tr("Your week"),
+                    (if (rest) tr("Last week was your rest week for this month, so your {0}-week streak is safe. ", weeks) else "") +
+                        tr("{0} workouts this week. Open Ironcue to see your focus.", target))
             }
             "comeback" -> Quad(ID_COMEBACK, CH_REMIND, tr("Ready when you are"),
                 tr("It's been {0} days. Your plan is ready, and even a short session keeps your progress going.", COMEBACK_DAYS))

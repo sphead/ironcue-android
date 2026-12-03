@@ -251,7 +251,6 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
             current = view,
             pro = pro,
             canFollow = vm.canFollow(pick.program),
-            canTry = vm.canTry(pick.program),
             crewLabel = crew?.takeIf { vm.canFollow(pick.program) || it.ownerPro }?.othersLabel(ps.myId),
             onTogether = { days -> vm.startCrewProgram(pick.program, days); open = null; onStarted() },
             onStart = { days, trial ->
@@ -289,7 +288,6 @@ private fun ProgramDetailSheet(
     current: ProgramView?,
     pro: Boolean,
     canFollow: Boolean,
-    canTry: Boolean,
     crewLabel: String?,
     onTogether: (Int) -> Unit,
     onStart: (days: Int, trial: Boolean) -> Unit,
@@ -352,14 +350,12 @@ private fun ProgramDetailSheet(
             if (!p.free && !pro) WhatProAdds()
             SafetyNote()
             when {
-                !canFollow && canTry -> {
-                    Button(onClick = { onStart(days, true) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Try your first 5 workouts free")) }
-                    OutlinedButton(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Unlock with Pro")) }
-                    Text(tr("One free trial of any Pro program: its first 5 workouts. After that the coach goes back to picking your days unless you have Pro."),
+                !canFollow -> {
+                    Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                        Icon(Icons.Filled.Lock, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tr("Unlock with Pro"))
+                    }
+                    Text(tr("New Pro subscribers can try it free for 1 week. Cancel anytime in Google Play before the week ends and you won't be charged."),
                         style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                }
-                !canFollow -> Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                    Icon(Icons.Filled.Lock, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tr("Unlock with Pro"))
                 }
                 isCurrent -> {
                     if (days != current!!.active.daysPerWeek) {

@@ -191,6 +191,12 @@ interface AppDao {
     @Insert
     suspend fun insertFeedback(f: FeedbackEntity)
 
+    @Insert
+    suspend fun insertFeedbackReturningId(f: FeedbackEntity): Long
+
+    @Query("DELETE FROM feedback WHERE id = :id")
+    suspend fun deleteFeedback(id: Long)
+
     @Query("SELECT * FROM feedback ORDER BY createdAt DESC")
     fun feedback(): Flow<List<FeedbackEntity>>
 

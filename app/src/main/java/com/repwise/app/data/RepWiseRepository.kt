@@ -19,6 +19,7 @@ import com.repwise.app.model.Muscle
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.map
 
 class RepWiseRepository(
@@ -44,14 +45,29 @@ class RepWiseRepository(
     fun setsFor(workoutId: Long) = dao.setsForWorkout(workoutId)
     fun notesFor(workoutId: Long) = dao.notesForWorkout(workoutId)
 
-    suspend fun ensureSeeded() {
-        if (dao.exerciseCount() == 0) dao.insertExercises(SeedExercises.all)
+    private val seedLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Inserts any built-in exercise this install doesn't have yet (all of them on first launch, the new ones after an
+     * update). Matching is by name, case-insensitive, so an exercise you created with the same name is kept and the
+     * built-in one is skipped. Existing ids never change.
+     */
+    suspend fun ensureSeeded() = seedLock.withLock {
+        val have = dao.allExercises().mapTo(HashSet()) { it.name.trim().lowercase() }
+        val missing = SeedExercises.all.filter { it.name.lowercase() !in have }
+        if (missing.isNotEmpty()) dao.insertExercises(missing)
     }
 
     suspend fun saveProfile(p: ProfileEntity) = dao.upsertProfile(p)
 
     suspend fun addFeedback(exerciseId: Long, kind: FeedbackKind) =
         dao.insertFeedback(FeedbackEntity(exerciseId = exerciseId, kind = kind, createdAt = System.currentTimeMillis()))
+
+    /** Same as [addFeedback], returning the row id so an undo can remove it. */
+    suspend fun addFeedbackUndoable(exerciseId: Long, kind: FeedbackKind): Long =
+        dao.insertFeedbackReturningId(FeedbackEntity(exerciseId = exerciseId, kind = kind, createdAt = System.currentTimeMillis()))
+
+    suspend fun removeFeedback(id: Long) = dao.deleteFeedback(id)
 
     // ---- coach
 
@@ -213,6 +229,14 @@ class RepWiseRepository(
         if (history.isNotEmpty() && profile != null) {
             val scheme = ProgressionEngine.scheme(profile.goal, profile.experience, newEx.isCompound)
             val p = ProgressionEngine.prescribe(newEx.toInfo(), scheme, history)
+            newSets = List(count) { i ->
+                plannedToEntity(workoutId, newExerciseId, newOrder, i, p.sets[i.coerceAtMost(p.sets.lastIndex)], group)
+            }
+            note = tr("Swapped in for {0}. {1}", oldEx.name, p.reason)
+        } else if (newEx.toInfo().timed || oldEx.toInfo().timed) {
+            // Seconds and reps don't convert: the new exercise starts fresh.
+            val scheme = profile?.let { ProgressionEngine.scheme(it.goal, it.experience, newEx.isCompound) } ?: ProgressionEngine.Scheme(8, 12, 3, 2)
+            val p = ProgressionEngine.prescribe(newEx.toInfo(), scheme, emptyList())
             newSets = List(count) { i ->
                 plannedToEntity(workoutId, newExerciseId, newOrder, i, p.sets[i.coerceAtMost(p.sets.lastIndex)], group)
             }

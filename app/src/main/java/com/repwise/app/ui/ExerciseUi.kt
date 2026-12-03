@@ -100,14 +100,16 @@ fun ExercisePoses(name: String) {
     val end = remember(base) { PoseCache.get(context, base, "peak", small = false) }
     if (start == null && end == null) return
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Holds (plank, carries) have a single picture: shown smaller and without a Start/End label.
+        val single = start == null || end == null
+        Row(Modifier.fillMaxWidth(if (single) 0.6f else 1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(tr("Start") to start, tr("End") to end).forEach { (label, img) ->
                 if (img != null) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
-                        img, contentDescription = tr("{0}: {1} position", name, label),
+                        img, contentDescription = if (single) tr("Demonstration of {0}", name) else tr("{0}: {1} position", name, label),
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)),
                     )
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, modifier = Modifier.padding(top = 4.dp))
+                    if (!single) Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -125,6 +127,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onDismiss: () -> U
     val how = remember(exercise.name) { ExerciseHowTo.forName(exercise.name) }
     var range by rememberSaveable { mutableStateOf(1) }   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
     val name = exercise.displayName
+    val info = remember(exercise.id, exercise.name) { exercise.toInfo() }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
             Column {
@@ -139,7 +142,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onDismiss: () -> U
                 ) {
                     item {
                         Text(
-                            "${exercise.muscle.label} · ${tr(exercise.equipType.name.lowercase().replaceFirstChar { it.uppercase() })}",
+                            "${exercise.muscle.label} · ${info.gear.label}" + (if (info.timed) " · " + tr("Logged in seconds") else ""),
                             style = MaterialTheme.typography.bodyMedium, color = Brand.Muted,
                         )
                     }
@@ -174,7 +177,10 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onDismiss: () -> U
                                     Tile(tr("Best estimated max"), Units.w(st.bestMaxKg), Modifier.weight(1f))
                                     Tile(tr("Heaviest set"), st.heaviest?.let { "${Units.w(it.weightKg)} × ${it.reps}" } ?: "–", Modifier.weight(1f))
                                 } else {
-                                    Tile(tr("Most reps"), st.mostReps?.reps?.toString() ?: "–", Modifier.weight(1f))
+                                    Tile(
+                                        if (info.timed) tr("Longest") else tr("Most reps"),
+                                        st.mostReps?.reps?.let { if (info.timed) tr("{0} s", it) else it.toString() } ?: "–", Modifier.weight(1f),
+                                    )
                                     Tile(tr("Sets done"), st.totalSets.toString(), Modifier.weight(1f))
                                 }
                             }
@@ -236,7 +242,9 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onDismiss: () -> U
                                     if (d.bestMaxKg > 0) Text(tr("est. max {0}", Units.w(d.bestMaxKg)), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                                 }
                                 Text(
-                                    d.sets.joinToString("   ") { if (it.weightKg > 0) "${Units.w(it.weightKg)} × ${it.reps}" else tr("{0} reps", it.reps) },
+                                    d.sets.joinToString("   ") {
+                                        if (info.timed) tr("{0} s", it.reps) else if (it.weightKg > 0) "${Units.w(it.weightKg)} × ${it.reps}" else tr("{0} reps", it.reps)
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }

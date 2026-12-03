@@ -5,6 +5,7 @@ import com.repwise.app.model.Experience
 import com.repwise.app.model.Goal
 import com.repwise.app.model.Muscle
 import com.repwise.app.model.allows
+import com.repwise.app.model.allowsGear
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.round
@@ -106,8 +107,10 @@ object ProgressionEngine {
         val readiness = (day.muscles.map { freshness(it, lastTrained, now) }.average() * 100).roundToInt()
 
         // ---- exercise selection (equipment + areas to avoid today)
-        val equipmentOk = exercises.filter { profile.equipment.allows(it.equipType) }
+        val equipmentOk = exercises.filter { profile.equipment.allows(it.equipType) && profile.equipment.allowsGear(it.gear) }
         val available = equipmentOk.filter { !SessionPlanner.loadsAvoided(it, avoid) }
+        // What the coach may pick on its own: the original library, plus any extra exercise you've already logged.
+        val autoPool = available.filter { !it.extra || !history[it.id].isNullOrEmpty() }
         val picks = mutableListOf<Pair<ExerciseInfo, Boolean>>() // exercise, isPrimary
         val slotFor = mutableMapOf<Long, ProgramSlot>()
         if (program != null) {
@@ -116,7 +119,7 @@ object ProgressionEngine {
                 val free = available.filter { it.id !in taken }
                 val ex = slot.names.firstNotNullOfOrNull { n -> free.firstOrNull { it.name.equals(n, ignoreCase = true) } }
                     ?: (ExerciseCatalog.byName[slot.names.first()] ?: ExerciseCatalog.byName[I18n.english(slot.names.first())])?.pattern?.let { pat ->
-                        free.filter { it.pattern == pat }.takeIf { it.isNotEmpty() }?.let { pickPrimary(it, history) }
+                        free.filter { it.pattern == pat && it in autoPool }.takeIf { it.isNotEmpty() }?.let { pickPrimary(it, history) }
                     }
                     ?: continue
                 picks += ex to slot.primary
@@ -125,7 +128,7 @@ object ProgressionEngine {
         } else for (m in day.muscles) {
             if (picks.size >= MAX_EXERCISES) break
             val taken = picks.map { it.first.id }.toSet()
-            val candidates = available.filter { it.muscle == m && it.id !in taken }
+            val candidates = autoPool.filter { it.muscle == m && it.id !in taken }
             if (candidates.isEmpty()) continue
             val first = pickPrimary(candidates, history)
             // Main lifts = the first pick for each large muscle (kept longest when time is short).
@@ -340,6 +343,11 @@ object ProgressionEngine {
     ): PlannedExercise {
         val fromScheme = scheme(profile.goal, profile.experience, from.isCompound)
         val toScheme = scheme(profile.goal, profile.experience, to.isCompound)
+        if (to.timed || from.timed) {
+            // Seconds and reps don't convert: start the new exercise fresh.
+            val p = prescribe(to, toScheme, history[to.id].orEmpty(), personal[to.id], starting)
+            return p.copy(reason = tr("Swapped in for {0}. {1}", from.name, p.reason))
+        }
         if (history[from.id].isNullOrEmpty() && starting != null) {
             // Neither lift has history: estimate the new exercise directly.
             val est = StartingWeights.forExercise(to, starting, toScheme.repMax, toScheme.targetRir)
@@ -378,6 +386,7 @@ object ProgressionEngine {
     // ================================================================ "Why?" breakdown
 
     fun explain(ex: ExerciseInfo, sch: Scheme, sessions: List<ExerciseSession>, personal: PersonalStats?): List<String> {
+        if (ex.timed) return explainTimed(sessions)
         val lines = mutableListOf<String>()
         lines += tr("Target: {0}–{1} reps, {2} sets, stop ~{3} reps before failure.", sch.repMin, sch.repMax, sch.sets, sch.targetRir)
         val last = sessions.filter { it.sets.isNotEmpty() }.maxByOrNull { it.timestamp }
@@ -394,6 +403,41 @@ object ProgressionEngine {
         return lines
     }
 
+    // ================================================================ holds and carries (logged in seconds)
+
+    /** Seconds per set for timed exercises: start at the bottom, add 5 s a session, settle at the top. */
+    const val TIMED_START = 20
+    const val TIMED_STEP = 5
+    const val TIMED_CAP = 90
+
+    private fun explainTimed(sessions: List<ExerciseSession>): List<String> {
+        val lines = mutableListOf(tr("Target: hold each set for the time shown, with good form."))
+        sessions.filter { it.sets.isNotEmpty() }.maxByOrNull { it.timestamp }?.let { last ->
+            lines += tr("Last time: {0}", last.sets.joinToString(", ") { tr("{0} s", it.reps) })
+        }
+        lines += tr("Progression: about {0} seconds more each session, up to {1} seconds.", TIMED_STEP, TIMED_CAP)
+        return lines
+    }
+
+    private fun prescribeTimed(ex: ExerciseInfo, sch: Scheme, sessions: List<ExerciseSession>): PlannedExercise {
+        val n = sch.sets.coerceIn(2, 4)
+        fun sets(sec: Int) = List(n) { PlannedSet(0.0, sec, sch.targetRir) }
+        val last = sessions.filter { it.sets.isNotEmpty() }.maxByOrNull { it.timestamp }
+            ?: return PlannedExercise(
+                ex, sets(TIMED_START),
+                tr("New exercise: hold for about {0} seconds per set, and stop early if your form slips.", TIMED_START),
+            )
+        val shortest = last.sets.minOf { it.reps }.coerceAtLeast(0)
+        if (shortest >= TIMED_CAP) {
+            return PlannedExercise(ex, sets(TIMED_CAP), tr("You held {0} seconds or more. Keep it there, or try a harder variation.", TIMED_CAP))
+        }
+        val target = if (shortest < TIMED_START) TIMED_START else minOf(TIMED_CAP, shortest + TIMED_STEP)
+        return PlannedExercise(
+            ex, sets(target),
+            tr("Last time your shortest set was {0} seconds → aim for {1} seconds on every set.", shortest, target),
+        )
+    }
+
     // ================================================================ per-exercise progression
 
     fun prescribe(
@@ -403,6 +447,7 @@ object ProgressionEngine {
         personal: PersonalStats? = null,
         starting: StartingEstimates? = null,
     ): PlannedExercise {
+        if (ex.timed) return prescribeTimed(ex, sch, sessions)
         val p = prescribeRaw(ex, sch, sessions, personal, starting)
         if (!Units.lbs) return p
         // In lb mode, land every prescribed weight on a loadable 5 lb step.
@@ -561,6 +606,14 @@ object ProgressionEngine {
     // ================================================================ helpers
 
     fun stepOf(ex: ExerciseInfo): Double = Units.stepKg(ex.equipType, ex.incrementKg)
+
+    /** "Too heavy today": about 5% lighter, at least one step, landing on a loadable step, never below one step. */
+    fun lighterToday(current: Double, step: Double): Double {
+        if (step <= 0 || current <= step) return current
+        val target = kotlin.math.floor(current * 0.95 / step) * step
+        val next = if (target >= current) current - step else minOf(target, current - step)
+        return max(step, next)
+    }
 
     fun roundTo(value: Double, step: Double): Double =
         if (step <= 0) value else max(0.0, round(value / step) * step)

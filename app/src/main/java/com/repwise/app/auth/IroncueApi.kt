@@ -192,6 +192,8 @@ object IroncueApi {
         val username: String, val displayName: String, val public: Boolean,
         val discoverable: Boolean = true, val onBoards: Boolean = false, val showProgram: Boolean = true, val gym: String? = null,
         val allowCopy: Boolean = true,
+        /** The official Ironcue account (set by the server only). */
+        val official: Boolean = false,
     )
     data class SocialMe(val profile: Profile?, val blocked: List<String>)
     data class Post(
@@ -199,11 +201,18 @@ object IroncueApi {
         val createdAt: Long, val likes: Int, val liked: Boolean, val workout: FeedItem,
         /** The author lets people copy this workout (the server leaves out reps otherwise). */
         val copyable: Boolean = false,
+        /** "workout", "text" (official announcement) or "tip" (official weekly tip, by number). */
+        val kind: String = "workout",
+        val text: String? = null,
+        val tip: Int? = null,
+        /** Posted by the official Ironcue account. */
+        val official: Boolean = false,
     )
     data class UserPage(
         val username: String, val displayName: String, val mine: Boolean, val followers: Int, val following: Int,
         val isFollowing: Boolean, val posts: List<Post>,
         val level: Int? = null, val programId: String? = null, val streak: Int? = null, val gym: String? = null,
+        val official: Boolean = false, val pinned: Post? = null,
     )
 
     /** Same rule as the server; anything else is never put into a URL. */
@@ -215,7 +224,7 @@ object IroncueApi {
     private fun profileOf(o: JSONObject) = Profile(
         o.getString("username"), o.optString("displayName"), o.optBoolean("public"),
         o.optBoolean("discoverable", true), o.optBoolean("onBoards", false), o.optBoolean("showProgram", true), o.str("gym"),
-        o.optBoolean("allowCopy", true),
+        o.optBoolean("allowCopy", true), o.optBoolean("official", false),
     )
     private fun feedItemOf(o: JSONObject) = FeedItem(
         o.optString("userId"), o.optLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
@@ -229,6 +238,8 @@ object IroncueApi {
         o.getString("id"), o.optString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optString("caption"),
         o.optLong("createdAt"), o.optInt("likes"), o.optBoolean("liked"), feedItemOf(o.optJSONObject("workout") ?: JSONObject()),
         o.optBoolean("copyable", false),
+        kind = o.optString("kind", "workout").takeIf { it in setOf("workout", "text", "tip") } ?: "workout",
+        text = o.str("text")?.take(600), tip = o.intOrNull("tip"), official = o.optBoolean("official", false),
     )
 
     suspend fun socialMe(token: String): Result<SocialMe> = call("GET", "/v1/social/profile", token, null) { b ->
@@ -246,14 +257,15 @@ object IroncueApi {
     suspend fun deletePost(token: String, id: String): Result<Unit> =
         if (!POST_ID.matches(id)) Result.Rejected(400) else call("DELETE", "/v1/social/posts/$id", token, null) { }
     suspend fun socialFeed(token: String, discover: Boolean, before: Long?): Result<List<Post>> =
-        call("GET", "/v1/social/feed?kind=${if (discover) "discover" else "following"}${before?.let { "&before=$it" } ?: ""}", token, null) { b ->
+        call("GET", "/v1/social/feed?v=2&kind=${if (discover) "discover" else "following"}${before?.let { "&before=$it" } ?: ""}", token, null) { b ->
             b.getJSONArray("posts").objects().map { postOf(it) }
         }
     suspend fun userPage(token: String, username: String): Result<UserPage> =
-        if (!USERNAME.matches(username)) Result.Rejected(404) else call("GET", "/v1/social/users/$username", token, null) { o ->
+        if (!USERNAME.matches(username)) Result.Rejected(404) else call("GET", "/v1/social/users/$username?v=2", token, null) { o ->
             UserPage(o.getString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optInt("followers"), o.optInt("following"),
                 o.optBoolean("isFollowing"), o.getJSONArray("posts").objects().map { postOf(it) },
-                o.intOrNull("level"), o.str("programId"), o.intOrNull("streak"), o.str("gym"))
+                o.intOrNull("level"), o.str("programId"), o.intOrNull("streak"), o.str("gym"),
+                o.optBoolean("official", false), o.optJSONObject("pinned")?.let { postOf(it) })
         }
     suspend fun like(token: String, postId: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId)) Result.Rejected(400) else call(if (on) "PUT" else "DELETE", "/v1/social/likes/$postId", token, null) { }
@@ -266,10 +278,61 @@ object IroncueApi {
             postId?.let { put("postId", it) }; username?.let { put("username", it) }
         }) { }
 
+    // ---------------------------------------------------------------- the official account's tools (only it gets answers)
+
+    data class UpcomingTip(val tip: Int, val english: String)
+    data class OfficialTools(val upcoming: List<UpcomingTip>, val skipped: List<Int>, val nextAt: Long?, val lastPosted: Int?)
+
+    private fun toolsOf(o: JSONObject) = OfficialTools(
+        o.getJSONArray("upcoming").objects().map { UpcomingTip(it.optInt("tip"), it.optString("text")) }.filter { it.tip in 1..999 },
+        o.optJSONArray("skipped")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
+        if (o.isNull("nextAt")) null else o.optLong("nextAt").takeIf { it > 0 },
+        o.intOrNull("lastPosted"),
+    )
+    suspend fun officialTools(token: String): Result<OfficialTools> = call("GET", "/v1/official", token, null) { toolsOf(it) }
+    suspend fun skipTip(token: String, tip: Int, skip: Boolean): Result<OfficialTools> =
+        call("POST", "/v1/official/tips/skip", token, JSONObject().put("tip", tip).put("skip", skip)) { toolsOf(it) }
+    suspend fun announce(token: String, text: String): Result<String> =
+        call("POST", "/v1/official/announce", token, JSONObject().put("text", text.take(500))) { it.getString("id") }
+    suspend fun pinPost(token: String, postId: String?): Result<Unit> =
+        if (postId != null && !POST_ID.matches(postId)) Result.Rejected(400)
+        else call("POST", "/v1/official/pin", token, JSONObject().put("postId", postId ?: JSONObject.NULL)) { }
+
+    // ---------------------------------------------------------------- invite a friend
+
+    data class InviteJoined(val progress: Int, val needed: Int, val qualified: Boolean)
+    data class InviteReward(val reason: String, val code: String?, val platform: String?)
+    data class InviteInfo(
+        val code: String, val url: String, val friendsJoined: Int, val friendsQualified: Int, val inviterRewarded: Boolean,
+        val joined: InviteJoined?, val reward: InviteReward?,
+    )
+    private val INVITE_CODE = Regex("^[A-Z2-9]{8}$")
+    private fun inviteOf(o: JSONObject) = InviteInfo(
+        o.getString("code").takeIf { INVITE_CODE.matches(it) } ?: throw org.json.JSONException("code"),
+        o.optString("url").takeIf { it.startsWith("https://ironcue.app/") } ?: "https://ironcue.app/invite/?c=${o.getString("code")}",
+        o.optInt("friendsJoined"), o.optInt("friendsQualified"), o.optBoolean("inviterRewarded"),
+        o.optJSONObject("joined")?.let { InviteJoined(it.optInt("progress"), it.optInt("needed", 2), it.optBoolean("qualified")) },
+        o.optJSONObject("reward")?.let { InviteReward(it.optString("reason"), it.str("code"), it.str("platform")) },
+    )
+    suspend fun invite(token: String): Result<InviteInfo> = call("GET", "/v1/invite", token, null) { inviteOf(it) }
+    suspend fun claimInvite(token: String, code: String): Result<InviteInfo> =
+        call("POST", "/v1/invite/claim", token, JSONObject().put("code", code.trim().uppercase().filter { it.isLetterOrDigit() }.take(8))) { inviteOf(it) }
+    suspend fun inviteStart(token: String): Result<String?> = call("POST", "/v1/invite/start", token, JSONObject()) { it.str("token") }
+    data class InviteFinish(val counted: Boolean, val progress: Int, val qualified: Boolean)
+    suspend fun inviteFinish(token: String, workoutToken: String, sets: Int): Result<InviteFinish> =
+        call("POST", "/v1/invite/finish", token, JSONObject().put("token", workoutToken).put("sets", sets.coerceIn(0, 500))) {
+            InviteFinish(it.optBoolean("counted"), it.optInt("progress"), it.optBoolean("qualified"))
+        }
+    /** Your 2-week store code (the server hands it out once). Rejected(409) = no codes uploaded yet. */
+    suspend fun rewardCode(token: String): Result<InviteReward> =
+        call("POST", "/v1/invite/reward", token, JSONObject().put("platform", "android")) {
+            InviteReward("", it.str("code")?.takeIf { c -> Regex("^[A-Za-z0-9-]{6,40}$").matches(c) }, it.str("platform"))
+        }
+
     // ---------------------------------------------------------------- community: search, suggestions, boards, challenges
 
     data class Person(val username: String, val displayName: String, val level: Int?, val isFollowing: Boolean = false,
-                      val reason: String? = null, val programId: String? = null, val count: Int? = null)
+                      val reason: String? = null, val programId: String? = null, val count: Int? = null, val official: Boolean = false)
     data class FoundRoutine(val code: String, val name: String, val exercises: Int, val by: String)
     data class BoardEntry(val rank: Int, val username: String, val displayName: String, val value: Double, val goal: Int, val mine: Boolean)
     data class Board(val entries: List<BoardEntry>, val youRank: Int?, val youValue: Double?, val onBoards: Boolean)
@@ -278,7 +341,7 @@ object IroncueApi {
     data class Challenges(val month: String, val list: List<Challenge>, val badges: List<String>)
 
     private fun personOf(o: JSONObject) = Person(o.getString("username"), o.optString("displayName"), o.intOrNull("level"),
-        o.optBoolean("isFollowing"), o.str("reason"), o.str("programId"), o.intOrNull("count"))
+        o.optBoolean("isFollowing"), o.str("reason"), o.str("programId"), o.intOrNull("count"), o.optBoolean("official", false))
     private fun challengesOf(o: JSONObject) = Challenges(o.optString("month"), o.getJSONArray("challenges").objects().map {
         Challenge(it.getString("id"), it.optString("kind"), it.optInt("target"), it.optLong("endsAt"), it.optInt("members"),
             it.optBoolean("joined"), it.optInt("progress"), it.optInt("following"))

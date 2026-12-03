@@ -242,7 +242,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 }
             }
             composable(Tab.PROGRAMS.route) {
-                ProgramsScreen(vm, onBack = null, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.COACH.route) })
+                ProgramsScreen(vm, onBack = null, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.COACH.route) }, onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) })
             }
             composable(Tab.WORKOUT.route) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly
@@ -251,6 +251,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         vm = vm,
                         onFinished = { showHistory = true; nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.COACH.route) },
+                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
                     )
                 }
             }
@@ -261,10 +262,11 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         TopAppBar(
                             title = { Text(tr("Progress")) },
                             actions = {
-                                Row(Modifier.padding(end = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.padding(end = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     FilterChip(selected = !showHistory, onClick = { showHistory = false }, label = { Text(tr("Stats")) })
                                     FilterChip(selected = showHistory, onClick = { showHistory = true }, label = { Text(tr("History")) })
                                 }
+                                AccountButton({ nav.navigate(ROUTE_ACCOUNT) })
                             },
                             windowInsets = WindowInsets(0, 0, 0, 0),
                         )
@@ -283,6 +285,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
                     onPro = { nav.navigate(ROUTE_PRO) },
                     onOpenPrograms = { nav.switchTab(Tab.PROGRAMS.route) },
+                    onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
                 )
             }
             composable(ROUTE_HEALTH_CHECK) {

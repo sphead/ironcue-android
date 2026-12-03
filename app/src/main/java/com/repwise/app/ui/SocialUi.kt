@@ -185,7 +185,7 @@ private fun reasonText(p: IroncueApi.Person): String = when (p.reason) {
 
 /** The Community tab. Crew holds everything that was in Together, unchanged. */
 @Composable
-fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit, onOpenPrograms: () -> Unit) {
+fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> Unit, onPro: () -> Unit, onOpenPrograms: () -> Unit, onOpenAccount: () -> Unit = {}) {
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
     val ps by vm.partnerState.collectAsStateWithLifecycle()
@@ -218,6 +218,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
                         }
                     }
                 }
+                AccountButton(onOpenAccount)
             }
             if (account != null) {
                 Surface(

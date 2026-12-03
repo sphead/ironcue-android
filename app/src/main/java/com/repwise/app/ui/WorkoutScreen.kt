@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,16 +102,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 
 @Composable
-fun WorkoutScreen(vm: MainViewModel, onFinished: () -> Unit, onGoToCoach: () -> Unit) {
+fun WorkoutScreen(vm: MainViewModel, onFinished: () -> Unit, onGoToCoach: () -> Unit, onOpenAccount: () -> Unit = {}) {
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val w = active
     if (w == null) {
         Column(Modifier.fillMaxSize().background(Brand.Page)) {
-            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { JoinLiveCard(vm, onJoined = {}) }
+            Row(Modifier.fillMaxWidth().padding(end = 4.dp, top = 4.dp), horizontalArrangement = Arrangement.End) { AccountButton(onOpenAccount) }
+            Box(Modifier.padding(start = 16.dp, end = 16.dp)) { JoinLiveCard(vm, onJoined = {}) }
             Box(Modifier.weight(1f)) { NoActiveWorkout(onGoToCoach = onGoToCoach, onStartEmpty = { vm.startEmptyWorkout() }) }
         }
     } else {
-        FocusWorkout(vm, w, onFinished)
+        FocusWorkout(vm, w, onFinished, onOpenAccount)
     }
 }
 
@@ -148,7 +150,7 @@ private fun NoActiveWorkout(onGoToCoach: () -> Unit, onStartEmpty: () -> Unit) {
 // ================================================================== focus mode
 
 @Composable
-private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: () -> Unit) {
+private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: () -> Unit, onOpenAccount: () -> Unit) {
     val sets by vm.activeSets.collectAsStateWithLifecycle()
     val notes by vm.activeNotes.collectAsStateWithLifecycle()
     val adjustNote by vm.adjustNote.collectAsStateWithLifecycle()
@@ -254,6 +256,11 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     DropdownMenuItem(
                         text = { Text(if (useLbs) tr("Show weights in kg") else tr("Show weights in lb")) },
                         onClick = { menuOpen = false; vm.toggleUnits() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("Account and settings")) },
+                        leadingIcon = { Icon(Icons.Filled.AccountCircle, contentDescription = null) },
+                        onClick = { menuOpen = false; onOpenAccount() },
                     )
                     DropdownMenuItem(
                         text = { Text(tr("Discard workout"), color = MaterialTheme.colorScheme.error) },

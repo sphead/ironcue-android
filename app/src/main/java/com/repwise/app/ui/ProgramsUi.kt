@@ -178,7 +178,7 @@ private fun WeekDots(done: Int, total: Int, ink: Color) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit) {
+fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit, onOpenAccount: (() -> Unit)? = null) {
     val view by vm.programView.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<ProgramPick?>(null) }
@@ -191,6 +191,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
         TopAppBar(
             title = { Text(tr("Programs")) },
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
+            actions = { onOpenAccount?.let { AccountButton(it) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         LazyVerticalGrid(

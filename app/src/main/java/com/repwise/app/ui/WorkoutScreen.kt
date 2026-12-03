@@ -33,6 +33,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import com.repwise.app.model.allowsGear
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -427,6 +432,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     }
     if (showPicker) {
         ExercisePickerDialog(
+            equipment = vm.equipment(),
             exercises = exercises,
             onPick = {
                 vm.addExercise(it.id)
@@ -608,11 +614,13 @@ private fun FocusCard(
     val step = exercise?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val perHand = exercise?.equipType == EquipType.DUMBBELL
     val bodyweight = exercise?.equipType == EquipType.BODYWEIGHT
+    // Holds and carries are logged in seconds (kept in the reps field) with no weight.
+    val timed = remember(exercise?.id, exercise?.name) { exercise?.toInfo()?.timed == true }
     var weight by remember(set.id, Units.lbs) {
-        mutableDoubleStateOf(if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0)
+        mutableDoubleStateOf(if (timed) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0)
     }
-    var reps by remember(set.id) { mutableIntStateOf(if (set.reps > 0) set.reps else set.targetReps ?: 8) }
-    var left by remember(set.id) { mutableStateOf(set.rir ?: set.targetRir) }
+    var reps by remember(set.id) { mutableIntStateOf(if (set.reps > 0) set.reps else set.targetReps ?: if (timed) 30 else 8) }
+    var left by remember(set.id) { mutableStateOf(if (timed) null else set.rir ?: set.targetRir) }
     var typing by remember { mutableStateOf<String?>(null) } // "kg" or "reps"
     var showWhy by remember(set.exerciseId) { mutableStateOf(false) }
 
@@ -670,7 +678,18 @@ private fun FocusCard(
             }
             if (warmups.isNotEmpty()) WarmupStrip(warmups, set.id)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (timed) {
+                Stepper(
+                    label = tr("SECONDS"),
+                    value = reps.toString(),
+                    onMinus = { reps = max(0, reps - 5) },
+                    onPlus = { reps = minOf(3600, reps + 5) },
+                    onTapValue = { typing = "reps" },
+                    minusLabel = tr("5 seconds less"),
+                    plusLabel = tr("5 seconds more"),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stepper(
                     label = when {
                         bodyweight && weight == 0.0 -> "ADDED ${Units.label.uppercase()}"
@@ -697,7 +716,7 @@ private fun FocusCard(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!timed) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(tr("How many more reps could you have done?"), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0 to "0", 1 to "1", 2 to "2", 3 to "3+").forEach { (v, label) ->
@@ -721,7 +740,10 @@ private fun FocusCard(
             }
 
             Button(
-                onClick = { onLog(set.copy(weightKg = weight, reps = reps, rir = left, completed = true)) },
+                onClick = {
+                    onLog(if (timed) set.copy(weightKg = 0.0, reps = reps.coerceIn(0, 3600), rir = null, completed = true)
+                    else set.copy(weightKg = weight, reps = reps, rir = left, completed = true))
+                },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Focus.Accent, contentColor = Focus.OnAccent),
                 modifier = Modifier.fillMaxWidth().height(58.dp),
@@ -747,7 +769,7 @@ private fun FocusCard(
 
     typing?.let { field ->
         NumberDialog(
-            title = if (field == "kg") tr("Weight ({0})", Units.label) else tr("Reps"),
+            title = if (field == "kg") tr("Weight ({0})", Units.label) else if (timed) tr("Seconds") else tr("Reps"),
             initial = if (field == "kg") Units.num(weight) else reps.toString(),
             decimal = field == "kg",
             onDone = { text ->
@@ -948,25 +970,63 @@ internal fun ExercisePickerDialog(
     onPick: (ExerciseEntity) -> Unit,
     onCreate: (() -> Unit)?,
     onDismiss: () -> Unit,
+    /** Your setup from your profile; shows the "My gym" switch that hides equipment you don't have. */
+    equipment: com.repwise.app.model.Equipment? = null,
 ) {
-    var query by remember { mutableStateOf("") }
-    val filtered = exercises.filter {
-        query.isBlank() || it.name.contains(query, ignoreCase = true) || it.muscle.label.contains(query, ignoreCase = true)
+    var query by rememberSaveable { mutableStateOf("") }
+    var muscle by rememberSaveable { mutableStateOf<com.repwise.app.model.Muscle?>(null) }
+    var gear by rememberSaveable { mutableStateOf<com.repwise.app.model.Gear?>(null) }
+    var myGym by rememberSaveable { mutableStateOf(true) }
+    val infos = remember(exercises) { exercises.associate { it.id to it.toInfo() } }
+    val keys = remember(exercises) {
+        exercises.associate { e -> e.id to ExercisePicker.fold(e.name + " " + com.repwise.app.engine.I18n.english(e.name)) }
+    }
+    val filtered = remember(exercises, query, muscle, gear, myGym, equipment) {
+        ExercisePicker.filter(exercises, infos, keys, query, muscle, gear, if (myGym) equipment else null)
+    }
+    // Only offer the equipment chips that can match something (respecting "My gym").
+    val gears = remember(exercises, myGym, equipment) {
+        val have = infos.values.map { it.gear }.toSet()
+        com.repwise.app.model.Gear.entries.filter { it in have && (!myGym || equipment == null || equipment.allowsGear(it)) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Add an exercise")) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = { query = it.take(40) },
                     placeholder = { Text(tr("Bench, squat, chest…")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = muscle == null, onClick = { muscle = null }, label = { Text(tr("All muscles")) })
+                    com.repwise.app.model.Muscle.entries.forEach { m ->
+                        FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(m.label) })
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = gear == null, onClick = { gear = null }, label = { Text(tr("All equipment")) })
+                    gears.forEach { g ->
+                        FilterChip(selected = gear == g, onClick = { gear = if (gear == g) null else g }, label = { Text(g.label) })
+                    }
+                }
+                if (equipment != null && equipment != com.repwise.app.model.Equipment.FULL_GYM) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("My gym"), style = MaterialTheme.typography.titleSmall)
+                            Text(tr("Only equipment you have: {0}", equipment.label.lowercase()), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        }
+                        Switch(checked = myGym, onCheckedChange = { myGym = it; if (it && gear != null && !equipment.allowsGear(gear!!)) gear = null })
+                    }
+                }
                 if (onCreate != null) TextButton(onClick = onCreate) { Text(tr("+ Create your own exercise")) }
-                Box(Modifier.height(380.dp)) {
+                Box(Modifier.height(340.dp)) {
+                    if (filtered.isEmpty()) {
+                        Text(tr("No exercises match. Try fewer filters."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, modifier = Modifier.padding(top = 12.dp))
+                    }
                     LazyColumn(contentPadding = PaddingValues(top = 6.dp)) {
                         items(filtered, key = { it.id }) { ex ->
                             Row(
@@ -982,7 +1042,7 @@ internal fun ExercisePickerDialog(
                                 Column {
                                     Text(ex.name + if (ex.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        "${ex.muscle.label} · ${ex.equipType.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                                        "${ex.muscle.label} · ${infos[ex.id]?.gear?.label ?: ""}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Brand.Muted,
                                     )

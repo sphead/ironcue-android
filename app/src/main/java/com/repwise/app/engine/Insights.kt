@@ -67,7 +67,7 @@ object Streaks {
 // Personal records
 // ============================================================================
 
-enum class PrKind { ESTIMATED_MAX, HEAVIEST, MOST_REPS }
+enum class PrKind { ESTIMATED_MAX, HEAVIEST, MOST_REPS, LONGEST_HOLD }
 
 data class PersonalRecord(
     val exerciseId: Long,
@@ -80,17 +80,25 @@ data class PersonalRecord(
         PrKind.ESTIMATED_MAX -> tr("{0}: new best estimated max {1} (was {2})", name, Units.w(value), Units.w(previous))
         PrKind.HEAVIEST -> tr("{0}: heaviest ever, {1} (was {2})", name, Units.w(value), Units.w(previous))
         PrKind.MOST_REPS -> tr("{0}: most reps ever, {1} (was {2})", name, value.toInt(), previous.toInt())
+        PrKind.LONGEST_HOLD -> tr("{0}: longest ever, {1} s (was {2} s)", name, value.toInt(), previous.toInt())
     }
 }
 
 object Records {
     /** PRs set in one workout compared with everything logged before it. First-time exercises don't count. */
-    fun detect(workout: List<LoggedSet>, before: List<LoggedSet>, names: Map<Long, String>): List<PersonalRecord> {
+    fun detect(workout: List<LoggedSet>, before: List<LoggedSet>, names: Map<Long, String>, timed: Set<Long> = emptySet()): List<PersonalRecord> {
         val out = mutableListOf<PersonalRecord>()
         for ((id, sets) in workout.groupBy { it.exerciseId }) {
             val prior = before.filter { it.exerciseId == id }
             if (prior.isEmpty()) continue
             val name = names[id] ?: tr("Exercise")
+            if (id in timed) {
+                // Holds and carries: the reps field holds seconds, and there's no weight.
+                val r = sets.maxOf { it.reps }
+                val pr = prior.maxOfOrNull { it.reps } ?: continue
+                if (r > pr) out += PersonalRecord(id, name, PrKind.LONGEST_HOLD, r.toDouble(), pr.toDouble())
+                continue
+            }
             val weighted = sets.any { it.weightKg > 0 }
             if (weighted) {
                 val e = sets.maxOf { ProgressionEngine.e1rm(it.weightKg, it.reps, it.rir) }
@@ -391,6 +399,7 @@ object CoachQA {
     }
 
     private fun findMuscle(q: String): Muscle? = when {
+        q.contains("calf") || q.contains("calves") || q.contains("mollet") || q.contains("gemelo") -> Muscle.CALVES
         q.contains("leg") || q.contains("jambe") || q.contains("pierna") || q.contains("quad") || q.contains("squat") -> Muscle.QUADS
         q.contains("hamstring") -> Muscle.HAMSTRINGS
         q.contains("glute") -> Muscle.GLUTES

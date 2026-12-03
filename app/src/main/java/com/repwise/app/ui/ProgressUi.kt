@@ -598,6 +598,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
     val exercises by vm.exercises.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val names = remember(exercises) { exercises.associate { it.id to it.name } }
+    val timedIds = remember(exercises) { exercises.filter { it.toInfo().timed }.mapTo(HashSet()) { it.id } }
     val context = LocalContext.current
     var moving by remember { mutableStateOf<SetEntity?>(null) }
     var movingToNew by remember { mutableStateOf<SetEntity?>(null) }
@@ -654,7 +655,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
                                 ) {
                                     Text("${i + 1}", style = MaterialTheme.typography.labelLarge, color = Brand.Muted, modifier = Modifier.padding(end = 12.dp))
                                     Text(
-                                        (if (s.weightKg > 0) "${Units.w(s.weightKg)} × ${s.reps}" else "${s.reps} reps") +
+                                        (if (s.exerciseId in timedIds) tr("{0} s", s.reps) else if (s.weightKg > 0) "${Units.w(s.weightKg)} × ${s.reps}" else "${s.reps} reps") +
                                             (s.rir?.let { tr("  ·  {0} left", it) } ?: ""),
                                         style = numberStyle(20, FontWeight.SemiBold),
                                         modifier = Modifier.weight(1f),
@@ -675,6 +676,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
     editing?.let { s ->
         EditSetDialog(
             set = s,
+            timed = s.exerciseId in timedIds,
             canDelete = sets.size > 1,
             onSave = { vm.editSet(it); editing = null },
             onDelete = { vm.deleteSet(s); editing = null },
@@ -695,6 +697,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
     }
     movingToNew?.let { s ->
         ExercisePickerDialog(
+            equipment = vm.equipment(),
             exercises = exercises,
             onPick = { vm.moveSetToNewExercise(s, it.id); movingToNew = null },
             onCreate = null,
@@ -729,7 +732,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
 }
 
 @Composable
-private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit, onMove: (() -> Unit)? = null) {
+private fun EditSetDialog(set: SetEntity, timed: Boolean = false, canDelete: Boolean, onSave: (SetEntity) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit, onMove: (() -> Unit)? = null) {
     var weight by remember { mutableStateOf(if (set.weightKg > 0) Units.num(set.weightKg) else "0") }
     var reps by remember { mutableStateOf(set.reps.toString()) }
     var left by remember { mutableStateOf(set.rir?.toString() ?: "") }
@@ -739,11 +742,11 @@ private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity
         title = { Text(tr("Edit set")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(weight, { weight = it.take(6) }, label = { Text(tr("Weight ({0})", Units.label)) }, singleLine = true,
+                if (!timed) OutlinedTextField(weight, { weight = it.take(6) }, label = { Text(tr("Weight ({0})", Units.label)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                OutlinedTextField(reps, { reps = it.filter(Char::isDigit).take(3) }, label = { Text(tr("Reps")) }, singleLine = true,
+                OutlinedTextField(reps, { reps = it.filter(Char::isDigit).take(4) }, label = { Text(if (timed) tr("Seconds") else tr("Reps")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(left, { left = it.filter(Char::isDigit).take(1) }, label = { Text(tr("Reps left (optional)")) }, singleLine = true,
+                if (!timed) OutlinedTextField(left, { left = it.filter(Char::isDigit).take(1) }, label = { Text(tr("Reps left (optional)")) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
                 onMove?.let { TextButton(onClick = it) { Text(tr("Move to another exercise")) } }
@@ -752,9 +755,12 @@ private fun EditSetDialog(set: SetEntity, canDelete: Boolean, onSave: (SetEntity
         },
         confirmButton = {
             TextButton(onClick = {
-                val w = weight.replace(',', '.').toDoubleOrNull()
+                val w = if (timed) 0.0 else weight.replace(',', '.').toDoubleOrNull()
                 val r = reps.toIntOrNull()
-                if (w == null || w < 0 || r == null || r <= 0 || r > 200) {
+                if (timed) {
+                    if (r == null || r <= 0 || r > 3600) error = tr("Enter the time in seconds.")
+                    else onSave(set.copy(weightKg = 0.0, reps = r, rir = null))
+                } else if (w == null || w < 0 || r == null || r <= 0 || r > 200) {
                     error = tr("Enter a weight (0 for bodyweight) and at least 1 rep.")
                 } else {
                     onSave(set.copy(weightKg = Units.fromDisplay(w), reps = r, rir = left.toIntOrNull()))

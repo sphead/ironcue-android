@@ -58,6 +58,10 @@ object StartingWeights {
         Pattern.HINGE to (BaseLift.DEADLIFT to 0.75),
         Pattern.KNEE_FLEXION to (BaseLift.DEADLIFT to 0.30),
         Pattern.CORE_FLEXION to (BaseLift.DEADLIFT to 0.30),
+        Pattern.CALF_RAISE to (BaseLift.SQUAT to 0.60),
+        Pattern.SHRUG to (BaseLift.DEADLIFT to 0.55),
+        Pattern.ADDUCTION to (BaseLift.SQUAT to 0.30),
+        Pattern.FRONT_RAISE to (BaseLift.BENCH to 0.12),
     )
 
     /** First working weight in kg for [reps] with [rir] in reserve, or null if no estimate applies. */

@@ -305,6 +305,7 @@ fun RoutinesSection(vm: MainViewModel, onStarted: () -> Unit, onOpenPro: () -> U
     }
     editingRoutine?.let { r ->
         RoutineEditorDialog(
+            equipment = vm.equipment(),
             initial = r,
             exercises = exercises,
             onSave = { vm.saveRoutine(it, exercises.map { e -> e.id }.toSet()).also { err -> if (err == null) editingRoutine = null } },
@@ -561,7 +562,7 @@ private fun PlanRow(
                 Text(setsSummary(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(loadText(first?.weightKg, item.exercise.equipType.name == "DUMBBELL"), style = MaterialTheme.typography.titleMedium)
+                Text(if (item.exercise.timed) tr("Timed") else loadText(first?.weightKg, item.exercise.equipType.name == "DUMBBELL"), style = MaterialTheme.typography.titleMedium)
                 item.deltaKg?.takeIf { it != 0.0 }?.let { d ->
                     Text(
                         "${if (d > 0) "↑" else "↓"} ${Units.w(kotlin.math.abs(d))}",
@@ -633,6 +634,9 @@ private fun SmallAction(label: String, icon: Boolean = false, onClick: () -> Uni
 private fun setsSummary(item: PlannedExercise): String {
     val s = item.sets
     if (s.isEmpty()) return ""
+    if (item.exercise.timed) {
+        return if (s.all { it.reps == s.first().reps }) tr("{0} sets of {1} s", s.size, s.first().reps) else tr("{0} sets", s.size)
+    }
     return if (s.all { it.reps == s.first().reps }) tr("{0} sets of {1}", s.size, s.first().reps) else "${s.size} sets"
 }
 
@@ -781,6 +785,7 @@ internal fun RoutineEditorDialog(
     onSave: (com.repwise.app.engine.Routine) -> String?,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    equipment: com.repwise.app.model.Equipment? = null,
 ) {
     var name by remember { mutableStateOf(initial.name) }
     val items = remember { mutableStateListOf(*initial.items.toTypedArray()) }
@@ -836,6 +841,7 @@ internal fun RoutineEditorDialog(
     )
     if (picking) {
         ExercisePickerDialog(
+            equipment = equipment,
             exercises = exercises,
             onPick = { ex -> items.add(com.repwise.app.engine.RoutineItem(ex.id)); picking = false },
             onCreate = null,

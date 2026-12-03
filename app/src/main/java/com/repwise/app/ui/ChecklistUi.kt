@@ -86,7 +86,11 @@ private fun effortLabel(rir: Int?): String = when (rir) {
     else -> if (rir >= 3) tr("3+ left") else tr("{0} left", rir)
 }
 
+/** Holds and carries: logged in seconds (in the reps field), no weight. */
+private fun isTimed(ex: ExerciseEntity?): Boolean = ex?.toInfo()?.timed == true
+
 private fun weightText(set: SetEntity, ex: ExerciseEntity?): String {
+    if (isTimed(ex)) return ""
     val w = if (set.completed || set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0
     return if (ex?.equipType == EquipType.BODYWEIGHT && w == 0.0) "BW" else Units.num(w)
 }
@@ -94,10 +98,10 @@ private fun weightText(set: SetEntity, ex: ExerciseEntity?): String {
 private fun repsOf(set: SetEntity) = if (set.completed || set.reps > 0) set.reps else set.targetReps ?: 8
 
 /** The set as it would be logged if you tick it now (coach's numbers unless you changed them). */
-private fun asLogged(set: SetEntity) = set.copy(
-    weightKg = if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0,
+private fun asLogged(set: SetEntity, timed: Boolean) = set.copy(
+    weightKg = if (timed) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0,
     reps = repsOf(set),
-    rir = set.rir ?: set.targetRir,
+    rir = if (timed) null else set.rir ?: set.targetRir,
     completed = true,
 )
 
@@ -219,8 +223,9 @@ fun ChecklistBody(
                 // Column labels
                 Row(Modifier.padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("SET"), Modifier.width(36.dp), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
-                    Text(Units.label.uppercase(), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
-                    Text(tr("REPS"), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
+                    val timedEx = isTimed(ex)
+                    Text(if (timedEx) "" else Units.label.uppercase(), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
+                    Text(if (timedEx) tr("SECONDS") else tr("REPS"), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.width(56.dp))
                 }
                 block.forEachIndexed { i, set ->
@@ -228,13 +233,13 @@ fun ChecklistBody(
                         number = i + 1,
                         set = set,
                         ex = ex,
-                        showEffort = justLogged == set.id && set.completed,
+                        showEffort = justLogged == set.id && set.completed && !isTimed(ex),
                         onTick = {
                             if (set.completed) {
                                 vm.toggleSet(set, false)
                                 if (justLogged == set.id) justLogged = null
                             } else {
-                                vm.logSet(asLogged(set))
+                                vm.logSet(asLogged(set, isTimed(ex)))
                                 justLogged = set.id
                                 onBar(UndoBar(tr("{0}: set {1} logged", name, i + 1), { vm.toggleSet(set, false); justLogged = null }))
                             }
@@ -296,6 +301,7 @@ fun ChecklistBody(
     }
     movingToNew?.let { s ->
         ExercisePickerDialog(
+            equipment = vm.equipment(),
             exercises = vm.exercises.value,
             onPick = {
                 vm.moveSetToNewExercise(s, it.id)
@@ -355,7 +361,8 @@ private fun SetRow(
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "${repsOf(set)}" + (if (set.completed && set.rir != null) "  ·  ${effortLabel(set.rir)}" else ""),
+                    (if (isTimed(ex)) tr("{0} s", repsOf(set)) else "${repsOf(set)}") +
+                        (if (set.completed && set.rir != null) "  ·  ${effortLabel(set.rir)}" else ""),
                     Modifier.weight(1f),
                     color = if (set.completed) Focus.Text else Focus.Text.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
@@ -406,7 +413,8 @@ private fun SetRow(
 fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> Unit, onDismiss: () -> Unit) {
     val step = ex?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val bodyweight = ex?.equipType == EquipType.BODYWEIGHT
-    var weight by remember(set.id) { mutableDoubleStateOf(if (set.completed || set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0) }
+    val timed = remember(ex?.id) { isTimed(ex) }
+    var weight by remember(set.id) { mutableDoubleStateOf(if (timed) 0.0 else if (set.completed || set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0) }
     var reps by remember(set.id) { mutableIntStateOf(repsOf(set)) }
     var rir by remember(set.id) { mutableStateOf(set.rir ?: set.targetRir) }
     var typing by remember { mutableStateOf<String?>(null) }
@@ -416,7 +424,17 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
         title = { Text(ex?.name ?: tr("Edit set"), color = Focus.Text) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (timed) {
+                    Stepper(
+                        label = tr("SECONDS"),
+                        value = "$reps",
+                        onMinus = { reps = max(0, reps - 5) },
+                        onPlus = { reps = minOf(3600, reps + 5) },
+                        onTapValue = { typing = "reps" },
+                        minusLabel = tr("5 seconds less"), plusLabel = tr("5 seconds more"),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Stepper(
                         label = if (bodyweight && weight == 0.0) tr("ADDED {0}", Units.label.uppercase()) else Units.label.uppercase(),
                         value = if (bodyweight && weight == 0.0) "BW" else Units.num(weight),
@@ -436,7 +454,7 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (set.completed) {
+                if (set.completed && !timed) {
                     Text(tr("How many more reps could you have done?"), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(0, 1, 2, 3).forEach { r ->
@@ -449,12 +467,17 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(set.copy(weightKg = weight, reps = reps, rir = if (set.completed) rir else set.rir)) }) { Text(tr("Save"), color = Focus.Accent) } },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(if (timed) set.copy(weightKg = 0.0, reps = reps.coerceIn(0, 3600), rir = null)
+                else set.copy(weightKg = weight, reps = reps, rir = if (set.completed) rir else set.rir))
+            }) { Text(tr("Save"), color = Focus.Accent) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel"), color = Focus.Muted) } },
     )
     typing?.let { field ->
         NumberDialog(
-            title = if (field == "kg") tr("Weight ({0})", Units.label) else tr("Reps"),
+            title = if (field == "kg") tr("Weight ({0})", Units.label) else if (timed) tr("Seconds") else tr("Reps"),
             initial = if (field == "kg") Units.num(weight) else reps.toString(),
             decimal = field == "kg",
             onDone = { text ->

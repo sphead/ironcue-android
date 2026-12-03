@@ -44,9 +44,42 @@ enum class Muscle(private val labelEn: String, val large: Boolean) {
     SHOULDERS("Shoulders", false),
     BICEPS("Biceps", false),
     TRICEPS("Triceps", false),
-    CORE("Core", false);
+    CORE("Core", false),
+    CALVES("Calves", false);
 
     val label: String get() = tr(labelEn)
+}
+
+/** Finer equipment kind, for the exercise filters and "My gym" (EquipType drives the coach's loading rules). */
+enum class Gear(private val labelEn: String) {
+    BARBELL("Barbell"),
+    EZ_BAR("EZ bar"),
+    DUMBBELL("Dumbbell"),
+    KETTLEBELL("Kettlebell"),
+    MACHINE("Machine"),
+    SMITH("Smith machine"),
+    CABLE("Cable"),
+    BODYWEIGHT("Bodyweight"),
+    BAND("Band");
+
+    val label: String get() = tr(labelEn)
+
+    companion object {
+        fun of(type: EquipType): Gear = when (type) {
+            EquipType.BARBELL -> BARBELL
+            EquipType.DUMBBELL -> DUMBBELL
+            EquipType.MACHINE -> MACHINE
+            EquipType.CABLE -> CABLE
+            EquipType.BODYWEIGHT -> BODYWEIGHT
+        }
+    }
+}
+
+/** Whether a setup has this kind of equipment (strict: a dumbbell home setup has no kettlebells or bands). */
+fun Equipment.allowsGear(g: Gear): Boolean = when (this) {
+    Equipment.FULL_GYM -> true
+    Equipment.DUMBBELLS -> g == Gear.DUMBBELL || g == Gear.BODYWEIGHT
+    Equipment.BODYWEIGHT -> g == Gear.BODYWEIGHT
 }
 
 fun Equipment.allows(type: EquipType): Boolean = when (this) {
@@ -85,7 +118,11 @@ enum class Pattern(private val labelEn: String) {
     CURL("Curl"),
     TRICEPS("Triceps"),
     CORE_FLEXION("Core flexion"),
-    CORE_STABILITY("Core stability");
+    CORE_STABILITY("Core stability"),
+    CALF_RAISE("Calf raise"),
+    SHRUG("Shrug"),
+    ADDUCTION("Hip adduction"),
+    FRONT_RAISE("Front raise");
 
     val label: String get() = tr(labelEn)
 }

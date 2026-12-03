@@ -44,6 +44,9 @@ data class ExerciseEntity(
             pattern = meta.pattern,
             loadFactor = meta.loadFactor,
             stress = meta.stress,
+            gear = if (isCustom) com.repwise.app.model.Gear.of(equipType) else ExerciseCatalog.gear(english, equipType),
+            timed = !isCustom && ExerciseCatalog.isTimed(english),
+            extra = !isCustom && ExerciseCatalog.isExtra(english),
         )
     }
 }

@@ -53,11 +53,10 @@ Date;Workout Name;Duration;Exercise Name;Set Order;Weight;Reps;Distance;Seconds;
         assertEquals(3, p.workouts[0].sets.size)
         assertEquals(65 * 60_000L, p.workouts[0].finishedAt!! - p.workouts[0].startedAt)
         val b = CsvImport.toBackup(p, p.exercises.associateWith { CsvImport.match(it) }, lbs = true, now = 0)
-        val dl = b.workouts[0].sets.first { it.exercise.startsWith("Deadlift") }
+        // Deadlift is now in the built-in library, so no custom exercise is created for it.
+        val dl = b.workouts[0].sets.first { it.exercise == "Barbell Deadlift" }
         assertEquals(142.88, dl.weightKg, 0.01)
-        assertEquals(listOf("Deadlift (Barbell)"), b.exercises.map { it.name })
-        assertEquals("BACK", b.exercises[0].muscle)
-        assertEquals("BARBELL", b.exercises[0].equip)
+        assertTrue(b.exercises.isEmpty())
         assertTrue(b.workouts[0].sets.any { it.exercise == "Lat Pulldown" })
         assertTrue(b.workouts[0].sets.any { it.exercise == "Dumbbell Curl" })
     }
@@ -94,14 +93,17 @@ Date;Workout Name;Duration;Exercise Name;Set Order;Weight;Reps;Distance;Seconds;
             "Bulgarian Split Squat" to "Bulgarian Split Squat",
             "Goblet Squat" to "Goblet Squat",
             "Dumbbell Row" to "One-Arm Dumbbell Row",
-            "Hanging Knee Raise" to "Hanging Leg Raise",
+            "Hanging Knee Raise" to "Hanging Knee Raise",
+            "Hanging Leg Raise" to "Hanging Leg Raise",
+            "Deadlift (Barbell)" to "Barbell Deadlift",
+            "Front Squat (Barbell)" to "Front Squat",
+            "Seated Calf Raise (Machine)" to "Seated Calf Raise",
+            "Plank" to "Plank",
             "Glute Kickback (Cable)" to "Cable Kickback",
             "Barbell Bench Press" to "Barbell Bench Press",
         )
         val wrong = cases.filter { (from, to) -> CsvImport.match(from) != to }.map { "${it.key} -> ${CsvImport.match(it.key)}" }
         assertTrue(wrong.joinToString(), wrong.isEmpty())
-        assertNull(CsvImport.match("Deadlift (Barbell)"))
-        assertNull(CsvImport.match("Front Squat (Barbell)"))
         assertNull(CsvImport.match("Running"))
         assertEquals(Muscle.HAMSTRINGS, CsvImport.guessMuscle("Nordic Hamstring Curl"))
     }

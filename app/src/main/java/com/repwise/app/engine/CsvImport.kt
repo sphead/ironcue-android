@@ -254,7 +254,7 @@ object CsvImport {
         val n = " ${norm(name)} "
         fun has(vararg k: String) = k.any { n.contains(" $it") }
         return when {
-            has("calf", "calves") -> Muscle.QUADS
+            has("calf", "calves") -> Muscle.CALVES
             has("leg curl", "rdl", "romanian", "good morning", "hamstring", "nordic") -> Muscle.HAMSTRINGS
             has("hip thrust", "glute", "kickback", "abduct") -> Muscle.GLUTES
             has("squat", "lunge", "leg press", "leg extension", "step up", "quad") -> Muscle.QUADS

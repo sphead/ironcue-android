@@ -30,7 +30,14 @@ object SeedExercises {
         return ExerciseEntity(name = name, muscle = muscle, equipType = type, isCompound = compound, incrementKg = increment)
     }
 
-    val all: List<ExerciseEntity> = listOf(
+    /** The original 49 followed by the extra exercises (in that order, so the original ones keep their ids). */
+    val all: List<ExerciseEntity> by lazy {
+        original + com.repwise.app.engine.ExerciseCatalogMore.all.map {
+            ExerciseEntity(name = it.name, muscle = it.muscle, equipType = it.equipType, isCompound = it.compound, incrementKg = it.incrementKg)
+        }
+    }
+
+    private val original: List<ExerciseEntity> = listOf(
         // Chest
         ex("Barbell Bench Press", CHEST, BARBELL, true),
         ex("Incline Dumbbell Press", CHEST, DUMBBELL, true),

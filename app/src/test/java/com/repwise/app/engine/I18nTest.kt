@@ -86,4 +86,14 @@ class I18nTest {
         val ex = library.map { it.copy(name = tr(it.name)) }
         assertEquals(1L, CoachQA.findExercise("pourquoi mon développé couché a baissé?", ex, emptyMap())?.id)
     }
+
+    /** Every built-in exercise name translates to a unique phrase, so the app can map it back to English. */
+    @Test fun exerciseNamesRoundTrip() {
+        for (lang in listOf("fr", "es")) inLang(lang) {
+            for (e in com.repwise.app.data.SeedExercises.all) {
+                val shown = tr(e.name)
+                assertTrue("$lang: $shown", e.name == I18n.english(shown))
+            }
+        }
+    }
 }

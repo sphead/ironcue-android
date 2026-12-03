@@ -629,7 +629,7 @@ class MainViewModel(
         val all = RepWiseRepository.toLogged(completedRows.value)
         val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
         val before = all.filter { it.startedAt < w.startedAt }
-        val records = Records.detect(logged, before, names)
+        val records = Records.detect(logged, before, names, timedIds())
         val facts = com.repwise.app.engine.WorkoutSummary.compute(logged, before, infos, records.size)
         val end = w.finishedAt ?: w.startedAt
         return org.json.JSONObject()
@@ -640,12 +640,22 @@ class MainViewModel(
                 val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
                 org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
                     .put("reps", g.map { it.targetReps ?: it.reps }.sorted()[g.size / 2].coerceIn(1, 100))
-                    .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
+                    .put("best", bestText(g.first().exerciseId, best))
             }))
             .put("records", org.json.JSONArray(records.take(10).map { it.text }))
             .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
             .apply { facts.changePct?.let { put("changePct", it) } }
     }
+
+    /** "80 kg × 8", "12 reps" or, for holds and carries, "45 s". Shared with others, so it isn't translated. */
+    private fun bestText(exerciseId: Long, best: SetEntity): String = when {
+        exerciseId in timedIds() -> "${best.reps} s"
+        best.weightKg > 0 -> "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}"
+        else -> "${best.reps} reps"
+    }
+
+    /** Ids of the exercises logged in seconds (plank, side plank, farmer's walk). */
+    fun timedIds(): Set<Long> = allInfos().filter { it.timed }.mapTo(HashSet()) { it.id }
 
     // ---------------------------------------------------------------- activity inbox
 
@@ -710,7 +720,7 @@ class MainViewModel(
         var records = 0
         for ((wid, sets) in logged.filter { it.startedAt >= start }.groupBy { it.workoutId }) {
             val t = sets.first().startedAt
-            records += Records.detect(sets, logged.filter { it.startedAt < t && it.workoutId != wid }, names).size
+            records += Records.detect(sets, logged.filter { it.startedAt < t && it.workoutId != wid }, names, timedIds()).size
         }
         return mapOf("workouts" to rows.map { it.set.workoutId }.distinct().size, "sets" to rows.size, "records" to records)
     }
@@ -1059,7 +1069,7 @@ class MainViewModel(
             val names = exercises.value.associate { it.id to it.name }
             val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
             val history = RepWiseRepository.toLogged(completedRows.value)
-            val records = Records.detect(logged, history, names)
+            val records = Records.detect(logged, history, names, timedIds())
             val infos = allInfos().associateBy { it.id }
             val goal = currentProfile?.daysPerWeek ?: 3
             val newBadges = com.repwise.app.engine.Achievements.newlyEarned(
@@ -1115,7 +1125,7 @@ class MainViewModel(
                         val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
                         org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
                             .put("reps", g.map { it.targetReps ?: it.reps }.sorted()[g.size / 2].coerceIn(1, 100))
-                            .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
+                            .put("best", bestText(g.first().exerciseId, best))
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text }))
                     .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
@@ -1126,7 +1136,7 @@ class MainViewModel(
                     .put("exercises", org.json.JSONArray(done.groupBy { it.exerciseOrder }.toSortedMap().values.take(20).map { g ->
                         val best = g.maxWith(compareBy<SetEntity>({ it.weightKg }, { it.reps }))
                         org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
-                            .put("best", if (best.weightKg > 0) "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}" else "${best.reps} reps")
+                            .put("best", bestText(g.first().exerciseId, best))
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text })))
                 syncCommunity(force = true)

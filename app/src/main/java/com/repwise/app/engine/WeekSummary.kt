@@ -18,7 +18,7 @@ enum class MuscleGroup(private val labelEn: String, val weight: Int) {
             Muscle.BACK -> BACK
             Muscle.SHOULDERS -> SHOULDERS
             Muscle.BICEPS, Muscle.TRICEPS -> ARMS
-            Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES -> LEGS
+            Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES, Muscle.CALVES -> LEGS
             Muscle.CORE -> CORE
         }
     }

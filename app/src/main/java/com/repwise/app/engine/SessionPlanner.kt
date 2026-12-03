@@ -4,6 +4,7 @@ import com.repwise.app.model.EquipType
 import com.repwise.app.model.Equipment
 import com.repwise.app.model.Joint
 import com.repwise.app.model.allows
+import com.repwise.app.model.allowsGear
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -195,7 +196,7 @@ object SessionPlanner {
         exclude: Set<Long>,
     ): List<ExerciseInfo> {
         val ok = all.filter {
-            it.id != ex.id && it.id !in exclude && equipment.allows(it.equipType) && !loadsAvoided(it, avoid)
+            it.id != ex.id && it.id !in exclude && equipment.allows(it.equipType) && equipment.allowsGear(it.gear) && !loadsAvoided(it, avoid)
         }
         val same = ok.filter { it.pattern == ex.pattern }
         val sameMuscle = ok.filter { it.muscle == ex.muscle && it.pattern != ex.pattern }

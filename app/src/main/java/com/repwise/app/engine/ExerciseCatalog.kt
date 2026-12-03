@@ -1,5 +1,7 @@
 package com.repwise.app.engine
 
+import com.repwise.app.model.EquipType
+import com.repwise.app.model.Gear
 import com.repwise.app.model.Joint
 import com.repwise.app.model.Joint.ELBOW
 import com.repwise.app.model.Joint.HIP
@@ -50,13 +52,14 @@ fun defaultPattern(m: Muscle): Pattern = when (m) {
     Muscle.BICEPS -> CURL
     Muscle.TRICEPS -> TRICEPS
     Muscle.CORE -> CORE_STABILITY
+    Muscle.CALVES -> Pattern.CALF_RAISE
 }
 
 object ExerciseCatalog {
 
     private fun e(p: Pattern, f: Double?, vararg j: Joint) = CatalogEntry(p, f, j.toSet())
 
-    val byName: Map<String, CatalogEntry> = mapOf(
+    private val original: Map<String, CatalogEntry> = mapOf(
         // Chest
         "Barbell Bench Press" to e(HORIZONTAL_PUSH, 1.0, SHOULDER, ELBOW, WRIST),
         "Incline Dumbbell Press" to e(HORIZONTAL_PUSH, 0.35, SHOULDER, ELBOW),
@@ -117,6 +120,23 @@ object ExerciseCatalog {
         "Dead Bug" to e(CORE_STABILITY, null),
     )
 
+    /** The original 49 plus the extra exercises (ExerciseCatalogMore, generated). */
+    val byName: Map<String, CatalogEntry> = original + ExerciseCatalogMore.all.associate { it.name to it.entry }
+
+    private val moreByName: Map<String, MoreExercise> = ExerciseCatalogMore.all.associateBy { it.name }
+
     fun lookup(name: String, muscle: Muscle): CatalogEntry =
         byName[name] ?: CatalogEntry(defaultPattern(muscle), 1.0, emptySet())
+
+    /** Equipment kind of a built-in exercise (English name); your own exercises follow their equipment type. */
+    fun gear(name: String, type: EquipType): Gear = moreByName[name]?.gear ?: Gear.of(type)
+
+    /** Logged in seconds with no weight (plank, side plank, carries). */
+    fun isTimed(name: String): Boolean = name in ExerciseCatalogMore.timed
+
+    /**
+     * One of the extra exercises. The coach never picks these on its own: they come in only when you choose them
+     * (picker, swap, program) or once you've logged them, so automatic plans stay exactly as before.
+     */
+    fun isExtra(name: String): Boolean = name in moreByName
 }

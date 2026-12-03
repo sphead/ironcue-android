@@ -19,6 +19,7 @@ import com.repwise.app.model.Muscle
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.map
 
 class RepWiseRepository(
@@ -44,8 +45,17 @@ class RepWiseRepository(
     fun setsFor(workoutId: Long) = dao.setsForWorkout(workoutId)
     fun notesFor(workoutId: Long) = dao.notesForWorkout(workoutId)
 
-    suspend fun ensureSeeded() {
-        if (dao.exerciseCount() == 0) dao.insertExercises(SeedExercises.all)
+    private val seedLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Inserts any built-in exercise this install doesn't have yet (all of them on first launch, the new ones after an
+     * update). Matching is by name, case-insensitive, so an exercise you created with the same name is kept and the
+     * built-in one is skipped. Existing ids never change.
+     */
+    suspend fun ensureSeeded() = seedLock.withLock {
+        val have = dao.allExercises().mapTo(HashSet()) { it.name.trim().lowercase() }
+        val missing = SeedExercises.all.filter { it.name.lowercase() !in have }
+        if (missing.isNotEmpty()) dao.insertExercises(missing)
     }
 
     suspend fun saveProfile(p: ProfileEntity) = dao.upsertProfile(p)

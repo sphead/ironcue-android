@@ -38,7 +38,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
 import com.repwise.app.model.allowsGear
-import com.repwise.app.engine.ExercisePicker
+import com.repwise.app.engine.ExerciseSearch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -980,10 +980,10 @@ internal fun ExercisePickerDialog(
     var myGym by rememberSaveable { mutableStateOf(true) }
     val infos = remember(exercises) { exercises.associate { it.id to it.toInfo() } }
     val keys = remember(exercises) {
-        exercises.associate { e -> e.id to ExercisePicker.fold(e.name + " " + com.repwise.app.engine.I18n.english(e.name)) }
+        exercises.associate { e -> e.id to ExerciseSearch.fold(e.name + " " + com.repwise.app.engine.I18n.english(e.name)) }
     }
     val filtered = remember(exercises, query, muscle, gear, myGym, equipment) {
-        ExercisePicker.filter(exercises, infos, keys, query, muscle, gear, if (myGym) equipment else null)
+        ExerciseSearch.filter(exercises, infos, keys, query, muscle, gear, if (myGym) equipment else null)
     }
     // Only offer the equipment chips that can match something (respecting "My gym").
     val gears = remember(exercises, myGym, equipment) {

@@ -103,17 +103,17 @@ class LibraryTest {
     @Test fun pickerSearchAndFilters() {
         val entities = SeedExercises.all.mapIndexed { i, e -> e.copy(id = i + 1L) }
         val infos = entities.associate { it.id to it.toInfo() }
-        val keys = entities.associate { it.id to ExercisePicker.fold(it.name) }
+        val keys = entities.associate { it.id to ExerciseSearch.fold(it.name) }
         fun names(q: String, m: Muscle? = null, g: Gear? = null, gym: Equipment? = null) =
-            ExercisePicker.filter(entities, infos, keys, q, m, g, gym).map { it.name }
-        assertEquals("developpe couche", ExercisePicker.fold("Développé-couché"))
+            ExerciseSearch.filter(entities, infos, keys, q, m, g, gym).map { it.name }
+        assertEquals("developpe couche", ExerciseSearch.fold("Développé-couché"))
         // Words in any order, case and punctuation ignored.
         assertTrue("Smith Machine Squat" in names("squat SMITH"))
         assertTrue(names("calf").all { it.contains("Calf") })
         assertEquals(entities.count { it.muscle == Muscle.CALVES }, names("", m = Muscle.CALVES).size)
         assertTrue(names("", g = Gear.KETTLEBELL).all { it.startsWith("Kettlebell") || it.contains("Kettlebell") })
         // My gym (dumbbells at home): no machines, cables, barbells, kettlebells or bands.
-        val home = ExercisePicker.filter(entities, infos, keys, "", null, null, Equipment.DUMBBELLS)
+        val home = ExerciseSearch.filter(entities, infos, keys, "", null, null, Equipment.DUMBBELLS)
         assertTrue(home.isNotEmpty())
         assertTrue(home.all { infos[it.id]!!.gear in setOf(Gear.DUMBBELL, Gear.BODYWEIGHT) })
         assertTrue(names("zzzz").isEmpty())

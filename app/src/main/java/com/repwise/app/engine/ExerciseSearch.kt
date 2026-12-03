@@ -9,7 +9,7 @@ import com.repwise.app.model.allowsGear
 import java.text.Normalizer
 
 /** Search and filters for the exercise picker (pure, so it's unit-tested). */
-object ExercisePicker {
+object ExerciseSearch {
 
     private val marks = Regex("\\p{M}+")
     private val nonWord = Regex("[^a-z0-9]+")

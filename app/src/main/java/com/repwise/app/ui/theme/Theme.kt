@@ -93,6 +93,8 @@ object Brand {
     val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF4B5563)
     val Up get() = if (d) Color(0xFF4ADE80) else Color(0xFF15803D)
     val Down get() = if (d) Color(0xFFF87171) else Color(0xFFB91C1C)
+    /** Below target / behind (orange), readable on both themes. */
+    val Warn get() = if (d) Color(0xFFFB923C) else Color(0xFFC2410C)
     val PainBg get() = if (d) Color(0xFF3A1D1D) else Color(0xFFFEE2E2)
     val PainInk get() = if (d) Color(0xFFFCA5A5) else Color(0xFF7F1D1D)
 }

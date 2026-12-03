@@ -43,7 +43,7 @@ def collect():
             keys.setdefault(unescape_swift(m.group(1)), set()).add("ios")
 
     # Enum labels written as constructor arguments (Kotlin) are translated through tr(labelEn).
-    for f in [ANDROID + "/model/Enums.kt", ANDROID + "/engine/CoachModels.kt", ANDROID + "/engine/ProgramCatalog.kt"]:
+    for f in [ANDROID + "/model/Enums.kt", ANDROID + "/engine/CoachModels.kt", ANDROID + "/engine/ProgramCatalog.kt", ANDROID + "/engine/Redesign.kt"]:
         src = open(f, encoding="utf-8").read()
         for m in re.finditer(r'^\s+[A-Z_]+\(\s*"([^"]+)"(?:,\s*"([^"]+)")?', src, re.M):
             for g in m.groups():
@@ -58,6 +58,9 @@ def collect():
     for t in re.findall(r'TrainingProgram\(\s*"[^"]+", "([^"]+)",\s*"([^"]+)",\s*"([^"]+)"', prog):
         found += list(t)
     for t in found:
+        keys.setdefault(t, set()).update({"android", "ios"})
+    # Program goals (Programs screen).
+    for t in re.findall(r'ProgramGoal\(\s*(?:id: )?"[a-z]+",\s*(?:titleEn: )?"([^"]+)"', open(ANDROID + "/engine/Redesign.kt", encoding="utf-8").read()):
         keys.setdefault(t, set()).update({"android", "ios"})
 
     # Exercise names and how-tos.

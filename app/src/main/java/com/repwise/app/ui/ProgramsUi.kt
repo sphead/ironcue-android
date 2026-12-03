@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -98,6 +100,38 @@ fun ProgramThumb(program: TrainingProgram, active: Boolean, pro: Boolean, modifi
                     style = MaterialTheme.typography.labelSmall, color = c.ink,
                 )
             }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ goal card (Programs home)
+
+/** One goal: the body it works, in plain words, and the program behind it. */
+@Composable
+private fun GoalCard(goal: com.repwise.app.engine.ProgramGoal, program: TrainingProgram, woman: Boolean, active: Boolean, pro: Boolean, onClick: () -> Unit) {
+    val levels = com.repwise.app.engine.BodyMap.levels(program.id)
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
+        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            BodyFigure(levels, back = com.repwise.app.engine.BodyMap.backFirst(levels), woman = woman, modifier = Modifier.width(62.dp).height(120.dp))
+            Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(goal.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text(
+                    com.repwise.app.engine.BodyMap.mainText(levels)?.let { tr("Works {0}", it.lowercase()) } ?: tr("Works your whole body"),
+                    style = MaterialTheme.typography.labelLarge, color = Brand.Blue,
+                )
+                Text(program.name + " · " + program.schedule, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                val badge = when {
+                    active -> tr("Active")
+                    program.free -> tr("Free")
+                    pro -> null
+                    else -> tr("Pro")
+                }
+                badge?.let { Tag(it) }
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
         }
     }
 }
@@ -182,7 +216,12 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
     val view by vm.programView.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<ProgramPick?>(null) }
+    var openGoal by remember { mutableStateOf<com.repwise.app.engine.ProgramGoal?>(null) }
     var quiz by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val profileLoad by vm.profile.collectAsStateWithLifecycle()
+    val sex = (profileLoad as? com.repwise.app.ProfileLoad.Ready)?.profile?.sex
+    var woman by remember(sex) { mutableStateOf(BodyPrefs.woman(context, sex)) }
     var confirmStop by remember { mutableStateOf(false) }
     var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
@@ -224,20 +263,34 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
             } else {
             item(span = { GridItemSpan(2) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth().clickable { quiz = true }) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(tr("Find my program"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
-                            Text(tr("Four quick questions and I'll suggest the best fit."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
-                        }
+                    Text(tr("What do you want from your training?"), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tr("SHOW ME AS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                        PillChip(tr("Woman"), woman) { woman = true; BodyPrefs.set(context, true) }
+                        PillChip(tr("Man"), !woman) { woman = false; BodyPrefs.set(context, false) }
                     }
-                    Text(
-                        tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                    )
                 }
             }
-            items(ProgramCatalog.all, key = { it.id }) { p ->
-                ProgramThumb(p, active = view?.program?.id == p.id, pro = pro) { open = ProgramPick(p, p.dayOptions.first()) }
+            items(com.repwise.app.engine.BodyMap.goals, key = { it.id }, span = { GridItemSpan(2) }) { g ->
+                val first = ProgramCatalog.byId(g.programIds.first()) ?: return@items
+                GoalCard(g, first, woman, active = view?.program?.id in g.programIds, pro = pro) {
+                    openGoal = g
+                    open = ProgramPick(first, if (view?.program?.id == first.id) view!!.active.daysPerWeek else first.dayOptions.first())
+                }
+            }
+            item(span = { GridItemSpan(2) }) {
+                Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth().clickable { quiz = true }) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(tr("Find my program"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
+                        Text(tr("Four quick questions and I'll suggest the best fit."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
+                    }
+                }
+            }
+            item(span = { GridItemSpan(2) }) {
+                Text(
+                    tr("Every program is our own. It sets the days, exercises, sets and reps; the coach suggests your weights and adapts them each session."),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                )
             }
             item(span = { GridItemSpan(2) }) { SafetyNote(Modifier.padding(top = 6.dp)) }
             }
@@ -249,6 +302,9 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
         val crew = ps.crew?.takeIf { it.members.size >= 2 }
         ProgramDetailSheet(
             pick = pick,
+            woman = woman,
+            alternatives = openGoal?.programIds?.mapNotNull { ProgramCatalog.byId(it) }?.takeIf { it.size > 1 }.orEmpty(),
+            onPickAlternative = { alt -> open = ProgramPick(alt, if (view?.program?.id == alt.id) view!!.active.daysPerWeek else alt.dayOptions.first()) },
             current = view,
             pro = pro,
             canFollow = vm.canFollow(pick.program),
@@ -259,7 +315,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
                 if (err != null) onOpenPro() else { open = null; onStarted() }
             },
             onOpenPro = { open = null; onOpenPro() },
-            onDismiss = { open = null },
+            onDismiss = { open = null; openGoal = null },
         )
     }
     if (quiz) {
@@ -267,7 +323,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
             defaultExperience = vm.experience(),
             defaultDays = vm.daysPerWeek(),
             defaultEquipment = vm.equipment(),
-            onPick = { quiz = false; open = it },
+            onPick = { quiz = false; openGoal = null; open = it },
             onDismiss = { quiz = false },
         )
     }
@@ -286,6 +342,9 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
 @Composable
 private fun ProgramDetailSheet(
     pick: ProgramPick,
+    woman: Boolean,
+    alternatives: List<TrainingProgram>,
+    onPickAlternative: (TrainingProgram) -> Unit,
     current: ProgramView?,
     pro: Boolean,
     canFollow: Boolean,
@@ -298,15 +357,47 @@ private fun ProgramDetailSheet(
     val p = pick.program
     val c = artColors(p.art)
     val isCurrent = current?.program?.id == p.id
-    var days by remember { mutableIntStateOf(if (isCurrent) current!!.active.daysPerWeek else pick.daysPerWeek) }
+    var days by remember(p.id) { mutableIntStateOf(if (isCurrent) current!!.active.daysPerWeek else pick.daysPerWeek) }
     var confirmSwitch by remember { mutableStateOf(false) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.bg).padding(horizontal = 40.dp, vertical = 16.dp)) {
-                ProgramArtwork(p.art, Modifier.fillMaxWidth())
+            val levels = com.repwise.app.engine.BodyMap.levels(p.id)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brand.Card).padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BodyFigure(levels, back = false, woman = woman, modifier = Modifier.width(104.dp).height(222.dp))
+                    Text(tr("FRONT"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BodyFigure(levels, back = true, woman = woman, modifier = Modifier.width(104.dp).height(222.dp))
+                    Text(tr("BACK"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                }
             }
+            if (alternatives.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    alternatives.forEach { a -> PillChip(a.name, a.id == p.id) { onPickAlternative(a) } }
+                }
+            }
+            Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
             Text(p.name, style = MaterialTheme.typography.headlineSmall)
+            com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Blue) }
+            p.weeks?.takeIf { !isCurrent }?.let { w ->
+                val finish = java.time.LocalDate.now().plusWeeks(w.toLong())
+                val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale(com.repwise.app.engine.I18n.lang))
+                Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row {
+                            Text(tr("Start today"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            Text(tr("Finish line: {0}", fmt.format(finish)), style = MaterialTheme.typography.labelLarge)
+                        }
+                        LinearProgressIndicator(progress = { 0.03f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), color = Brand.Blue, trackColor = Brand.Line)
+                        Text(tr("Miss a day and the plan moves with you."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                }
+            }
             Text(p.blurb, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(p.goal, p.schedule, p.level.label, if (p.needs == Equipment.FULL_GYM) tr("Full gym") else tr("Gym or dumbbells"))
@@ -366,7 +457,7 @@ private fun ProgramDetailSheet(
                     }
                 }
                 current != null -> Button(onClick = { confirmSwitch = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Switch to this program")) }
-                else -> Button(onClick = { onStart(days, false) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Start program")) }
+                else -> Button(onClick = { onStart(days, false) }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Start my plan"), style = MaterialTheme.typography.titleMedium) }
             }
             if (crewLabel != null && !(isCurrent && current?.active?.together == true)) {
                 OutlinedButton(onClick = { onTogether(days) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {

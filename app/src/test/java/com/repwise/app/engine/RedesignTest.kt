@@ -68,4 +68,20 @@ class RedesignTest {
         assertEquals(null, BodyMap.mainText(BodyMap.levels("first_steps")))
         assertEquals("Glutes, Back of legs", BodyMap.mainText(BodyMap.levels("glute_focus")))
     }
+
+    @Test fun everyProgramHasBodyPictures() {
+        val used = mutableSetOf<String>()
+        ProgramCatalog.all.forEach { p ->
+            val v = BodyPictures.of(p.id)
+            assertTrue("${p.id} front", v.front in BodyPictures.all)
+            assertTrue("${p.id} back", v.back in BodyPictures.all)
+            assertTrue("${p.id} front is a front view", !v.front.endsWith("_back") && v.front != "body_allback")
+            assertTrue("${p.id} back is a back view", v.back.endsWith("_back") || v.back == "body_allback")
+            used += v.front; used += v.back
+        }
+        assertTrue("every picture is used", BodyPictures.all.toSet() == used)
+        assertEquals(BodyPictures.all.size, BodyPictures.all.toSet().size)
+        assertEquals("body_glute_back", BodyPictures.of("glute_focus").side(back = true))
+        assertEquals("body_ppl_front", BodyPictures.of("upper_lower_12").front)
+    }
 }

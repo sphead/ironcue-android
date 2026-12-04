@@ -155,3 +155,29 @@ object RecordHistory {
         return out.sortedByDescending { it.at }
     }
 }
+
+/**
+ * The body pictures (man and woman together) that show what a program works, front and back.
+ * Names match the picture files in both apps. Programs that work everything lightly share one pair.
+ */
+object BodyPictures {
+    data class Views(val front: String, val back: String) {
+        fun side(back: Boolean) = if (back) this.back else front
+    }
+
+    val all: List<String> = listOf(
+        "body_glute_front", "body_glute_back", "body_strength_front", "body_strength_back",
+        "body_ppl_front", "body_ppl_back", "body_arms_front", "body_arms_back",
+        "body_lean_front", "body_busy_front", "body_allfront", "body_allback",
+    )
+
+    fun of(programId: String): Views = when (programId) {
+        "glute_focus" -> Views("body_glute_front", "body_glute_back")
+        "strength_foundations" -> Views("body_strength_front", "body_strength_back")
+        "push_pull_legs", "upper_lower_12" -> Views("body_ppl_front", "body_ppl_back")
+        "arms_shoulders" -> Views("body_arms_front", "body_arms_back")
+        "lean_strong" -> Views("body_lean_front", "body_allback")
+        "busy_week" -> Views("body_busy_front", "body_allback")
+        else -> Views("body_allfront", "body_allback")
+    }
+}

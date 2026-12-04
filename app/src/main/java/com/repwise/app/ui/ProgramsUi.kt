@@ -106,32 +106,34 @@ fun ProgramThumb(program: TrainingProgram, active: Boolean, pro: Boolean, modifi
 
 // ------------------------------------------------------------------ goal card (Programs home)
 
-/** One goal: the body it works, in plain words, and the program behind it. */
+/** One goal as a tile: a man and a woman with the worked muscles coloured, the goal, and the program behind it. */
 @Composable
-private fun GoalCard(goal: com.repwise.app.engine.ProgramGoal, program: TrainingProgram, woman: Boolean, active: Boolean, pro: Boolean, onClick: () -> Unit) {
+private fun GoalTile(goal: com.repwise.app.engine.ProgramGoal, program: TrainingProgram, active: Boolean, pro: Boolean, onClick: () -> Unit) {
     val levels = com.repwise.app.engine.BodyMap.levels(program.id)
+    val badge = when {
+        active -> tr("Active")
+        program.free -> tr("Free")
+        pro -> null
+        else -> tr("Pro")
+    }
     Surface(
         onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
         border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BodyFigure(levels, back = com.repwise.app.engine.BodyMap.backFirst(levels), woman = woman, modifier = Modifier.width(62.dp).height(120.dp))
-            Column(Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(goal.title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                Text(
-                    com.repwise.app.engine.BodyMap.mainText(levels)?.let { tr("Works {0}", it.lowercase()) } ?: tr("Works your whole body"),
-                    style = MaterialTheme.typography.labelLarge, color = Brand.Blue,
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.fillMaxWidth()) {
+                BodyPicture(
+                    program.id, back = com.repwise.app.engine.BodyMap.backFirst(levels),
+                    modifier = Modifier.fillMaxWidth().height(150.dp).padding(top = 4.dp),
                 )
-                Text(program.name + " · " + program.schedule, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                val badge = when {
-                    active -> tr("Active")
-                    program.free -> tr("Free")
-                    pro -> null
-                    else -> tr("Pro")
-                }
-                badge?.let { Tag(it) }
+                badge?.let { Box(Modifier.align(Alignment.TopEnd)) { Tag(it) } }
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
+            Text(goal.title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, minLines = 2)
+            Text(
+                com.repwise.app.engine.BodyMap.mainText(levels)?.let { tr("Works {0}", it.lowercase()) } ?: tr("Works your whole body"),
+                style = MaterialTheme.typography.labelMedium, color = Brand.Blue, minLines = 2,
+            )
+            Text(program.name, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -218,10 +220,6 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
     var open by remember { mutableStateOf<ProgramPick?>(null) }
     var openGoal by remember { mutableStateOf<com.repwise.app.engine.ProgramGoal?>(null) }
     var quiz by remember { mutableStateOf(false) }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val profileLoad by vm.profile.collectAsStateWithLifecycle()
-    val sex = (profileLoad as? com.repwise.app.ProfileLoad.Ready)?.profile?.sex
-    var woman by remember(sex) { mutableStateOf(BodyPrefs.woman(context, sex)) }
     var confirmStop by remember { mutableStateOf(false) }
     var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
@@ -262,18 +260,11 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
                 }
             } else {
             item(span = { GridItemSpan(2) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(tr("What do you want from your training?"), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(tr("SHOW ME AS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                        PillChip(tr("Woman"), woman) { woman = true; BodyPrefs.set(context, true) }
-                        PillChip(tr("Man"), !woman) { woman = false; BodyPrefs.set(context, false) }
-                    }
-                }
+                Text(tr("What do you want from your training?"), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
-            items(com.repwise.app.engine.BodyMap.goals, key = { it.id }, span = { GridItemSpan(2) }) { g ->
+            items(com.repwise.app.engine.BodyMap.goals, key = { it.id }) { g ->
                 val first = ProgramCatalog.byId(g.programIds.first()) ?: return@items
-                GoalCard(g, first, woman, active = view?.program?.id in g.programIds, pro = pro) {
+                GoalTile(g, first, active = view?.program?.id in g.programIds, pro = pro) {
                     openGoal = g
                     open = ProgramPick(first, if (view?.program?.id == first.id) view!!.active.daysPerWeek else first.dayOptions.first())
                 }
@@ -302,7 +293,6 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
         val crew = ps.crew?.takeIf { it.members.size >= 2 }
         ProgramDetailSheet(
             pick = pick,
-            woman = woman,
             alternatives = openGoal?.programIds?.mapNotNull { ProgramCatalog.byId(it) }?.takeIf { it.size > 1 }.orEmpty(),
             onPickAlternative = { alt -> open = ProgramPick(alt, if (view?.program?.id == alt.id) view!!.active.daysPerWeek else alt.dayOptions.first()) },
             current = view,
@@ -342,7 +332,6 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
 @Composable
 private fun ProgramDetailSheet(
     pick: ProgramPick,
-    woman: Boolean,
     alternatives: List<TrainingProgram>,
     onPickAlternative: (TrainingProgram) -> Unit,
     current: ProgramView?,
@@ -364,15 +353,15 @@ private fun ProgramDetailSheet(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val levels = com.repwise.app.engine.BodyMap.levels(p.id)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brand.Card).padding(vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brand.Card).padding(horizontal = 6.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BodyFigure(levels, back = false, woman = woman, modifier = Modifier.width(104.dp).height(222.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    BodyPicture(p.id, back = false, modifier = Modifier.fillMaxWidth().height(210.dp))
                     Text(tr("FRONT"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    BodyFigure(levels, back = true, woman = woman, modifier = Modifier.width(104.dp).height(222.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    BodyPicture(p.id, back = true, modifier = Modifier.fillMaxWidth().height(210.dp))
                     Text(tr("BACK"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
                 }
             }

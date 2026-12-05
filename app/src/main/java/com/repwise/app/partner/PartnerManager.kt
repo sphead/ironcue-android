@@ -42,6 +42,10 @@ data class PartnerState(
     val pendingCode: String? = null,
     /** You're Pro (crews of up to 6). */
     val pro: Boolean = false,
+    /** You just joined a crew: show the welcome screen once. */
+    val justJoined: Boolean = false,
+    /** Share a summary of each finished workout with the crew (your choice; on by default). */
+    val shareSummaries: Boolean = true,
 ) {
     val isOwner: Boolean get() = crew != null && crew.ownerId == myId
     val hasRoom: Boolean get() = crew == null || crew.members.size < crew.maxMembers
@@ -72,7 +76,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val http = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).build()
 
-    private val _state = MutableStateFlow(PartnerState())
+    private val _state = MutableStateFlow(PartnerState(shareSummaries = prefs.getBoolean("share_summaries", true)))
     val state: StateFlow<PartnerState> = _state.asStateFlow()
 
     private val _live = MutableStateFlow<LiveState?>(null)
@@ -163,7 +167,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
 
     fun join(code: String) = action { t ->
         when (val r = IroncueApi.joinCrew(t, code.trim())) {
-            is Result.Ok -> { _state.update { it.copy(crew = r.value, invite = null, pendingCode = null) }; load() }
+            is Result.Ok -> { _state.update { it.copy(crew = r.value, invite = null, pendingCode = null, justJoined = true) }; load() }
             is Result.Rejected -> _state.update {
                 it.copy(message = when (r.error) {
                     "already_in_crew" -> tr("You're already in a crew. Leave it first, then try again.")
@@ -230,9 +234,17 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         }
     }
 
-    /** Shares a finished workout's summary with your crew (only stored while you're in one). */
+    fun dismissWelcome() = _state.update { it.copy(justJoined = false) }
+
+    /** Turning sharing off stops new summaries; what was shared stays until you delete it or leave. */
+    fun setShareSummaries(on: Boolean) {
+        prefs.edit().putBoolean("share_summaries", on).apply()
+        _state.update { it.copy(shareSummaries = on) }
+    }
+
+    /** Shares a finished workout's summary with your crew (only stored while you're in one, and only if you allow it). */
     fun postSummary(summary: JSONObject) {
-        if (_state.value.crew == null) return
+        if (_state.value.crew == null || !_state.value.shareSummaries) return
         val t = token ?: return
         scope.launch { if (IroncueApi.putActivity(t, summary) is Result.Ok) load() }
     }

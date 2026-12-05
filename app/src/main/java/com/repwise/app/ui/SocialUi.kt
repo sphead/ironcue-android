@@ -297,6 +297,7 @@ private fun CommunityHome(
                         Column(Modifier.weight(1f)) {
                             NameLine(p.displayName, p.official, MaterialTheme.typography.titleMedium, bold = true)
                             Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            p.founder?.let { FounderBadge(it) }
                             Text(tr("My profile"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
                         }
                         IconButton(onClick = onEditProfile) { Icon(Icons.Filled.Edit, contentDescription = tr("Edit profile"), tint = Brand.Muted) }
@@ -1091,6 +1092,7 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                     return@Column
                 }
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    p.founder?.let { n -> item(key = "founder") { FounderBadge(n) } }
                     if (p.official) item {
                         // The official account's banner.
                         Surface(shape = RoundedCornerShape(16.dp), color = Brand.Blue) {
@@ -1589,3 +1591,15 @@ private fun UpcomingTipsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     )
 }
 
+
+/** "Founding member #12": a small blue pill on Community profiles. */
+@Composable
+fun FounderBadge(number: Int) {
+    Surface(shape = RoundedCornerShape(50), color = Brand.Blue.copy(alpha = 0.12f), border = BorderStroke(1.dp, Brand.Blue.copy(alpha = 0.4f))) {
+        Text(
+            "🏅 " + tr("Founding member #{0}", number),
+            Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            style = MaterialTheme.typography.labelMedium, color = Brand.Blue, fontWeight = FontWeight.SemiBold,
+        )
+    }
+}

@@ -69,3 +69,13 @@ class LaunchSafetyTest {
         assertTrue(!ProgressionEngine.prescribe(curl, scheme, listOf(session(1, 10.0, 8))).reason.contains("form breaks"))
     }
 }
+
+class ReviewRulesTest {
+    @Test fun atMostTwice_60DaysApart() {
+        val day = 86_400_000L
+        assertTrue(ReviewRules.shouldAsk(0, 0, 1000))
+        assertTrue(!ReviewRules.shouldAsk(1, 0, 59 * day))
+        assertTrue(ReviewRules.shouldAsk(1, 0, 60 * day))
+        assertTrue(!ReviewRules.shouldAsk(2, 0, 999 * day))
+    }
+}

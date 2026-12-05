@@ -383,6 +383,15 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
     LaunchedEffect(Unit) { vm.refreshPartner() }
     var confirmLeave by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<IroncueApi.Member?>(null) }
+    ps.crew?.takeIf { ps.justJoined }?.let { c ->
+        CrewWelcomeDialog(
+            crew = c, myId = ps.myId, pro = pro, share = ps.shareSummaries,
+            onShare = { vm.setShareSummaries(it) },
+            onStart = { vm.dismissCrewWelcome(); onGoToWorkout() },
+            onTrial = { vm.dismissCrewWelcome(); onPro() },
+            onDismiss = { vm.dismissCrewWelcome() },
+        )
+    }
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         if (!embedded) TopAppBar(title = { Text(tr("Together")) }, windowInsets = WindowInsets(0, 0, 0, 0))
         Column(
@@ -407,6 +416,10 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                         StartCard(vm, ps, pro, onPro)
                     } else {
                         MembersCard(ps, crew, pro, onPro, onRemove = { removing = it }, onInvite = { vm.createCrewInvite() })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
+                        }
                         if (ps.invite != null && ps.hasRoom) InviteCard(ps.invite!!, onNewLink = { vm.createCrewInvite(fresh = true) }, busy = ps.busy)
                         // ---- train together
                         JoinLiveCard(vm, onJoined = onGoToWorkout)
@@ -566,7 +579,7 @@ private fun StartCard(vm: MainViewModel, ps: com.repwise.app.partner.PartnerStat
             Icon(Icons.Filled.Groups, contentDescription = null, tint = Brand.Blue)
         }
         Text(tr("Train together"), style = MaterialTheme.typography.titleLarge)
-        Text(tr("Invite your training partner, or a crew of up to 6 with Pro. Everyone keeps their own weights."), color = Brand.Muted)
+        Text(tr("Invite up to 2 friends for free, or up to 5 if you have Pro. Members never pay. Everyone keeps their own weights."), color = Brand.Muted)
         val invite = ps.invite
         if (invite == null) {
             Button(onClick = { vm.createCrewInvite() }, enabled = !ps.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Invite someone")) }
@@ -863,4 +876,53 @@ private fun FairRow(name: String, score: FairScore?, color: Color) {
         )
         if (score != null) Text(tr("{0} lifts compared · {1} workouts", score.lifts, score.sessions), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/**
+ * Right after joining a crew: who invited you, the crew's plan, a way to start, the Pro trial (only if you aren't
+ * Pro) and what you share.
+ */
+@Composable
+fun CrewWelcomeDialog(
+    crew: IroncueApi.Crew, myId: String?, pro: Boolean, share: Boolean,
+    onShare: (Boolean) -> Unit, onStart: () -> Unit, onTrial: () -> Unit, onDismiss: () -> Unit,
+) {
+    val owner = crew.members.firstOrNull { it.id == crew.ownerId }?.name ?: tr("your friend")
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Welcome to the crew!")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("{0} invited you.", owner), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                val others = crew.othersLabel(myId)
+                if (others.isNotEmpty()) Text(tr("In the crew: {0}", others), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(tr("The plan"), style = MaterialTheme.typography.labelLarge)
+                val program = crew.program?.let { com.repwise.app.engine.ProgramCatalog.byId(it.id) }
+                Text(
+                    when {
+                        program != null -> tr("The crew follows {0}, {1} days a week. Same exercises, your own weights.", program.name, crew.program!!.daysPerWeek)
+                        crew.sync != null -> tr("The crew trains on the same days. Same split, your own weights.")
+                        else -> tr("No shared plan yet: everyone trains their own program, and you see each other's workouts.")
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(tr("Weekly crew goal: {0} workouts.", crew.weeklyGoal), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                Text(tr("Privacy"), style = MaterialTheme.typography.labelLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Share my workouts with the crew"), style = MaterialTheme.typography.bodyMedium)
+                        Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."),
+                            color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    androidx.compose.material3.Switch(checked = share, onCheckedChange = onShare)
+                }
+                if (!pro) {
+                    OutlinedButton(onClick = onTrial, modifier = Modifier.fillMaxWidth()) { Text(tr("Try Ironcue Pro")) }
+                    Text(tr("Optional. The crew is free for you either way."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = { Button(onClick = onStart) { Text(tr("Start your first session")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Later")) } },
+    )
 }

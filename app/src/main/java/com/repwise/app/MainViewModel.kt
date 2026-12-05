@@ -147,6 +147,8 @@ class MainViewModel(
     fun refreshPartner() { partner?.refresh() }
     fun createCrewInvite(fresh: Boolean = false) { partner?.createInvite(fresh) }
     fun joinCrew(code: String) { partner?.join(code) }
+    fun dismissCrewWelcome() { partner?.dismissWelcome() }
+    fun setShareSummaries(on: Boolean) { partner?.setShareSummaries(on) }
     fun leaveCrew() { partner?.leaveCrew() }
     fun removeCrewMember(id: String) { partner?.removeMember(id) }
     fun setCrewGoal(goal: Int) { partner?.setWeeklyGoal(goal) }
@@ -1194,6 +1196,7 @@ class MainViewModel(
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text })))
                 syncCommunity(force = true)
+                maybeAskReview(records.size, history.map { it.workoutId }.toSet().size + 1)
                 _celebration.value = Celebration(
                     records,
                     ShareSummary(w.title, tr("{0} min · {1} sets · {2}", minutes, done.size, Units.whole(volume)), lines.take(6), records.map { it.text }),
@@ -1328,8 +1331,14 @@ class MainViewModel(
 
     private fun applyInvite(i: com.repwise.app.auth.IroncueApi.InviteInfo) {
         _invite.value = i
-        training?.invitePending = i.joined?.qualified == false
+        // The server says whether workouts still need timing: an invite in progress, or a founding-member spot.
+        training?.invitePending = i.timeWorkouts
     }
+
+    /** Set to the founding-member number right after this account qualifies (shows the celebration once). */
+    private val _founderCelebration = MutableStateFlow<Int?>(null)
+    val founderCelebration: StateFlow<Int?> = _founderCelebration.asStateFlow()
+    fun dismissFounderCelebration() { _founderCelebration.value = null }
 
     /** A workout started while an invite is pending: the server notes the time (the phone's clock isn't trusted). */
     private fun inviteWorkoutStarted(workoutId: Long) = viewModelScope.launch {
@@ -1346,9 +1355,11 @@ class MainViewModel(
         val saved = training?.inviteWorkout ?: return@launch
         if (saved.substringBefore(':') != workoutId.toString()) return@launch
         training.inviteWorkout = null
+        val wasFounder = _invite.value?.founder?.number
         val r = withAccount { com.repwise.app.auth.IroncueApi.inviteFinish(it, saved.substringAfter(':'), sets) }
-        if (r is com.repwise.app.auth.IroncueApi.Result.Ok && r.value.qualified) {
-            training.invitePending = false
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok && r.value.counted) {
+            val founder = r.value.founder
+            if (founder != null && wasFounder == null) _founderCelebration.value = founder
             loadInvite()
         }
     }
@@ -1383,6 +1394,21 @@ class MainViewModel(
     private val _celebration = MutableStateFlow<Celebration?>(null)
     val celebration: StateFlow<Celebration?> = _celebration.asStateFlow()
     fun dismissCelebration() { _celebration.value = null }
+
+    // ---- rating prompt: after a personal record or the 5th workout (the store decides whether it shows)
+
+    private val _askReview = MutableStateFlow(false)
+    val askReview: StateFlow<Boolean> = _askReview.asStateFlow()
+    fun reviewAsked() { _askReview.value = false }
+
+    private fun maybeAskReview(records: Int, workoutsDone: Int) {
+        val t = training ?: return
+        if (records <= 0 && workoutsDone != 5) return
+        if (!com.repwise.app.engine.ReviewRules.shouldAsk(t.reviewAsks, t.reviewAskedAt, System.currentTimeMillis())) return
+        t.reviewAsks = t.reviewAsks + 1
+        t.reviewAskedAt = System.currentTimeMillis()
+        _askReview.value = true
+    }
 
     // ---- ask the coach (offline)
 

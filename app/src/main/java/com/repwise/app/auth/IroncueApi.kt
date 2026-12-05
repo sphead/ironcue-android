@@ -54,9 +54,9 @@ object IroncueApi {
         /** Everyone, you included, oldest member first. */
         val members: List<Member>, val maxMembers: Int,
         val program: CrewProgram? = null,
+        /** The owner has Pro (bigger crew): members can follow Pro programs together. */
+        val ownerPro: Boolean = false,
     ) {
-        /** The owner has Pro (crews bigger than 2): members can follow Pro programs together. */
-        val ownerPro: Boolean get() = maxMembers > 2
         fun others(me: String?): List<Member> = members.filter { it.id != me }
         /** "Priya" for a pair, "Priya, Alex and Sam" for a crew. */
         fun othersLabel(me: String?): String {
@@ -77,7 +77,9 @@ object IroncueApi {
             CrewSync(s.getString("split"), s.getJSONArray("days").let { a -> (0 until a.length()).map { i -> a.getInt(i) } }, s.getString("anchor"), s.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
         },
         members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since")) }.orEmpty(),
-        maxMembers = it.optInt("maxMembers", 2),
+        maxMembers = it.optInt("maxMembers", 3),
+        // Older servers didn't send ownerPro: free crews were 2 then.
+        ownerPro = if (it.has("ownerPro")) it.optBoolean("ownerPro") else it.optInt("maxMembers", 2) > 2,
         program = it.optJSONObject("program")?.let { p ->
             CrewProgram(p.getString("id"), p.optInt("daysPerWeek", 3), p.optLong("startedAt"), p.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
         },
@@ -194,6 +196,8 @@ object IroncueApi {
         val allowCopy: Boolean = true,
         /** The official Ironcue account (set by the server only). */
         val official: Boolean = false,
+        /** Founding member number (set by the server only). */
+        val founder: Int? = null,
     )
     data class SocialMe(val profile: Profile?, val blocked: List<String>)
     data class Post(
@@ -212,7 +216,7 @@ object IroncueApi {
         val username: String, val displayName: String, val mine: Boolean, val followers: Int, val following: Int,
         val isFollowing: Boolean, val posts: List<Post>,
         val level: Int? = null, val programId: String? = null, val streak: Int? = null, val gym: String? = null,
-        val official: Boolean = false, val pinned: Post? = null,
+        val official: Boolean = false, val pinned: Post? = null, val founder: Int? = null,
     )
 
     /** Same rule as the server; anything else is never put into a URL. */
@@ -224,7 +228,7 @@ object IroncueApi {
     private fun profileOf(o: JSONObject) = Profile(
         o.getString("username"), o.optString("displayName"), o.optBoolean("public"),
         o.optBoolean("discoverable", true), o.optBoolean("onBoards", false), o.optBoolean("showProgram", true), o.str("gym"),
-        o.optBoolean("allowCopy", true), o.optBoolean("official", false),
+        o.optBoolean("allowCopy", true), o.optBoolean("official", false), o.intOrNull("founder")?.takeIf { it in 1..1000 },
     )
     private fun feedItemOf(o: JSONObject) = FeedItem(
         o.optString("userId"), o.optLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
@@ -265,7 +269,7 @@ object IroncueApi {
             UserPage(o.getString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optInt("followers"), o.optInt("following"),
                 o.optBoolean("isFollowing"), o.getJSONArray("posts").objects().map { postOf(it) },
                 o.intOrNull("level"), o.str("programId"), o.intOrNull("streak"), o.str("gym"),
-                o.optBoolean("official", false), o.optJSONObject("pinned")?.let { postOf(it) })
+                o.optBoolean("official", false), o.optJSONObject("pinned")?.let { postOf(it) }, o.intOrNull("founder")?.takeIf { it in 1..1000 })
         }
     suspend fun like(token: String, postId: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId)) Result.Rejected(400) else call(if (on) "PUT" else "DELETE", "/v1/social/likes/$postId", token, null) { }
@@ -301,33 +305,59 @@ object IroncueApi {
     // ---------------------------------------------------------------- invite a friend
 
     data class InviteJoined(val progress: Int, val needed: Int, val qualified: Boolean)
-    data class InviteReward(val reason: String, val code: String?, val platform: String?)
+    /** kind: friend | inviter1 | inviter3 | inviter6 | founder; days of Pro. */
+    data class InviteReward(val kind: String, val days: Int, val code: String?, val platform: String?)
+    data class Milestone(val friends: Int, val days: Int, val reached: Boolean)
+    data class Founder(val number: Int?, val total: Int, val left: Int, val progress: Int, val needed: Int)
     data class InviteInfo(
         val code: String, val url: String, val friendsJoined: Int, val friendsQualified: Int, val inviterRewarded: Boolean,
-        val joined: InviteJoined?, val reward: InviteReward?,
+        val joined: InviteJoined?, val rewards: List<InviteReward>,
+        val milestones: List<Milestone> = emptyList(), val nextMilestone: Milestone? = null,
+        val founder: Founder? = null, val timeWorkouts: Boolean = false,
     )
     private val INVITE_CODE = Regex("^[A-Z2-9]{8}$")
-    private fun inviteOf(o: JSONObject) = InviteInfo(
-        o.getString("code").takeIf { INVITE_CODE.matches(it) } ?: throw org.json.JSONException("code"),
-        o.optString("url").takeIf { it.startsWith("https://ironcue.app/") } ?: "https://ironcue.app/invite/?c=${o.getString("code")}",
-        o.optInt("friendsJoined"), o.optInt("friendsQualified"), o.optBoolean("inviterRewarded"),
-        o.optJSONObject("joined")?.let { InviteJoined(it.optInt("progress"), it.optInt("needed", 2), it.optBoolean("qualified")) },
-        o.optJSONObject("reward")?.let { InviteReward(it.optString("reason"), it.str("code"), it.str("platform")) },
-    )
+    private val REWARD_KINDS = setOf("friend", "inviter1", "inviter3", "inviter6", "founder")
+    private val STORE_CODE = Regex("^[A-Za-z0-9-]{6,40}$")
+    private fun rewardOf(o: JSONObject): InviteReward? {
+        val kind = o.optString("kind").takeIf { it in REWARD_KINDS } ?: return null
+        return InviteReward(kind, o.optInt("days", 14).coerceIn(1, 366), o.str("code")?.takeIf { STORE_CODE.matches(it) }, o.str("platform"))
+    }
+    private fun inviteOf(o: JSONObject): InviteInfo {
+        val rewards = o.optJSONArray("rewards")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(::rewardOf) } }.orEmpty()
+        val milestones = o.optJSONArray("milestones")?.let { a ->
+            (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Milestone(it.optInt("friends"), it.optInt("days"), it.optBoolean("reached")) } }
+        }.orEmpty()
+        return InviteInfo(
+            o.getString("code").takeIf { INVITE_CODE.matches(it) } ?: throw org.json.JSONException("code"),
+            o.optString("url").takeIf { it.startsWith("https://ironcue.app/") } ?: "https://ironcue.app/invite/?c=${o.getString("code")}",
+            o.optInt("friendsJoined"), o.optInt("friendsQualified"), o.optBoolean("inviterRewarded"),
+            o.optJSONObject("joined")?.let { InviteJoined(it.optInt("progress"), it.optInt("needed", 2), it.optBoolean("qualified")) },
+            rewards, milestones,
+            o.optJSONObject("nextMilestone")?.let { Milestone(it.optInt("friends"), it.optInt("days"), false) },
+            o.optJSONObject("founder")?.let {
+                Founder(it.intOrNull("number")?.takeIf { n -> n in 1..1000 }, it.optInt("total", 100), it.optInt("left").coerceAtLeast(0),
+                    it.optInt("progress"), it.optInt("needed", 2))
+            },
+            o.optBoolean("timeWorkouts"),
+        )
+    }
     suspend fun invite(token: String): Result<InviteInfo> = call("GET", "/v1/invite", token, null) { inviteOf(it) }
     suspend fun claimInvite(token: String, code: String): Result<InviteInfo> =
         call("POST", "/v1/invite/claim", token, JSONObject().put("code", code.trim().uppercase().filter { it.isLetterOrDigit() }.take(8))) { inviteOf(it) }
     suspend fun inviteStart(token: String): Result<String?> = call("POST", "/v1/invite/start", token, JSONObject()) { it.str("token") }
-    data class InviteFinish(val counted: Boolean, val progress: Int, val qualified: Boolean)
+    data class InviteFinish(val counted: Boolean, val progress: Int, val qualified: Boolean, val founder: Int?)
     suspend fun inviteFinish(token: String, workoutToken: String, sets: Int): Result<InviteFinish> =
         call("POST", "/v1/invite/finish", token, JSONObject().put("token", workoutToken).put("sets", sets.coerceIn(0, 500))) {
-            InviteFinish(it.optBoolean("counted"), it.optInt("progress"), it.optBoolean("qualified"))
+            InviteFinish(it.optBoolean("counted"), it.optInt("progress"), it.optBoolean("qualified"), it.intOrNull("founder"))
         }
-    /** Your 2-week store code (the server hands it out once). Rejected(409) = no codes uploaded yet. */
-    suspend fun rewardCode(token: String): Result<InviteReward> =
-        call("POST", "/v1/invite/reward", token, JSONObject().put("platform", "android")) {
-            InviteReward("", it.str("code")?.takeIf { c -> Regex("^[A-Za-z0-9-]{6,40}$").matches(c) }, it.str("platform"))
+    /** The store code for one reward (the server hands each out once). Rejected(409) = no codes uploaded yet. */
+    suspend fun rewardCode(token: String, kind: String): Result<InviteReward> =
+        call("POST", "/v1/invite/reward", token, JSONObject().put("platform", "android").put("kind", kind)) {
+            rewardOf(it) ?: InviteReward(kind, it.optInt("days", 14), it.str("code")?.takeIf { c -> STORE_CODE.matches(c) }, it.str("platform"))
         }
+    data class FounderSpots(val total: Int, val left: Int)
+    suspend fun founderSpots(): Result<FounderSpots> =
+        call("GET", "/v1/founders", null, null) { FounderSpots(it.optInt("total", 100), it.optInt("left").coerceAtLeast(0)) }
 
     // ---------------------------------------------------------------- community: search, suggestions, boards, challenges
 

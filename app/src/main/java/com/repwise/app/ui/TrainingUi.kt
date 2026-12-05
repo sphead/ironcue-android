@@ -323,7 +323,11 @@ fun shareWorkout(context: Context, s: ShareSummary) {
         s.records.take(4).forEach { r -> c.drawText(r.take(48), 90f, y, p); y += 60f }
     }
     p.typeface = regular; p.textSize = 34f; p.alpha = 200
-    c.drawText(tr("Planned by my AI coach · Ironcue"), 80f, (h - 80).toFloat(), p)
+    c.drawText(tr("Planned by my AI coach · Ironcue"), 80f, (h - 124).toFloat(), p)
+    p.typeface = heavy; p.alpha = 255
+    c.drawText("ironcue.app", 80f, (h - 76).toFloat(), p)
+    // QR code to ironcue.app, bottom right (only where the content leaves room).
+    if (y < h - 260f) drawShareQr(c, w - 80f - 160f, h - 80f - 160f, 160)
 
     val dir = File(context.cacheDir, "share").apply { mkdirs() }
     val file = File(dir, "ironcue-workout.png")
@@ -332,6 +336,7 @@ fun shareWorkout(context: Context, s: ShareSummary) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
+        putExtra(Intent.EXTRA_TEXT, tr("Tracked with Ironcue · ironcue.app"))
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, tr("Share workout")))

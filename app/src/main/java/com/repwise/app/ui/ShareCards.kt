@@ -39,6 +39,26 @@ fun hexPath(cx: Float, cy: Float, r: Float): Path = Path().apply {
     close()
 }
 
+const val SHARE_URL = "https://ironcue.app"
+
+/** A small QR code to ironcue.app on a white rounded tile (for share images). */
+fun drawShareQr(c: Canvas, left: Float, top: Float, size: Int) {
+    runCatching {
+        val pad = size * 0.08f
+        val tile = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+        c.drawRoundRect(android.graphics.RectF(left, top, left + size, top + size), size * 0.12f, size * 0.12f, tile)
+        val inner = (size - 2 * pad).toInt()
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(SHARE_URL, com.google.zxing.BarcodeFormat.QR_CODE, inner, inner,
+            mapOf(com.google.zxing.EncodeHintType.MARGIN to 0))
+        val dot = Paint().apply { color = 0xFF0F172A.toInt() }
+        val sx = inner.toFloat() / m.width
+        val sy = inner.toFloat() / m.height
+        for (y in 0 until m.height) for (x in 0 until m.width) {
+            if (m.get(x, y)) c.drawRect(left + pad + x * sx, top + pad + y * sy, left + pad + (x + 1) * sx, top + pad + (y + 1) * sy, dot)
+        }
+    }
+}
+
 /**
  * Story-sized (1080 × 1920) cards for a badge or a personal record. They go through the normal share
  * sheet, so people can post them to Instagram, Facebook, WhatsApp, X or anywhere else.
@@ -89,6 +109,7 @@ object ShareCards {
 
     private fun footer(k: Kit) {
         centered(k, "ironcue.app", H - 120f, 40f, k.heavy, 0xFFDBE6FF.toInt())
+        drawShareQr(k.canvas, W - 80f - 170f, H - 80f - 170f, 170)
     }
 
     private fun dateText(ms: Long) = DateFormat.getDateInstance(DateFormat.LONG).format(Date(ms))

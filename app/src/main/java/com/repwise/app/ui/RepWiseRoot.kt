@@ -303,7 +303,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(ROUTE_ACCOUNT) {
                 val hasSamples by vm.hasSampleWorkouts.collectAsStateWithLifecycle()
                 val isPro by vm.testPro.collectAsStateWithLifecycle()
+                val inviteInfo by vm.invite.collectAsStateWithLifecycle()
                 AccountScreen(
+                    founderSpotsLeft = inviteInfo?.founder?.takeIf { it.number == null && it.left > 0 }?.left,
                     testTools = com.repwise.app.BuildConfig.TEST_TOOLS,
                     hasSampleWorkouts = hasSamples,
                     onAddSampleWorkouts = { done -> vm.addSampleWorkouts(done) },
@@ -346,9 +348,23 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
+    val founder by vm.founderCelebration.collectAsStateWithLifecycle()
+    founder?.let { n ->
+        FounderCelebrationDialog(n, onOpenRewards = { vm.dismissFounderCelebration(); showInvite = true }, onDismiss = { vm.dismissFounderCelebration() })
+    }
     }
     val celebration by vm.celebration.collectAsStateWithLifecycle()
     val socialProfile by vm.socialProfile.collectAsStateWithLifecycle()
+    // The rating prompt waits until the celebration is closed.
+    val askReview by vm.askReview.collectAsStateWithLifecycle()
+    val reviewContext = LocalContext.current
+    LaunchedEffect(askReview, celebration == null) {
+        if (askReview && celebration == null) {
+            vm.reviewAsked()
+            generateSequence(reviewContext) { (it as? android.content.ContextWrapper)?.baseContext }
+                .filterIsInstance<Activity>().firstOrNull()?.let { ReviewPrompt.launch(it) }
+        }
+    }
     var postSummary by remember { mutableStateOf<org.json.JSONObject?>(null) }
     // No public profile yet: set it up first, then post.
     var setUpThenPost by remember { mutableStateOf<org.json.JSONObject?>(null) }

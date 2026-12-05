@@ -15,7 +15,7 @@ android {
         targetSdk = 36
         // CI store builds pass a rising number (every Play upload needs a higher versionCode).
         versionCode = System.getenv("IRONCUE_VERSION_CODE")?.toIntOrNull() ?: 10
-        versionName = "0.9.0"
+        versionName = "1.0.0"
     }
 
     // Store builds: -Pironcue.store=true. The Play upload key comes from environment variables
@@ -100,6 +100,7 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.play:review-ktx:2.0.2")   // Play In-App Review (rating prompt)
     implementation("com.google.zxing:core:3.5.3")   // QR codes for crew invites (encoding only)
     // WebSocket for live "train together" sessions
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

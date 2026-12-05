@@ -75,6 +75,8 @@ fun AccountScreen(
     onDeleteAll: () -> Unit,
     onOpenPro: () -> Unit = {},
     onInvite: () -> Unit = {},
+    /** Founding-member spots left, shown while this account can still get one. */
+    founderSpotsLeft: Int? = null,
     onExportCsv: ((String) -> Unit) -> Unit = {},
     onImportCsv: () -> Unit = {},
     // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
@@ -156,7 +158,8 @@ fun AccountScreen(
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Ironcue Pro"), tr("Programs, training blocks, goals, ask the coach, forecasts"), onOpenPro)
                 HorizontalDivider(color = Brand.Divider)
-                NavRow(tr("Invite a friend"), tr("You both get 2 weeks of Pro when they train twice"), if (account != null) onInvite else onSignIn)
+                NavRow(tr("Invite friends"),
+                    founderSpotsLeft?.let { tr("Founding members: {0} of {1} spots left", it, 100) } ?: tr("Earn Pro when friends train with Ironcue; they get 2 weeks"), if (account != null) onInvite else onSignIn)
             }
 
             Group(tr("App")) {

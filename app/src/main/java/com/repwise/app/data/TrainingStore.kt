@@ -141,7 +141,15 @@ class TrainingStore(context: Context) {
         get() = prefs.getLong("activity_seen", 0L)
         set(v) { prefs.edit().putLong("activity_seen", v).apply() }
 
-    /** Joined with an invite code and not qualified yet: workouts are timed by the server. */
+    /** Rating prompt: how many times it was offered, and when last (at most twice, 60+ days apart). */
+    var reviewAsks: Int
+        get() = prefs.getInt("review_asks", 0)
+        set(v) { prefs.edit().putInt("review_asks", v).apply() }
+    var reviewAskedAt: Long
+        get() = prefs.getLong("review_asked_at", 0L)
+        set(v) { prefs.edit().putLong("review_asked_at", v).apply() }
+
+    /** Workouts are timed by the server (an invite in progress, or a founding-member spot still open). */
     var invitePending: Boolean
         get() = prefs.getBoolean("invite_pending", false)
         set(v) { prefs.edit().putBoolean("invite_pending", v).apply() }

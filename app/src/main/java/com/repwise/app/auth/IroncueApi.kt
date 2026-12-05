@@ -106,7 +106,11 @@ object IroncueApi {
         val volumeKg: Double, val exercises: List<FeedExercise>, val records: List<String>,
         /** % vs the last similar workout, and sets per main muscle (keys like "chest"), when the post has them. */
         val changePct: Int? = null, val muscles: List<Pair<String, Int>> = emptyList(),
-    )
+        /** "cardio" for a run or ride from Health Connect (counts toward the crew goal); sport "run" | "ride". */
+        val kind: String = "workout", val sport: String? = null, val distanceKm: Double? = null,
+    ) {
+        val cardio: Boolean get() = kind == "cardio"
+    }
     data class LivePlanItem(val exercise: String, val sets: Int)
     data class LiveSession(val id: String, val hostId: String, val hostName: String, val title: String, val plan: List<LivePlanItem>, val createdAt: Long)
 
@@ -146,6 +150,9 @@ object IroncueApi {
                 o.optDouble("volumeKg", 0.0),
                 o.optJSONArray("exercises")?.objects()?.map { FeedExercise(it.optString("name"), it.optInt("sets"), it.optString("best")) } ?: emptyList(),
                 o.optJSONArray("records")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
+                kind = if (o.optString("kind") == "cardio") "cardio" else "workout",
+                sport = o.optString("sport").takeIf { it == "run" || it == "ride" },
+                distanceKm = o.optDouble("distanceKm").takeIf { o.has("distanceKm") && it.isFinite() && it > 0 },
             )
         }, body.optJSONArray("scores")?.objects()?.map { s ->
             Score(s.getString("userId"), s.getString("period"), if (s.isNull("pct")) null else s.optDouble("pct"), s.optInt("lifts"), s.optInt("sessions"))
@@ -162,6 +169,66 @@ object IroncueApi {
     }
 
     suspend fun endLive(token: String, id: String): Result<Unit> = call("POST", "/v1/live/$id/end", token, JSONObject()) { }
+
+    // ---------------------------------------------------------------- training now with friends
+
+    data class FriendSettings(val visibility: String, val notify: Boolean)
+    data class FriendRequest(val userId: String, val name: String, val status: String)
+    data class FriendLive(val session: LiveSession, val status: String?)
+    data class Friend(val id: String, val name: String, val username: String?, val close: Boolean, val crew: Boolean, val live: FriendLive?)
+    data class MyFriendSession(val session: LiveSession, val requests: List<FriendRequest>)
+    data class FriendsPage(val settings: FriendSettings, val friends: List<Friend>, val mine: MyFriendSession?)
+    data class FriendSessionView(val session: LiveSession, val role: String, val status: String?, val requests: List<FriendRequest>)
+
+    private val UUID = Regex("^[0-9a-f-]{36}$")
+    private fun requestsOf(a: org.json.JSONArray?) = a?.objects()?.mapNotNull { r ->
+        val id = r.optString("userId").takeIf { UUID.matches(it) } ?: return@mapNotNull null
+        FriendRequest(id, r.optString("name").take(60), r.optString("status"))
+    }.orEmpty()
+    private fun visibilityOf(v: String) = v.takeIf { it == "close" || it == "all" } ?: "nobody"
+
+    suspend fun friends(token: String): Result<FriendsPage> = call("GET", "/v1/friends", token, null) { b ->
+        val st = b.optJSONObject("settings")
+        FriendsPage(
+            FriendSettings(visibilityOf(st?.optString("visibility") ?: ""), st?.optBoolean("notify") ?: false),
+            b.optJSONArray("friends")?.objects()?.mapNotNull { f ->
+                val id = f.optString("id").takeIf { UUID.matches(it) } ?: return@mapNotNull null
+                Friend(id, f.optString("name").take(60), f.str("username")?.takeIf { USERNAME.matches(it) }, f.optBoolean("close"), f.optBoolean("crew"),
+                    f.optJSONObject("live")?.let { l -> FriendLive(liveSession(l), l.str("status")) })
+            }.orEmpty(),
+            b.optJSONObject("mine")?.let { m -> MyFriendSession(liveSession(m), requestsOf(m.optJSONArray("requests"))) },
+        )
+    }
+    suspend fun setFriendSettings(token: String, visibility: String? = null, notify: Boolean? = null): Result<Unit> =
+        call("PUT", "/v1/friends/settings", token, JSONObject().apply {
+            visibility?.let { put("visibility", visibilityOf(it)) }
+            notify?.let { put("notify", it) }
+        }) { }
+    suspend fun setCloseFriend(token: String, userId: String, close: Boolean): Result<Unit> =
+        if (!UUID.matches(userId)) Result.Rejected(400) else call("PUT", "/v1/friends/close", token, JSONObject().put("userId", userId).put("close", close)) { }
+    /** null = you're hidden (nobody can see you train). */
+    suspend fun startFriendLive(token: String, title: String, plan: List<LivePlanItem>): Result<LiveSession?> =
+        call("POST", "/v1/friends/live", token, JSONObject().put("title", title).put("plan", org.json.JSONArray(plan.map { JSONObject().put("exercise", it.exercise).put("sets", it.sets) }))) {
+            it.optJSONObject("session")?.let(::liveSession)
+        }
+    suspend fun friendSession(token: String, id: String): Result<FriendSessionView> =
+        if (!UUID.matches(id)) Result.Rejected(404) else call("GET", "/v1/friends/live/$id", token, null) { o ->
+            FriendSessionView(liveSession(o.getJSONObject("session")), o.optString("role"), o.str("status"), requestsOf(o.optJSONArray("requests")))
+        }
+    /** "pending" or "accepted"; Rejected(409, "declined" | "full"). */
+    suspend fun askToJoin(token: String, id: String): Result<String> =
+        if (!UUID.matches(id)) Result.Rejected(404) else call("POST", "/v1/friends/live/$id/join", token, JSONObject()) { it.optString("status") }
+    suspend fun answerJoin(token: String, id: String, userId: String, accept: Boolean): Result<Unit> =
+        if (!UUID.matches(id) || !UUID.matches(userId)) Result.Rejected(400)
+        else call("POST", "/v1/friends/live/$id/answer", token, JSONObject().put("userId", userId).put("accept", accept)) { }
+    /** The host ends the session; a guest leaves (or takes back a request). */
+    suspend fun endFriendLive(token: String, id: String): Result<Unit> =
+        if (!UUID.matches(id)) Result.Rejected(404) else call("POST", "/v1/friends/live/$id/end", token, JSONObject()) { }
+
+    suspend fun savePushToken(token: String, pushToken: String, tz: String): Result<Unit> =
+        call("POST", "/v1/push/token", token, JSONObject().put("token", pushToken).put("platform", "android").put("tz", tz)) { }
+    suspend fun deletePushToken(token: String, pushToken: String): Result<Unit> =
+        call("POST", "/v1/push/token/delete", token, JSONObject().put("token", pushToken)) { }
 
     private fun liveSession(o: JSONObject) = LiveSession(
         o.getString("id"), o.getString("hostId"), o.optString("hostName"), o.optString("title"),

@@ -87,11 +87,15 @@ import java.util.Locale
 
 /** Everyone else in the live session (crew mates, plus anyone who has sent something), with where they are. */
 fun crewLive(live: LiveState, crew: IroncueApi.Crew?, me: String?, now: Long = System.currentTimeMillis()): List<Pair<LiveProgress, Boolean>> {
-    val ids = (crew?.others(me)?.map { it.id }.orEmpty() + live.events.map { it.userId } + live.online).filter { it.isNotBlank() && it != me }.distinct()
+    val ids = ((if (live.friend) emptyList() else crew?.others(me)?.map { it.id }.orEmpty()) + live.events.map { it.userId } + live.online).filter { it.isNotBlank() && it != me }.distinct()
     val marks = live.events.map { LiveMark(it.type, it.userId, it.name, it.at, it.exercise, it.set, it.weightKg, it.reps, it.seconds) }
     val plan = live.session.plan.map { it.exercise to it.sets }
     return ids.map { id ->
-        LiveTracker.progress(marks, id, crew?.members?.firstOrNull { it.id == id }?.name ?: tr("Partner"), plan, now) to (id in live.online)
+        val name = crew?.members?.firstOrNull { it.id == id }?.name
+            ?: live.events.lastOrNull { it.userId == id && it.name.isNotBlank() }?.name
+            ?: live.session.hostName.takeIf { id == live.session.hostId && it.isNotBlank() }
+            ?: if (live.friend) tr("Friend") else tr("Partner")
+        LiveTracker.progress(marks, id, name, plan, now) to (id in live.online)
     }.filter { (p, online) -> online || p.setsDone > 0 || p.finished }
 }
 
@@ -132,6 +136,7 @@ fun LiveStrip(vm: MainViewModel) {
                 Text(
                     when {
                         !l.connected -> tr("Reconnecting…")
+                        others.isEmpty() && l.friend -> tr("Waiting for your friend to join")
                         others.isEmpty() -> tr("Waiting for {0} to join", ps.crew?.othersLabel(ps.myId)?.ifBlank { null } ?: tr("your crew"))
                         !expanded -> others.joinToString("  ·  ") { (p, _) ->
                             p.name + " · " + when {
@@ -411,6 +416,7 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                     ps.pendingCode?.let { Text(tr("Sign in to join the crew you were invited to."), color = Brand.BlueInk, style = MaterialTheme.typography.bodySmall) }
                 }
                 else -> {
+                    FriendsNowCard(vm, onOpen = { vm.showFriends(true) })
                     ps.pendingCode?.let { code -> PendingJoinCard(vm, code, ps.busy, inCrew = crew != null) }
                     if (crew == null) {
                         StartCard(vm, ps, pro, onPro)
@@ -420,6 +426,7 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                             Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
                         }
+                        CardioToggle(vm)
                         if (ps.invite != null && ps.hasRoom) InviteCard(ps.invite!!, onNewLink = { vm.createCrewInvite(fresh = true) }, busy = ps.busy)
                         // ---- train together
                         JoinLiveCard(vm, onJoined = onGoToWorkout)
@@ -732,8 +739,11 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
 @Composable
 private fun FeedRow(item: IroncueApi.FeedItem, who: String?) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(listOfNotNull(who, item.title.ifBlank { tr("Workout") }, shortDate(item.startedAt)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
-        Text(tr("{0} min · {1} sets", item.minutes, item.sets), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        val title = if (item.cardio) (if (item.sport == "ride") tr("Ride") else tr("Run")) else item.title.ifBlank { tr("Workout") }
+        Text(listOfNotNull(who, title, shortDate(item.startedAt)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
+        if (item.cardio) {
+            Text(listOfNotNull(tr("{0} min", item.minutes), item.distanceKm?.let { Units.distance(it) }).joinToString(" · "), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        } else Text(tr("{0} min · {1} sets", item.minutes, item.sets), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         item.exercises.take(4).forEach { e -> Text("${tr(e.name)} · ${e.best}", style = MaterialTheme.typography.bodySmall) }
         item.records.take(3).forEach { r -> Text("🏆 $r", color = Brand.Up, style = MaterialTheme.typography.bodySmall) }
     }
@@ -925,4 +935,29 @@ fun CrewWelcomeDialog(
         confirmButton = { Button(onClick = onStart) { Text(tr("Start your first session")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Later")) } },
     )
+}
+
+/** "Count runs and rides": Health Connect runs and rides count toward the crew goal. */
+@Composable
+fun CardioToggle(vm: MainViewModel) {
+    val context = LocalContext.current
+    if (!com.repwise.app.health.HealthSync.available(context)) return
+    var on by remember { mutableStateOf(com.repwise.app.health.HealthSync.cardioEnabled(context)) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(com.repwise.app.health.HealthSync.permissionContract()) { granted ->
+        val ok = granted.containsAll(com.repwise.app.health.HealthSync.cardioPermissions.take(1))
+        com.repwise.app.health.HealthSync.setCardioEnabled(context, ok)
+        on = ok
+        if (ok) vm.syncCardio(context)
+    }
+    LaunchedEffect(Unit) { if (on) vm.syncCardio(context) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Count runs and rides"), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("From Health Connect: they count toward the crew goal (time and distance only)."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = { want ->
+            if (!want) { com.repwise.app.health.HealthSync.setCardioEnabled(context, false); on = false }
+            else ask.launch(com.repwise.app.health.HealthSync.cardioPermissions)
+        })
+    }
 }

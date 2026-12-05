@@ -272,6 +272,11 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: (
                     androidx.compose.material3.OutlinedButton(onClick = { shareWorkout(context, c.share.copy(lines = (c.story + c.share.lines).take(6))) }) { Text(tr("Share image")) }
                     if (onPost != null && c.post != null) androidx.compose.material3.OutlinedButton(onClick = onPost) { Text(tr("Post to feed")) }
                 }
+                if (c.together.isNotEmpty()) {
+                    androidx.compose.material3.OutlinedButton(onClick = { ShareCards.shareTogether(context, c.together, c.share.title, c.share.subtitle) }) {
+                        Text(tr("Share \"Trained together\""))
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },

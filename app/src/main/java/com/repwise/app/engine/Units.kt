@@ -50,4 +50,11 @@ object Units {
 
     /** "62.5 kg" / "135 lb". */
     fun w(kg: Double): String = "${num(kg)} $label"
+
+    /** A run or ride distance: miles in lb mode, else km (one decimal). */
+    fun distance(km: Double): String {
+        val v = if (lbs) km * 0.621371 else km
+        val t = String.format(java.util.Locale.US, "%.1f", v).let { if (I18n.decimalComma) it.replace('.', ',') else it }
+        return if (lbs) tr("{0} mi", t) else tr("{0} km", t)
+    }
 }

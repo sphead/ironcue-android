@@ -348,6 +348,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
+    val friendsOpen by vm.friendsOpen.collectAsStateWithLifecycle()
+    if (friendsOpen) FriendsScreen(vm, onDismiss = { vm.showFriends(false) }, onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) })
     val founder by vm.founderCelebration.collectAsStateWithLifecycle()
     founder?.let { n ->
         FounderCelebrationDialog(n, onOpenRewards = { vm.dismissFounderCelebration(); showInvite = true }, onDismiss = { vm.dismissFounderCelebration() })

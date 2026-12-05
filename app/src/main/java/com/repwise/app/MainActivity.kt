@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
 
     private val vm: MainViewModel by viewModels {
         val app = application as RepWiseApp
-        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training, app.billing, app.backup, app.partner) } }
+        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training, app.billing, app.backup, app.partner, app.friends) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
         (application as RepWiseApp).billing.start()
         handleInvite(intent)
+        handlePush(intent)
         // The workout on the lock screen: kept up to date while the app runs (also in the background).
         val ctx = applicationContext
         lifecycleScope.launch { vm.workoutNotice.collect { com.repwise.app.notify.WorkoutNotification.update(ctx, it) } }
@@ -75,6 +76,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         handleInvite(intent)
+        handlePush(intent)
+    }
+
+    /** Opened from a "friend is training" notification: show that session. */
+    private fun handlePush(intent: android.content.Intent?) {
+        val id = intent?.getStringExtra(com.repwise.app.push.Push.EXTRA_SESSION) ?: return
+        intent.removeExtra(com.repwise.app.push.Push.EXTRA_SESSION)
+        vm.openFriendSession(id)
     }
 
     /** ironcue://join/CODE, or an ironcue.app/join/?c=CODE link. */

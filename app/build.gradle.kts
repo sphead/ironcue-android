@@ -16,6 +16,12 @@ android {
         // CI store builds pass a rising number (every Play upload needs a higher versionCode).
         versionCode = System.getenv("IRONCUE_VERSION_CODE")?.toIntOrNull() ?: 10
         versionName = "1.0.0"
+        // Push notifications (Firebase Cloud Messaging). CI passes these from GitHub secrets; without them push is off.
+        fun env(name: String) = (System.getenv(name) ?: "").replace("\"", "")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${env("FIREBASE_APP_ID")}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${env("FIREBASE_API_KEY")}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${env("FIREBASE_PROJECT_ID")}\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"${env("FIREBASE_SENDER_ID")}\"")
     }
 
     // Store builds: -Pironcue.store=true. The Play upload key comes from environment variables
@@ -100,7 +106,9 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("com.google.android.play:review-ktx:2.0.2")   // Play In-App Review (rating prompt)
+    implementation("com.google.android.play:review-ktx:2.0.2")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")   // push: friends training now (no analytics)   // Play In-App Review (rating prompt)
     implementation("com.google.zxing:core:3.5.3")   // QR codes for crew invites (encoding only)
     // WebSocket for live "train together" sessions
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

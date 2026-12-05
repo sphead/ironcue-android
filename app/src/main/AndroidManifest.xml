@@ -11,6 +11,9 @@
     <!-- Optional Health Connect sync: Ironcue only writes workouts and bodyweight. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
+    <!-- Optional: count runs and rides toward the crew goal (only exercise sessions and their distance are read). -->
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -51,6 +54,14 @@
                 <data android:scheme="ironcue" android:host="routine" />
             </intent-filter>
         </activity>
+        <!-- Push notifications for training with friends. Firebase starts only when the build has its settings. -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <service android:name=".push.PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
         <receiver android:name=".widget.TodayWidgetReceiver" android:exported="true" android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

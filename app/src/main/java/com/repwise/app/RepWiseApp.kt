@@ -17,6 +17,7 @@ class RepWiseApp : Application() {
     val startingModel: StartingWeightModel by lazy { StartingWeightModel(this) }
     val billing: com.repwise.app.billing.ProBilling by lazy { com.repwise.app.billing.ProBilling(this, accounts) }
     val partner: com.repwise.app.partner.PartnerManager by lazy { com.repwise.app.partner.PartnerManager(this, accounts) }
+    val friends: com.repwise.app.partner.FriendsManager by lazy { com.repwise.app.partner.FriendsManager(this, accounts, partner) }
     val backup: com.repwise.app.sync.BackupManager by lazy { com.repwise.app.sync.BackupManager(this, repository, training, accounts) }
 
     override fun onCreate() {
@@ -26,5 +27,7 @@ class RepWiseApp : Application() {
         com.repwise.app.sync.Tombstones.init(this)
         backup   // creates the backup manager so changes can schedule a backup
         com.repwise.app.notify.CommunityCheck.schedule(this)
+        com.repwise.app.push.Push.init(this)
+        com.repwise.app.push.Push.register(this, accounts)
     }
 }

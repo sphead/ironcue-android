@@ -20,8 +20,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * Optional Health Connect sync (off until the user turns it on in Account). Ironcue only WRITES:
- * finished strength workouts and bodyweight entries. It never reads other apps' health data.
+ * Optional Health Connect sync (off until the user turns it on in Account): Ironcue writes finished strength workouts
+ * and bodyweight entries. Separately, and only if the user turns on "Count runs and rides" for their crew, it reads
+ * running and cycling sessions (time and distance) to count them toward the crew goal.
  */
 object HealthSync {
     private const val PREFS = "health"
@@ -34,6 +35,53 @@ object HealthSync {
     )
 
     fun init(context: Context) { app = context.applicationContext }
+
+    /** Reading runs and rides, for the crew goal. */
+    val cardioPermissions: Set<String> = setOf(
+        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+        HealthPermission.getReadPermission(androidx.health.connect.client.records.DistanceRecord::class),
+    )
+
+    fun cardioEnabled(ctx: Context = app): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("cardio", false)
+    fun setCardioEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("cardio", on).apply()
+
+    suspend fun cardioGranted(ctx: Context): Boolean = runCatching {
+        HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions()
+            .contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class))
+    }.getOrDefault(false)
+
+    /** A run or ride from another app (not Ironcue's own workouts). */
+    data class Cardio(val sport: String, val startMs: Long, val endMs: Long, val distanceKm: Double?)
+
+    private val RUNS = setOf(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING, ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL)
+    private val RIDES = setOf(ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY)
+
+    /** Runs and rides since [sinceMs], each at least 10 minutes. Empty when off or not allowed. */
+    suspend fun readCardio(ctx: Context, sinceMs: Long): List<Cardio> {
+        if (!cardioEnabled(ctx) || !available(ctx) || !cardioGranted(ctx)) return emptyList()
+        return runCatching {
+            val client = HealthConnectClient.getOrCreate(ctx)
+            val range = androidx.health.connect.client.time.TimeRangeFilter.after(Instant.ofEpochMilli(sinceMs))
+            val sessions = client.readRecords(
+                androidx.health.connect.client.request.ReadRecordsRequest(ExerciseSessionRecord::class, range, pageSize = 100),
+            ).records
+            sessions.filter { it.metadata.dataOrigin.packageName != ctx.packageName }.mapNotNull { r ->
+                val sport = when (r.exerciseType) { in RUNS -> "run"; in RIDES -> "ride"; else -> return@mapNotNull null }
+                val start = r.startTime.toEpochMilli()
+                val end = r.endTime.toEpochMilli()
+                if (end - start < 10 * 60_000L) return@mapNotNull null
+                val km = runCatching {
+                    client.aggregate(
+                        androidx.health.connect.client.request.AggregateRequest(
+                            setOf(androidx.health.connect.client.records.DistanceRecord.DISTANCE_TOTAL),
+                            androidx.health.connect.client.time.TimeRangeFilter.between(r.startTime, r.endTime),
+                        ),
+                    )[androidx.health.connect.client.records.DistanceRecord.DISTANCE_TOTAL]?.inKilometers
+                }.getOrNull()
+                Cardio(sport, start, end, km?.takeIf { it > 0 })
+            }
+        }.getOrDefault(emptyList())
+    }
 
     /** SDK_AVAILABLE, or needs installing/updating (Android 13 and older use the Health Connect app). */
     fun status(ctx: Context): Int = HealthConnectClient.getSdkStatus(ctx)

@@ -58,10 +58,14 @@ data class LiveEvent(
     val seconds: Int? = null, val sets: Int? = null, val volumeKg: Double? = null, val emoji: String? = null,
     /** For a reaction to someone's set: who it's for. */
     val to: String? = null,
+    /** For "exercise": its place in the sender's workout. */
+    val index: Int? = null,
 )
 
 data class LiveState(
     val session: IroncueApi.LiveSession,
+    /** A session with friends (not your crew): its host ends it when they finish; guests just leave. */
+    val friend: Boolean = false,
     val connected: Boolean = false,
     val online: Set<String> = emptySet(),
     val events: List<LiveEvent> = emptyList(),
@@ -127,7 +131,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         if (crew != null) prefs.edit().putLong("linkedAt", crew.members.firstOrNull { m -> m.id == myId }?.since ?: crew.createdAt).apply()
         // Rejoin a session you were in (app restarted, phone locked…).
         if (current != null && _live.value == null && prefs.getString("joined", null) == current.id) join(current)
-        if (current == null && _live.value != null) leave(end = false)
+        if (current == null && _live.value != null && _live.value?.friend != true) leave(end = false)
     }
 
     /** While the app is open: look for a new crew session (30 s on the Together tab, 2 min elsewhere,
@@ -265,21 +269,22 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         }
     }
 
-    fun join(session: IroncueApi.LiveSession) {
+    fun join(session: IroncueApi.LiveSession, friend: Boolean = false, onOpen: () -> Unit = {}) {
         val t = token ?: return
         if (_live.value?.session?.id == session.id && socket != null) return
         socket?.close(1000, "switch")
-        prefs.edit().putString("joined", session.id).apply()
-        _live.value = LiveState(session)
-        connect(session, t, attempt = 0)
+        if (friend) prefs.edit().remove("joined").apply() else prefs.edit().putString("joined", session.id).apply()
+        _live.value = LiveState(session, friend = friend)
+        connect(session, t, attempt = 0, onOpen)
     }
 
-    private fun connect(session: IroncueApi.LiveSession, t: String, attempt: Int) {
+    private fun connect(session: IroncueApi.LiveSession, t: String, attempt: Int, onOpen: () -> Unit = {}) {
         val req = Request.Builder().url("${IroncueApi.BASE.replace("https", "wss")}/v1/live/${session.id}/ws")
             .header("authorization", "Bearer $t").build()
         socket = http.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _live.update { it?.copy(connected = true) }
+                onOpen()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -324,6 +329,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
      */
     fun leaveAfterWorkout() {
         val l = _live.value ?: return
+        if (l.friend) { leave(end = true); return }
         val me = _state.value.myId
         val othersHere = l.online.any { it != me }
         leave(end = !othersHere)
@@ -332,14 +338,21 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
     /** Leaves the session on this phone; [end] also closes it for everyone (when the host finishes). */
     fun leave(end: Boolean) {
         val s = _live.value?.session
+        val wasFriend = _live.value?.friend == true
         prefs.edit().remove("joined").apply()
         reconnect?.cancel()
         val ws = socket
         socket = null
         _live.value = null
         ws?.close(1000, "bye")
+        // A friend session: the host ends it (nothing is kept), a guest leaves it. Either way the server forgets it now.
+        if (wasFriend && s != null) { token?.let { t -> scope.launch { IroncueApi.endFriendLive(t, s.id) } }; return }
         if (end && s != null) token?.let { t -> scope.launch { IroncueApi.endLive(t, s.id); _state.update { it.copy(liveAvailable = null) } } }
     }
+
+    /** You moved on to an exercise (friends doing your workout follow), or skipped one. */
+    fun sendExercise(exercise: String, index: Int) = send(JSONObject().put("type", "exercise").put("exercise", exercise).put("index", index))
+    fun sendSkip(exercise: String) = send(JSONObject().put("type", "skip").put("exercise", exercise))
 
     fun sendSet(exercise: String, set: Int, weightKg: Double, reps: Int) =
         send(JSONObject().put("type", "set").put("exercise", exercise).put("set", set).put("weightKg", weightKg).put("reps", reps))
@@ -378,6 +391,7 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         exercise = o.optString("exercise").takeIf { it.isNotEmpty() }, set = o.optInt("set").takeIf { o.has("set") },
         weightKg = o.optDouble("weightKg").takeIf { o.has("weightKg") }, reps = o.optInt("reps").takeIf { o.has("reps") },
         seconds = o.optInt("seconds").takeIf { o.has("seconds") }, sets = o.optInt("sets").takeIf { o.has("sets") },
+        index = o.optInt("index").takeIf { o.has("index") },
         volumeKg = o.optDouble("volumeKg").takeIf { o.has("volumeKg") }, emoji = o.optString("emoji").takeIf { it.isNotEmpty() },
         to = o.optString("to").takeIf { it.isNotEmpty() },
     )

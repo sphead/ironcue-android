@@ -163,6 +163,21 @@ object ShareCards {
         context.startActivity(Intent.createChooser(send, chooserTitle))
     }
 
+    /** "Trained together": who you trained with live, and the workout. */
+    fun together(context: Context, names: List<String>, title: String, subtitle: String): Bitmap {
+        val k = begin(context)
+        centered(k, tr("TRAINED TOGETHER"), 620f, 46f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, (listOf(tr("Me")) + names.take(5)).joinToString(" + "), 760f, 84f, k.heavy)
+        centered(k, title.take(40), 880f, 56f, k.regular)
+        centered(k, subtitle, 970f, 50f, k.numbers, 0xFFDBE6FF.toInt())
+        paragraph(k, tr("Training live with friends on Ironcue, wherever we are."), 1150f, 40f, 0xFFDBE6FF.toInt())
+        footer(k)
+        return k.bmp
+    }
+
+    fun shareTogether(context: Context, names: List<String>, title: String, subtitle: String) =
+        share(context, together(context, names, title, subtitle), "ironcue-together.png", tr("Share"))
+
     fun shareBadge(context: Context, b: EarnedBadge) = share(context, badge(context, b), "ironcue-badge.png", tr("Share badge"))
     fun shareRecord(context: Context, r: BestLift) = share(context, record(context, r), "ironcue-record.png", tr("Share record"))
 }

@@ -284,6 +284,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            FriendRequestsCard(vm, dark = true)
+            LivePromptBanner(vm)
             LiveStrip(vm)
             if (!focusMode) {
                 if (sets.isEmpty()) {

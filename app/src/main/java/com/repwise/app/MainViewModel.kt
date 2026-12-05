@@ -107,6 +107,8 @@ data class Celebration(
     val facts: com.repwise.app.engine.WorkoutFacts? = null,
     /** The workout summary, ready to post to the public feed. */
     val post: org.json.JSONObject? = null,
+    /** First names of the people you trained with live (for the "Trained together" card). */
+    val together: List<String> = emptyList(),
 )
 
 data class ProgramView(
@@ -130,6 +132,7 @@ class MainViewModel(
     private val billing: com.repwise.app.billing.ProBilling? = null,
     private val backup: com.repwise.app.sync.BackupManager? = null,
     private val partner: com.repwise.app.partner.PartnerManager? = null,
+    private val friends: com.repwise.app.partner.FriendsManager? = null,
 ) : ViewModel() {
 
     // ---------------------------------------------------------------- partner mode
@@ -197,6 +200,189 @@ class MainViewModel(
         onJoined()
     }
 
+    // ---------------------------------------------------------------- training now with friends
+
+    val friendsState: StateFlow<com.repwise.app.partner.FriendsState> =
+        friends?.state ?: MutableStateFlow(com.repwise.app.partner.FriendsState())
+    fun refreshFriends() { friends?.refresh() }
+    fun setFriendVisibility(v: String) { friends?.setVisibility(v) }
+    fun setFriendAlerts(on: Boolean) { friends?.setNotify(on) }
+    fun setCloseFriend(id: String, close: Boolean) { friends?.setClose(id, close) }
+    fun setInvisible(on: Boolean) { friends?.setInvisible(on) }
+    fun cancelFriendRequest(sessionId: String) { friends?.cancelAsk(sessionId) }
+    fun clearFriendsMessage() { friends?.clearMessage() }
+
+    /** A session opened from a notification: the Friends screen shows it. */
+    private val _openFriendSession = MutableStateFlow<String?>(null)
+    val openFriendSession: StateFlow<String?> = _openFriendSession.asStateFlow()
+    fun openFriendSession(id: String?) { _openFriendSession.value = id; if (id != null) { _friendsOpen.value = true; friends?.refresh() } }
+    /** The Friends screen is open. */
+    private val _friendsOpen = MutableStateFlow(false)
+    val friendsOpen: StateFlow<Boolean> = _friendsOpen.asStateFlow()
+    fun showFriends(open: Boolean) { _friendsOpen.value = open }
+
+    /** Host: accept or decline someone asking to join. */
+    fun answerFriend(userId: String, accept: Boolean) {
+        friends?.answer(userId, accept) { viewModelScope.launch { sendCurrentExercise(force = true) } }
+    }
+
+    /** You're doing the workout of this session's host (you get told when they move on). */
+    private var following: String? = null
+    private var joiningFriend = false
+
+    /** "Priya moved on to Barbell Row." while doing a friend's workout, or "Priya finished." */
+    private val _livePrompt = MutableStateFlow<String?>(null)
+    val livePrompt: StateFlow<String?> = _livePrompt.asStateFlow()
+    fun dismissLivePrompt() { _livePrompt.value = null }
+
+    /** What to check before joining: muscles you trained in the last day, and the program day it could count as. */
+    data class JoinCheck(val recovery: List<com.repwise.app.model.Muscle>, val programDay: String?, val hostIndex: Int)
+
+    fun joinCheck(session: com.repwise.app.auth.IroncueApi.LiveSession): JoinCheck {
+        val byName = exercises.value.associateBy { (canonicalName(it.id) ?: it.name).lowercase() }
+        val today = session.plan.mapNotNull { byName[it.exercise.lowercase()]?.muscle }.toSet()
+        val since = System.currentTimeMillis() - com.repwise.app.engine.FriendTraining.RECENT_MS
+        val muscleOf = exercises.value.associate { it.id to it.muscle }
+        val recent = RepWiseRepository.toLogged(completedRows.value).filter { it.startedAt >= since }.mapNotNull { muscleOf[it.exerciseId] }.toSet()
+        val day = activeProgram.value?.let { a ->
+            com.repwise.app.engine.ProgramCatalog.byId(a.id)?.let { p -> com.repwise.app.engine.ProgramCatalog.progress(p, a).takeIf { !it.finished }?.day?.title }
+        }
+        val live = liveState.value?.takeIf { it.session.id == session.id }
+        val marks = live?.events.orEmpty().map { com.repwise.app.engine.FriendTraining.Mark(it.type, it.userId, it.exercise, it.index) }
+        return JoinCheck(
+            com.repwise.app.engine.FriendTraining.recoveryOverlap(today, recent), day,
+            com.repwise.app.engine.FriendTraining.hostIndex(session.plan.map { it.exercise }, marks, session.hostId),
+        )
+    }
+
+    /** Ask to join a friend's session; once they accept, [onJoined] runs (after the workout is set up). */
+    fun askToJoinFriend(
+        session: com.repwise.app.auth.IroncueApi.LiveSession, theirs: Boolean, fromStart: Boolean, countAsProgram: Boolean, onJoined: () -> Unit,
+    ) {
+        friends?.ask(session) { accepted -> viewModelScope.launch { joinFriendNow(accepted, theirs, fromStart, countAsProgram, onJoined) } }
+    }
+
+    private suspend fun joinFriendNow(
+        session: com.repwise.app.auth.IroncueApi.LiveSession, theirs: Boolean, fromStart: Boolean, countAsProgram: Boolean, onJoined: () -> Unit,
+    ) {
+        joiningFriend = true
+        try {
+            partner?.join(session, friend = true)
+            if (activeWorkout.value == null) {
+                if (theirs && session.plan.isNotEmpty()) {
+                    // Their workout, where they are now (or from the start), with your own weights.
+                    val hostAt = kotlinx.coroutines.withTimeoutOrNull(4_000) {
+                        liveState.first { it?.session?.id == session.id && it.connected }
+                    }?.let { l ->
+                        com.repwise.app.engine.FriendTraining.hostIndex(session.plan.map { it.exercise },
+                            l.events.map { com.repwise.app.engine.FriendTraining.Mark(it.type, it.userId, it.exercise, it.index) }, session.hostId)
+                    } ?: 0
+                    val (order, missed) = com.repwise.app.engine.FriendTraining.joinOrder(session.plan, hostAt, fromStart)
+                    val join = com.repwise.app.engine.ProgramCatalog.joinPlan(session.hostName.ifBlank { tr("Your friend") }, order.map { it.exercise to it.sets })
+                    val p = repo.generatePlan(choices.value.toOptions().copy(programDay = join, forcedDay = null))
+                    val id = if (p != null) repo.startFromPlan(p) else repo.startEmpty()
+                    if (countAsProgram && activeProgram.value != null) training?.programWorkoutId = id
+                    following = session.id
+                    if (missed > 0) _livePrompt.value = tr("You start where {0} is. Warm up first; the {1} exercises you missed are at the end.", session.hostName, missed)
+                } else {
+                    val p = _plan.value
+                    if (p != null) startTagged(p) else repo.startEmpty()
+                    following = null
+                }
+            } else following = if (theirs) session.id else null
+            onJoined()
+        } finally {
+            joiningFriend = false
+        }
+    }
+
+    /** The exercise you're on now (its English name and place), for friends doing your workout. */
+    private var lastExerciseSent: String? = null
+    private fun sendCurrentExercise(force: Boolean = false) {
+        val l = liveState.value ?: return
+        if (!l.connected) return
+        val sets = activeSets.value
+        val order = sets.firstOrNull { !it.completed }?.exerciseOrder ?: return
+        val first = sets.firstOrNull { it.exerciseOrder == order } ?: return
+        val name = canonicalName(first.exerciseId) ?: return
+        val index = sets.map { it.exerciseOrder }.distinct().sorted().indexOf(order).coerceAtLeast(0)
+        val key = "${l.session.id}:$name:$index"
+        if (!force && key == lastExerciseSent) return
+        lastExerciseSent = key
+        partner?.sendExercise(name, index)
+    }
+
+    init {
+        // A workout started: friends who may see you can ask to join. A workout ended: your session ends.
+        viewModelScope.launch {
+            activeWorkout.map { it?.id }.distinctUntilChanged().drop(1).collect { id ->
+                if (id == null) { friends?.onWorkoutEnded(); following = null; _livePrompt.value = null; return@collect }
+                if (joiningFriend || liveState.value != null) return@collect
+                val sets = kotlinx.coroutines.withTimeoutOrNull(3_000) { activeSets.first { it.isNotEmpty() } } ?: activeSets.value
+                val plan = sets.groupBy { it.exerciseOrder }.toSortedMap().values.mapNotNull { g ->
+                    canonicalName(g.first().exerciseId)?.let { com.repwise.app.auth.IroncueApi.LivePlanItem(it, g.size) }
+                }
+                friends?.onWorkoutStarted(activeWorkout.value?.title ?: tr("Workout"), plan)
+            }
+        }
+        // Training live: tell the others which exercise you're on.
+        viewModelScope.launch {
+            combine(activeSets, liveState.map { it?.connected == true }.distinctUntilChanged()) { _, c -> c }.collect { c -> if (c) sendCurrentExercise() }
+        }
+        // Doing a friend's workout: prompts when they move on, skip, or finish.
+        viewModelScope.launch {
+            var seen = 0
+            var session: String? = null
+            liveState.collect { l ->
+                if (l == null || !l.friend) { seen = 0; session = null; return@collect }
+                if (session != l.session.id) { session = l.session.id; seen = l.events.size; return@collect }
+                val fresh = l.events.drop(seen)
+                seen = l.events.size
+                val me = partnerState.value.myId ?: accounts?.userId
+                for (e in fresh) {
+                    if (e.userId == me) continue
+                    if (e.type == "finish" && e.userId == l.session.hostId && l.session.hostId != me) {
+                        _livePrompt.value = tr("{0} finished. Keep going, your workout is yours.", e.name.ifBlank { l.session.hostName })
+                        continue
+                    }
+                    if (following != l.session.id) continue
+                    val mine = activeSets.value.firstOrNull { !it.completed }?.let { canonicalName(it.exerciseId) }
+                    com.repwise.app.engine.FriendTraining.prompt(
+                        com.repwise.app.engine.FriendTraining.Mark(e.type, e.userId, e.exercise, e.index), l.session.hostId, l.session.hostName, mine,
+                    )?.let { _livePrompt.value = it }
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs and rides from Health Connect count toward the crew goal: the last week's are shared with the crew (time,
+     * sport and distance only), once each, when sharing is on.
+     */
+    fun syncCardio(context: android.content.Context) = viewModelScope.launch {
+        val ps = partnerState.value
+        if (ps.crew == null || !ps.shareSummaries) return@launch
+        val prefs = context.getSharedPreferences("cardio", android.content.Context.MODE_PRIVATE)
+        val sent = prefs.getStringSet("sent", emptySet()).orEmpty()
+        val since = System.currentTimeMillis() - 7L * 86_400_000
+        val found = com.repwise.app.health.HealthSync.readCardio(context, since)
+        val fresh = found.filter { it.startMs.toString() !in sent }
+        for (c in fresh) {
+            partner?.postSummary(org.json.JSONObject()
+                .put("kind", "cardio").put("sport", c.sport).put("startedAt", c.startMs).put("finishedAt", c.endMs)
+                .put("minutes", ((c.endMs - c.startMs) / 60_000).toInt())
+                .apply { c.distanceKm?.let { put("distanceKm", it) } })
+        }
+        if (fresh.isNotEmpty()) {
+            // Remember the last month only.
+            val keep = (sent + fresh.map { it.startMs.toString() }).filter { (it.toLongOrNull() ?: 0) > System.currentTimeMillis() - 30L * 86_400_000 }.toSet()
+            prefs.edit().putStringSet("sent", keep).apply()
+        }
+    }
+
+    /** Push notifications: this phone's token goes to the server while signed in. */
+    fun registerPush(context: android.content.Context) { accounts?.let { com.repwise.app.push.Push.register(context.applicationContext, it) } }
+
     // ---------------------------------------------------------------- backup
 
     /** Signed in, backup on, and the first look for a backup hasn't finished: hold setup questions briefly. */
@@ -249,6 +435,7 @@ class MainViewModel(
         _authMessage.value = null
         backup?.reset(clearTombstones = true)
         partner?.reset()
+        friends?.reset()
         billing?.clearServerPro()
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
@@ -304,6 +491,8 @@ class MainViewModel(
                         backup?.reset()
                         backup?.syncSoon(0)   // restores a previous backup on a new phone
                         partner?.refresh()
+                        friends?.refresh()
+                        accounts?.let { com.repwise.app.push.Push.register(activityContext.applicationContext, it) }
                         billing?.refreshServerPro()
                         onDone()
                     }
@@ -328,6 +517,8 @@ class MainViewModel(
 
     fun signOut(context: android.content.Context) = viewModelScope.launch {
         backup?.sync()   // last backup before signing out
+        com.repwise.app.push.Push.unregister(context.applicationContext, accounts?.sessionToken)
+        friends?.reset()
         accounts?.sessionToken?.let { com.repwise.app.auth.IroncueApi.signOut(it) }   // best effort
         backup?.reset()
         partner?.reset()
@@ -1012,6 +1203,11 @@ class MainViewModel(
     }
 
     fun removeExercise(order: Int) = viewModelScope.launch {
+        // Training live: a removed exercise you hadn't started counts as skipped for friends doing your workout.
+        val block = activeSets.value.filter { it.exerciseOrder == order }
+        if (liveState.value != null && block.isNotEmpty() && block.none { it.completed }) {
+            canonicalName(block.first().exerciseId)?.let { partner?.sendSkip(it) }
+        }
         activeWorkout.value?.let { repo.removeExercise(it.id, order) }
     }
 
@@ -1154,7 +1350,12 @@ class MainViewModel(
                 // Who was in the live session with you (before leaving it below).
                 val togetherWith = liveState.value?.let { l ->
                     val ps = partnerState.value
-                    ps.crew?.members.orEmpty().filter { it.id != ps.myId && it.id in l.online }.map { it.name.split(" ").first() }
+                    val me = ps.myId ?: accounts?.userId
+                    // Everyone who logged something in the session with you (crew or friends).
+                    val names = l.events.filter { it.userId != me && it.name.isNotBlank() }.associate { it.userId to it.name }
+                    (names.keys + l.online).filter { it != me }.distinct().mapNotNull { id ->
+                        (ps.crew?.members?.firstOrNull { m -> m.id == id }?.name ?: names[id])?.split(" ")?.first()?.ifBlank { null }
+                    }
                 }.orEmpty()
                 if (liveState.value != null) { partner?.sendFinish(done.size, volume); partner?.leaveAfterWorkout() }
                 val facts = com.repwise.app.engine.WorkoutSummary.compute(logged, history, infos, records.size)
@@ -1204,6 +1405,7 @@ class MainViewModel(
                     story = story,
                     facts = facts,
                     post = summaryJson,
+                    together = togetherWith,
                 )
             }
         }

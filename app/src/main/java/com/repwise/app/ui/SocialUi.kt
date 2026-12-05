@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.mutableStateMapOf
@@ -146,7 +147,11 @@ private val AVATAR_COLORS = listOf(
 )
 
 @Composable
-private fun Avatar(name: String, size: Int = 40) {
+private fun Avatar(name: String, size: Int = 40) = PersonAvatar(name, size)
+
+/** A round initial in a color picked from the name. */
+@Composable
+internal fun PersonAvatar(name: String, size: Int = 40) {
     val letter = name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
     val color = AVATAR_COLORS[Math.floorMod(name.lowercase().hashCode(), AVATAR_COLORS.size)]
     Box(Modifier.size(size.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
@@ -200,6 +205,9 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     val openRequest by vm.openCommunity.collectAsStateWithLifecycle()
     LaunchedEffect(ps.pendingCode) { if (ps.pendingCode != null) section = Section.CREW }
     LaunchedEffect(openRequest) { if (openRequest > 0 && account != null) inbox = true }
+    val openSearch by vm.openSearch.collectAsStateWithLifecycle()
+    var searchSeen by rememberSaveable { mutableStateOf(openSearch) }
+    LaunchedEffect(openSearch) { if (openSearch > searchSeen && account != null) { section = Section.HOME; search = true }; searchSeen = openSearch }
     LaunchedEffect(account) {
         if (account != null) { vm.loadSocial(); vm.loadChallenges(); vm.syncCommunity(); vm.loadActivity() }
     }
@@ -212,6 +220,10 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             }
             Text(tr(section.labelEn), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (account != null) {
+                if (section == Section.HOME) TextButton(onClick = { vm.showFriends(true) }) {
+                    Icon(Icons.Filled.Groups, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(tr("Friends"), modifier = Modifier.padding(start = 6.dp))
+                }
                 IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
                 IconButton(onClick = { inbox = true }) {
                     BadgedBox(badge = { if (unseen > 0) Badge { Text(if (unseen > 9) "9+" else "$unseen") } }) {
@@ -286,8 +298,18 @@ private fun CommunityHome(
         loading = false
     }
     LaunchedEffect(Unit) { vm.loadChallenges() }
+    val invite by vm.invite.collectAsStateWithLifecycle()
+    val firstWeek by vm.firstWeek.collectAsStateWithLifecycle()
+    var myRank by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(Unit) {
+        vm.loadInvite()
+        val r = vm.withAccount { IroncueApi.board(it, false, "everyone") }
+        if (r is Result.Ok) myRank = r.value.youRank
+    }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "requests") { FriendRequestBanner(vm) }
+        item(key = "now") { TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout) }
         item(key = "me") {
             val p = profile
             if (p?.public == true) {
@@ -318,19 +340,31 @@ private fun CommunityHome(
             val crew = ps.crew
             val main = challenges?.list?.firstOrNull { it.kind == "workouts" } ?: challenges?.list?.firstOrNull()
             val local = remember(challenges) { vm.monthProgress() }
+            val week = remember(ps.feed, crew) {
+                crew?.let { c -> com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, c.members.map { it.id }, c.weeklyGoal, System.currentTimeMillis(), since = c.createdAt) }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HomeTile(
                         tr("Crew"),
                         when {
                             ps.liveAvailable != null -> tr("Training now")
-                            crew != null -> if (crew.members.size == 1) tr("Just you so far") else tr("{0} members", crew.members.size)
+                            week != null && crew != null && crew.members.size > 1 -> tr("{0} of {1} this week", week.total, week.weeklyGoal)
+                            crew != null -> tr("Just you so far")
                             else -> tr("Train together")
                         },
-                        if (ps.liveAvailable != null) tr("Tap to join live") else if (crew == null) tr("Up to 6 people") else null,
+                        when {
+                            ps.liveAvailable != null -> tr("Tap to join live")
+                            crew == null -> tr("Up to {0} people", 3)
+                            crew.members.size <= 1 -> tr("Invite someone to your crew")
+                            else -> crew.othersLabel(ps.myId)
+                        },
                         blue = true, modifier = Modifier.weight(1f),
                     ) { onSection(Section.CREW) }
-                    HomeTile(
+                    val fw = firstWeek
+                    if (fw != null && fw.phase == com.repwise.app.engine.FirstWeek.Phase.ACTIVE) HomeTile(
+                        tr("Challenge"), "${fw.done} / ${fw.target}", tr("First week"), modifier = Modifier.weight(1f),
+                    ) { onSection(Section.CHALLENGES) } else HomeTile(
                         tr("Challenge"),
                         main?.let { c -> if (c.joined) "${(local[c.kind] ?: c.progress).coerceAtMost(c.target)} / ${c.target}" else challengeTitle(c.kind, c.target) } ?: tr("This month"),
                         main?.let { c -> if (c.joined) challengeTitle(c.kind, c.target) else tr("Not joined yet") },
@@ -338,8 +372,19 @@ private fun CommunityHome(
                     ) { onSection(Section.CHALLENGES) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeTile(tr("Boards"), tr("Most consistent"), tr("Biggest improvers"), modifier = Modifier.weight(1f)) { onSection(Section.BOARDS) }
-                    HomeTile(tr("Find people"), tr("Same program, same gym"), null, modifier = Modifier.weight(1f), onClick = onSearch)
+                    HomeTile(
+                        tr("Boards"),
+                        myRank?.let { "#$it" } ?: tr("Most consistent"),
+                        if (myRank != null) tr("Most consistent") else tr("See where you rank"),
+                        modifier = Modifier.weight(1f),
+                    ) { onSection(Section.BOARDS) }
+                    val inv = invite
+                    HomeTile(
+                        tr("Invite"),
+                        inv?.nextMilestone?.let { n -> tr("{0} of {1} friends", inv.friendsQualified, n.friends) } ?: tr("Invite friends"),
+                        if (inv?.nextMilestone != null) tr("to your next reward") else tr("Pro time for you both"),
+                        modifier = Modifier.weight(1f),
+                    ) { vm.showInvite(true) }
                 }
             }
         }
@@ -368,7 +413,12 @@ private fun CommunityHome(
         when {
             loading && posts.isEmpty() -> item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             latest.isEmpty() -> item {
-                Text(tr("Follow people from Discover to see their workouts here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                EmptyState(
+                    title = tr("Your feed starts here"),
+                    body = tr("Follow a few people to see their workouts. Same program or same gym is a good start."),
+                    action = tr("Find people"), onAction = onSearch,
+                    secondary = tr("Log a workout"), onSecondary = onGoToWorkout,
+                )
             }
             else -> items(latest, key = { "p" + it.id }) { p ->
                 Row(
@@ -474,10 +524,15 @@ private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: ()
         if (loading) item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
         error?.let { e -> item { Text(e, color = Brand.Muted) } }
         if (!loading && error == null && posts.isEmpty()) item {
-            Text(
-                if (forYou) tr("No posts yet. Be the first: finish a workout and tap Post.")
-                else tr("Follow people from Discover to see their workouts here."),
-                color = Brand.Muted,
+            if (forYou) EmptyState(
+                title = tr("No posts yet"),
+                body = tr("Be the first: finish a workout and tap Post. You choose every post."),
+                action = tr("Start a workout"), onAction = onGoToWorkout,
+            ) else EmptyState(
+                title = tr("Nothing from people you follow yet"),
+                body = tr("Follow a few people to see their workouts here, or look at For you."),
+                action = tr("Find people"), onAction = onSearch,
+                secondary = tr("For you"), onSecondary = { forYou = true },
             )
         }
         items(posts, key = { it.id }) { p ->
@@ -826,7 +881,10 @@ private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSetting
                     when {
                         error != null -> Text(error!!, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp))
                         b == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-                        b.entries.isEmpty() -> Text(tr("No one here yet. Boards fill up as people opt in."), color = Brand.Muted, modifier = Modifier.padding(top = 8.dp))
+                        b.entries.isEmpty() -> Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(tr("No one here yet. You could be the first."), color = Brand.Muted)
+                            if (!b.onBoards) OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Show me on the boards")) }
+                        }
                         else -> {
                             b.entries.forEach { e -> BoardRow(e.rank, e.displayName, if (improvers) "" else tr("Goal {0}×/week", e.goal), boardValue(e.value, improvers), e.mine) { onUser(e.username) } }
                             val you = b.youRank
@@ -895,6 +953,7 @@ private fun ChallengesSection(vm: MainViewModel) {
     LaunchedEffect(Unit) { vm.loadChallenges() }
     val d = data
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "first-week") { FirstWeekCard(vm) }
         if (d == null) { item { CircularProgressIndicator() }; return@LazyColumn }
         val main = d.list.firstOrNull { it.kind == "workouts" }
         main?.let { c ->
@@ -1337,7 +1396,11 @@ private fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChallen
                 )
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (list.isEmpty()) item {
-                        Text(tr("Nothing new yet. New followers, likes and challenge badges show up here."), color = Brand.Muted)
+                        EmptyState(
+                            title = tr("Nothing new yet"),
+                            body = tr("New followers, likes, requests to train together and challenge badges show up here."),
+                            action = tr("Join a challenge"), onAction = onChallenges,
+                        )
                     }
                     items(list, key = { "${it.kind}-${it.at}-${it.postId}-${it.username}" }) { i ->
                         val icon = when (i.kind) {

@@ -208,6 +208,17 @@ class MainViewModel(
     fun setFriendVisibility(v: String) { friends?.setVisibility(v) }
     fun setFriendAlerts(on: Boolean) { friends?.setNotify(on) }
     fun setCloseFriend(id: String, close: Boolean) { friends?.setClose(id, close) }
+    fun setCloseAuto(on: Boolean) { friends?.setCloseAuto(on) }
+    fun hideFriendRequest(userId: String) { friends?.hideRequest(userId) }
+    fun undoFriendNo(userId: String) { friends?.undoNo(userId) }
+    /** Opens the Invite friends screen (from Community). */
+    private val _inviteOpen = MutableStateFlow(false)
+    val inviteOpen: StateFlow<Boolean> = _inviteOpen.asStateFlow()
+    fun showInvite(open: Boolean) { _inviteOpen.value = open }
+    /** The Requests screen is open (from the workout's bell or Community). */
+    private val _requestsOpen = MutableStateFlow(false)
+    val requestsOpen: StateFlow<Boolean> = _requestsOpen.asStateFlow()
+    fun showRequests(open: Boolean) { _requestsOpen.value = open; if (open) friends?.refresh() }
     fun setInvisible(on: Boolean) { friends?.setInvisible(on) }
     fun cancelFriendRequest(sessionId: String) { friends?.cancelAsk(sessionId) }
     fun clearFriendsMessage() { friends?.clearMessage() }
@@ -614,6 +625,23 @@ class MainViewModel(
     // Declared before init: the re-plan below reads them immediately.
     private val completedRows = repo.completedSets.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /**
+     * "First week: 3 workouts" for new people (counted on the phone). Decided once, from the real history: anyone
+     * whose first workout is more than a week old never gets it.
+     */
+    val firstWeek: StateFlow<com.repwise.app.engine.FirstWeek.State?> = repo.completedSets.map { rows ->
+        val starts = rows.map { it.startedAt }.distinct()
+        val now = System.currentTimeMillis()
+        var start = training?.firstWeekStart
+        if (start == null) {
+            start = com.repwise.app.engine.FirstWeek.startFor(starts, now, null) ?: -1L
+            training?.firstWeekStart = start
+        }
+        // Older workouts showed up later (a restored backup): not new after all.
+        if (start >= 0 && starts.any { it < start - com.repwise.app.engine.FirstWeek.LENGTH_MS }) { start = -1L; training?.firstWeekStart = -1L }
+        if (start < 0) null else com.repwise.app.engine.FirstWeek.state(start, starts, now)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Pro test switch (test builds only). */
     val testPro: StateFlow<Boolean> = training?.pro ?: MutableStateFlow(true)
     /** Pro is on when Google Play reports an active subscription, or the test switch is on in a test build. */
@@ -857,6 +885,10 @@ class MainViewModel(
     /** Bumped when a community notification is tapped: the app switches to Community and opens the inbox. */
     val openCommunity: StateFlow<Int> = _openCommunity.asStateFlow()
     fun requestCommunity() { _openCommunity.value++ }
+    /** Go to Community and open people search (from Friends' "Find people"). */
+    private val _openSearch = MutableStateFlow(0)
+    val openSearch: StateFlow<Int> = _openSearch.asStateFlow()
+    fun openCommunitySearch() { _openSearch.value++ }
 
     private val _activity = MutableStateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>>(emptyList())
     val activity: StateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>> = _activity.asStateFlow()

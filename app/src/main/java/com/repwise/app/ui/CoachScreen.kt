@@ -181,6 +181,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             else if (shareChoice == null && active == null) {
                 item { ShareUsageCard() }
             }
+            item(key = "first-week") { FirstWeekCard(vm) }
             item(key = "week-strip") {
                 val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
                 WeekStripRow(strip, weekGoal)

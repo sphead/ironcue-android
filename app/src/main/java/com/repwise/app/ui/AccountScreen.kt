@@ -78,6 +78,8 @@ fun AccountScreen(
     /** Founding-member spots left, shown while this account can still get one. */
     founderSpotsLeft: Int? = null,
     onExportCsv: ((String) -> Unit) -> Unit = {},
+    /** Runs and rides from Health Connect (needs the view model). */
+    cardio: (@Composable () -> Unit)? = null,
     onImportCsv: () -> Unit = {},
     // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
     testTools: Boolean = false,
@@ -213,6 +215,7 @@ fun AccountScreen(
                 NotificationSettingsContent()
                 HorizontalDivider(color = Brand.Divider)
                 HealthConnectRows()
+                cardio?.invoke()
                 HorizontalDivider(color = Brand.Divider)
                 ShareUsageRow()
             }

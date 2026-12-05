@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.layout.height
@@ -237,6 +238,23 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     )
                 }
             }
+            // Requests to join (while friends can see you train).
+            val fsBell by vm.friendsState.collectAsStateWithLifecycle()
+            if (fsBell.mine != null) {
+                val waiting = fsBell.pendingRequests.size
+                Surface(
+                    onClick = { vm.showRequests(true) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = Focus.Control,
+                    modifier = Modifier.padding(end = 8.dp).size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.BadgedBox(badge = { if (waiting > 0) androidx.compose.material3.Badge { Text("$waiting") } }) {
+                            Icon(Icons.Filled.Notifications, contentDescription = if (waiting > 0) tr("Requests, {0} waiting", waiting) else tr("Requests"), tint = Focus.Text)
+                        }
+                    }
+                }
+            }
             // Less used actions in one menu (so Discard can't be hit by accident).
             Box {
                 Surface(
@@ -284,7 +302,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            FriendRequestsCard(vm, dark = true)
+            FriendRequestBanner(vm, dark = true)
             LivePromptBanner(vm)
             LiveStrip(vm)
             if (!focusMode) {

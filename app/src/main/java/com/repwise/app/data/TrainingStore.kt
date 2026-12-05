@@ -15,6 +15,11 @@ import org.json.JSONObject
 class TrainingStore(context: Context) {
     private val prefs = context.getSharedPreferences("training", Context.MODE_PRIVATE)
 
+    /** First-week challenge: when it started (ms), -1 = not new (no challenge), absent = not decided yet. */
+    var firstWeekStart: Long?
+        get() = if (prefs.contains("first_week_start")) prefs.getLong("first_week_start", -1) else null
+        set(v) { prefs.edit().apply { if (v == null) remove("first_week_start") else putLong("first_week_start", v) }.apply() }
+
     /** Last plan's headline, shown instantly on the next launch while the coach re-plans. */
     data class PlanPreview(val title: String, val minutes: Int, val exercises: List<String>)
 

@@ -28,8 +28,16 @@ data class FriendsState(
     /** A request you sent: session id → "pending" | "accepted" | "declined". */
     val asked: Map<String, String> = emptyMap(),
     val message: String? = null,
+    /** Requests whose banner you closed (they still wait on the Requests screen). */
+    val hidden: Set<String> = emptySet(),
+    /** The last person you said no to, for "Undo" (cleared after a few seconds). */
+    val lastNo: IroncueApi.FriendRequest? = null,
 ) {
     val pendingRequests: List<IroncueApi.FriendRequest> get() = mine?.requests?.filter { it.status == "pending" }.orEmpty()
+    /** Waiting requests whose banner is still showing. */
+    val bannerRequests: List<IroncueApi.FriendRequest> get() = pendingRequests.filter { it.userId !in hidden }
+    /** People you said no to in this workout ("Let in" still works). */
+    val declinedRequests: List<IroncueApi.FriendRequest> get() = mine?.requests?.filter { it.status == "declined" }.orEmpty()
     val trainingNow: List<IroncueApi.Friend> get() = friends.filter { it.live != null }
 }
 
@@ -50,9 +58,16 @@ class FriendsManager(context: Context, private val accounts: AccountStore, priva
     private suspend fun load() {
         val t = token ?: run { _state.value = FriendsState(); return }
         when (val r = IroncueApi.friends(t)) {
-            is Result.Ok -> _state.update {
-                it.copy(loaded = true, settings = r.value.settings, friends = r.value.friends, mine = r.value.mine, message = null,
-                    asked = it.asked + r.value.friends.mapNotNull { f -> f.live?.let { l -> l.status?.let { st -> l.session.id to st } } })
+            is Result.Ok -> {
+                _state.update {
+                    it.copy(loaded = true, settings = r.value.settings, friends = r.value.friends, mine = r.value.mine, message = null,
+                        asked = it.asked + r.value.friends.mapNotNull { f -> f.live?.let { l -> l.status?.let { st -> l.session.id to st } } })
+                }
+                // A close friend came in without asking: open the live channel for them.
+                val m = r.value.mine
+                if (m != null && m.requests.any { it.status == "accepted" } && partner.live.value?.session?.id != m.session.id && partner.live.value == null) {
+                    partner.join(m.session, friend = true, onOpen = {})
+                }
             }
             Result.Offline -> _state.update { it.copy(message = tr("No connection. Try again when you're online.")) }
             is Result.Rejected -> Unit
@@ -68,6 +83,10 @@ class FriendsManager(context: Context, private val accounts: AccountStore, priva
 
     fun setNotify(on: Boolean) = act { t ->
         if (IroncueApi.setFriendSettings(t, notify = on) is Result.Ok) _state.update { it.copy(settings = it.settings.copy(notify = on)) }
+    }
+
+    fun setCloseAuto(on: Boolean) = act { t ->
+        if (IroncueApi.setFriendSettings(t, closeAuto = on) is Result.Ok) _state.update { it.copy(settings = it.settings.copy(closeAuto = on)) }
     }
 
     fun setClose(friendId: String, close: Boolean) = act { t ->
@@ -105,7 +124,7 @@ class FriendsManager(context: Context, private val accounts: AccountStore, priva
     fun onWorkoutEnded() {
         prefs.edit().putBoolean("invisible", false).apply()
         endMineLocally()
-        _state.update { it.copy(invisible = false, asked = emptyMap()) }
+        _state.update { it.copy(invisible = false, asked = emptyMap(), hidden = emptySet(), lastNo = null) }
     }
 
     private fun endMineLocally() {
@@ -138,11 +157,14 @@ class FriendsManager(context: Context, private val accounts: AccountStore, priva
         val t = token ?: return@launch
         repeat(120) {           // about 10 minutes
             delay(5_000)
-            if (_state.value.asked[session.id] != "pending") return@launch
+            val st = _state.value.asked[session.id]
+            if (st != "pending" && st != "declined") return@launch
             when (val r = IroncueApi.friendSession(t, session.id)) {
                 is Result.Ok -> when (r.value.status) {
                     "accepted" -> { _state.update { it.copy(asked = it.asked + (session.id to "accepted")) }; onAccepted(r.value.session); return@launch }
-                    "declined" -> { _state.update { it.copy(asked = it.asked + (session.id to "declined"), message = tr("They can't take more people right now.")) }; return@launch }
+                    "pending" -> if (_state.value.asked[session.id] == "declined") _state.update { it.copy(asked = it.asked + (session.id to "pending")) }
+                    // Not now: keep listening a while, the host may still let you in.
+                    "declined" -> if (_state.value.asked[session.id] == "pending") _state.update { it.copy(asked = it.asked + (session.id to "declined"), message = tr("They can't take more people right now.")) }
                 }
                 is Result.Rejected -> if (r.code == 404) { _state.update { it.copy(asked = it.asked - session.id, message = tr("They aren't training any more.")) }; return@launch }
                 Result.Offline -> Unit
@@ -156,15 +178,47 @@ class FriendsManager(context: Context, private val accounts: AccountStore, priva
         _state.update { it.copy(asked = it.asked - sessionId) }
     }
 
-    /** Host: accept or decline. Accepting opens the live channel; [onOpen] runs when it's connected. */
+    /**
+     * Host: accept (also someone you said no to: "Let in") or say no. Accepting opens the live channel; [onOpen] runs
+     * when it's connected. Saying no can be undone for a few seconds ([undoNo]).
+     */
     fun answer(userId: String, accept: Boolean, onOpen: () -> Unit = {}) = act { t ->
         val m = _state.value.mine ?: return@act
-        if (IroncueApi.answerJoin(t, m.session.id, userId, accept) is Result.Ok) {
-            _state.update { s ->
-                s.copy(mine = s.mine?.let { mm -> mm.copy(requests = mm.requests.map { if (it.userId == userId) it.copy(status = if (accept) "accepted" else "declined") else it }) })
+        val before = m.requests.firstOrNull { it.userId == userId } ?: return@act
+        when (val r = IroncueApi.answerJoin(t, m.session.id, userId, accept)) {
+            is Result.Ok -> {
+                setStatus(userId, if (accept) "accepted" else "declined")
+                if (accept) {
+                    _state.update { it.copy(lastNo = null) }
+                    if (partner.live.value?.session?.id != m.session.id) partner.join(m.session, friend = true, onOpen = onOpen)
+                } else {
+                    _state.update { it.copy(lastNo = before) }
+                    scope.launch { delay(6_000); _state.update { s -> if (s.lastNo?.userId == userId) s.copy(lastNo = null) else s } }
+                }
             }
-            if (accept && partner.live.value?.session?.id != m.session.id) partner.join(m.session, friend = true, onOpen = onOpen)
+            is Result.Rejected -> {
+                _state.update { it.copy(message = if (accept && before.status == "declined") tr("Your workout is full (5 friends at most).") else null) }
+                load()
+            }
+            Result.Offline -> _state.update { it.copy(message = tr("No connection. Try again when you're online.")) }
         }
+    }
+
+    /** Take back a no: they're waiting again. */
+    fun undoNo(userId: String) = act { t ->
+        val m = _state.value.mine ?: return@act
+        _state.update { it.copy(lastNo = null) }
+        if (IroncueApi.answerJoin(t, m.session.id, userId, accept = false, undo = true) is Result.Ok) {
+            setStatus(userId, "pending")
+            _state.update { it.copy(hidden = it.hidden - userId) }
+        }
+    }
+
+    /** Close a request's banner: it keeps waiting on the Requests screen. */
+    fun hideRequest(userId: String) = _state.update { it.copy(hidden = it.hidden + userId) }
+
+    private fun setStatus(userId: String, status: String) = _state.update { s ->
+        s.copy(mine = s.mine?.let { mm -> mm.copy(requests = mm.requests.map { if (it.userId == userId) it.copy(status = status) else it }) })
     }
 
     fun clearMessage() = _state.update { it.copy(message = null) }

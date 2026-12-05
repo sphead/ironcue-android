@@ -172,8 +172,9 @@ object IroncueApi {
 
     // ---------------------------------------------------------------- training now with friends
 
-    data class FriendSettings(val visibility: String, val notify: Boolean)
-    data class FriendRequest(val userId: String, val name: String, val status: String)
+    data class FriendSettings(val visibility: String, val notify: Boolean, val closeAuto: Boolean = false)
+    /** [at]: when they asked (server time, ms). */
+    data class FriendRequest(val userId: String, val name: String, val status: String, val at: Long = 0)
     data class FriendLive(val session: LiveSession, val status: String?)
     data class Friend(val id: String, val name: String, val username: String?, val close: Boolean, val crew: Boolean, val live: FriendLive?)
     data class MyFriendSession(val session: LiveSession, val requests: List<FriendRequest>)
@@ -183,14 +184,14 @@ object IroncueApi {
     private val UUID = Regex("^[0-9a-f-]{36}$")
     private fun requestsOf(a: org.json.JSONArray?) = a?.objects()?.mapNotNull { r ->
         val id = r.optString("userId").takeIf { UUID.matches(it) } ?: return@mapNotNull null
-        FriendRequest(id, r.optString("name").take(60), r.optString("status"))
+        FriendRequest(id, r.optString("name").take(60), r.optString("status"), r.optLong("at"))
     }.orEmpty()
     private fun visibilityOf(v: String) = v.takeIf { it == "close" || it == "all" } ?: "nobody"
 
     suspend fun friends(token: String): Result<FriendsPage> = call("GET", "/v1/friends", token, null) { b ->
         val st = b.optJSONObject("settings")
         FriendsPage(
-            FriendSettings(visibilityOf(st?.optString("visibility") ?: ""), st?.optBoolean("notify") ?: false),
+            FriendSettings(visibilityOf(st?.optString("visibility") ?: ""), st?.optBoolean("notify") ?: false, st?.optBoolean("closeAuto") ?: false),
             b.optJSONArray("friends")?.objects()?.mapNotNull { f ->
                 val id = f.optString("id").takeIf { UUID.matches(it) } ?: return@mapNotNull null
                 Friend(id, f.optString("name").take(60), f.str("username")?.takeIf { USERNAME.matches(it) }, f.optBoolean("close"), f.optBoolean("crew"),
@@ -199,10 +200,11 @@ object IroncueApi {
             b.optJSONObject("mine")?.let { m -> MyFriendSession(liveSession(m), requestsOf(m.optJSONArray("requests"))) },
         )
     }
-    suspend fun setFriendSettings(token: String, visibility: String? = null, notify: Boolean? = null): Result<Unit> =
+    suspend fun setFriendSettings(token: String, visibility: String? = null, notify: Boolean? = null, closeAuto: Boolean? = null): Result<Unit> =
         call("PUT", "/v1/friends/settings", token, JSONObject().apply {
             visibility?.let { put("visibility", visibilityOf(it)) }
             notify?.let { put("notify", it) }
+            closeAuto?.let { put("closeAuto", it) }
         }) { }
     suspend fun setCloseFriend(token: String, userId: String, close: Boolean): Result<Unit> =
         if (!UUID.matches(userId)) Result.Rejected(400) else call("PUT", "/v1/friends/close", token, JSONObject().put("userId", userId).put("close", close)) { }
@@ -218,9 +220,10 @@ object IroncueApi {
     /** "pending" or "accepted"; Rejected(409, "declined" | "full"). */
     suspend fun askToJoin(token: String, id: String): Result<String> =
         if (!UUID.matches(id)) Result.Rejected(404) else call("POST", "/v1/friends/live/$id/join", token, JSONObject()) { it.optString("status") }
-    suspend fun answerJoin(token: String, id: String, userId: String, accept: Boolean): Result<Unit> =
+    /** Accept (also after a no: "Let in") or decline; [undo] takes back a no (they're waiting again). */
+    suspend fun answerJoin(token: String, id: String, userId: String, accept: Boolean, undo: Boolean = false): Result<Unit> =
         if (!UUID.matches(id) || !UUID.matches(userId)) Result.Rejected(400)
-        else call("POST", "/v1/friends/live/$id/answer", token, JSONObject().put("userId", userId).put("accept", accept)) { }
+        else call("POST", "/v1/friends/live/$id/answer", token, JSONObject().put("userId", userId).apply { if (undo) put("undo", true) else put("accept", accept) }) { }
     /** The host ends the session; a guest leaves (or takes back a request). */
     suspend fun endFriendLive(token: String, id: String): Result<Unit> =
         if (!UUID.matches(id)) Result.Rejected(404) else call("POST", "/v1/friends/live/$id/end", token, JSONObject()) { }

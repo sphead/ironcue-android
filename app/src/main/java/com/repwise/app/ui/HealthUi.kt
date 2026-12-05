@@ -50,8 +50,8 @@ fun HealthConnectRows() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(tr("Save to Health Connect"), style = MaterialTheme.typography.bodyLarge, color = Brand.Ink)
-            Text(tr("Workouts and bodyweight, so other health apps can see them"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            Text(tr("Save my workouts"), style = MaterialTheme.typography.bodyLarge, color = Brand.Ink)
+            Text(tr("Strength workouts and bodyweight, to Health Connect"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         }
         Switch(
             checked = on,
@@ -74,5 +74,60 @@ fun HealthConnectRows() {
             OutlinedButton(onClick = { runCatching { context.startActivity(HealthSync.installIntent(context)) } }) { Text(tr("Get Health Connect")) }
         }
         message != null -> Text(message!!, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+    }
+}
+
+/**
+ * Account → Health: "Count runs and rides" and this week's runs and rides from Health Connect (time and distance
+ * only; they count toward the crew goal).
+ */
+@Composable
+fun CardioRows(vm: com.repwise.app.MainViewModel) {
+    val context = LocalContext.current
+    if (!HealthSync.available(context)) return
+    var on by remember { mutableStateOf(HealthSync.cardioEnabled(context)) }
+    var week by remember { mutableStateOf<List<HealthSync.Cardio>?>(null) }
+    val ask = rememberLauncherForActivityResult(HealthSync.permissionContract()) { granted ->
+        val ok = granted.containsAll(HealthSync.cardioPermissions.take(1))
+        HealthSync.setCardioEnabled(context, ok)
+        on = ok
+        if (ok) vm.syncCardio(context)
+    }
+    LaunchedEffect(on) {
+        week = if (on) {
+            vm.syncCardio(context)
+            val monday = java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            HealthSync.readCardio(context, monday).sortedBy { it.startMs }
+        } else null
+    }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(tr("Count runs and rides"), style = MaterialTheme.typography.bodyLarge, color = Brand.Ink)
+            Text(tr("They count toward your crew goal. Time and distance only."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+        Switch(checked = on, onCheckedChange = { want ->
+            if (!want) { HealthSync.setCardioEnabled(context, false); on = false }
+            else ask.launch(HealthSync.cardioPermissions)
+        })
+    }
+    val list = week
+    if (on && list != null) {
+        Text(tr("THIS WEEK FROM HEALTH"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+        if (list.isEmpty()) Text(tr("No runs or rides yet this week."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        list.forEach { c ->
+            val day = java.time.Instant.ofEpochMilli(c.startMs).atZone(java.time.ZoneId.systemDefault()).dayOfWeek
+                .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag(com.repwise.app.engine.I18n.lang))
+            val minutes = ((c.endMs - c.startMs) / 60_000).toInt()
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (c.sport == "ride") tr("Ride") else tr("Run"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(
+                    listOfNotNull(day, tr("{0} min", minutes), c.distanceKm?.let { com.repwise.app.engine.Units.distance(it) }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                )
+            }
+        }
     }
 }

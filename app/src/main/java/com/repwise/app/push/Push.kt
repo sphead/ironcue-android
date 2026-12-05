@@ -93,6 +93,7 @@ object Push {
             "friend_live" -> tr("{0} is training now", name) to tr("Tap to ask to join them.")
             "join_request" -> tr("{0} wants to train with you", name) to tr("Open Ironcue to accept or decline.")
             "join_accepted" -> tr("{0} said yes", name) to tr("Tap to start training together.")
+            "friend_joined" -> tr("{0} joined your workout", name) to tr("You're training together now.")
             else -> return
         }
         val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)

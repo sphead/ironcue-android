@@ -181,6 +181,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     LaunchedEffect(pendingJoin) { if (pendingJoin != null) nav.switchTab(Tab.TOGETHER.route) }
     val openCommunity by vm.openCommunity.collectAsStateWithLifecycle()
     LaunchedEffect(openCommunity) { if (openCommunity > 0) nav.switchTab(Tab.TOGETHER.route) }
+    val openSearch by vm.openSearch.collectAsStateWithLifecycle()
+    LaunchedEffect(openSearch) { if (openSearch > 0) nav.switchTab(Tab.TOGETHER.route) }
 
     val view = LocalView.current
     val themeDark = com.repwise.app.ui.theme.ThemePrefs.isDark
@@ -329,6 +331,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onDeleteAll = { vm.deleteAllData(context) },
                     onOpenPro = { nav.navigate(ROUTE_PRO) },
                     onInvite = { showInvite = true },
+                    cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
                 )
@@ -350,6 +353,10 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
     val friendsOpen by vm.friendsOpen.collectAsStateWithLifecycle()
     if (friendsOpen) FriendsScreen(vm, onDismiss = { vm.showFriends(false) }, onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) })
+    val requestsOpen by vm.requestsOpen.collectAsStateWithLifecycle()
+    if (requestsOpen) RequestsScreen(vm, onDismiss = { vm.showRequests(false) })
+    val inviteOpen by vm.inviteOpen.collectAsStateWithLifecycle()
+    LaunchedEffect(inviteOpen) { if (inviteOpen) { showInvite = true; vm.showInvite(false) } }
     val founder by vm.founderCelebration.collectAsStateWithLifecycle()
     founder?.let { n ->
         FounderCelebrationDialog(n, onOpenRewards = { vm.dismissFounderCelebration(); showInvite = true }, onDismiss = { vm.dismissFounderCelebration() })

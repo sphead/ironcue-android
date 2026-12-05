@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -390,10 +391,9 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
     var removing by remember { mutableStateOf<IroncueApi.Member?>(null) }
     ps.crew?.takeIf { ps.justJoined }?.let { c ->
         CrewWelcomeDialog(
-            crew = c, myId = ps.myId, pro = pro, share = ps.shareSummaries,
+            crew = c, myId = ps.myId, share = ps.shareSummaries,
             onShare = { vm.setShareSummaries(it) },
             onStart = { vm.dismissCrewWelcome(); onGoToWorkout() },
-            onTrial = { vm.dismissCrewWelcome(); onPro() },
             onDismiss = { vm.dismissCrewWelcome() },
         )
     }
@@ -426,7 +426,6 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                             Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
                         }
-                        CardioToggle(vm)
                         if (ps.invite != null && ps.hasRoom) InviteCard(ps.invite!!, onNewLink = { vm.createCrewInvite(fresh = true) }, busy = ps.busy)
                         // ---- train together
                         JoinLiveCard(vm, onJoined = onGoToWorkout)
@@ -889,75 +888,64 @@ private fun FairRow(name: String, score: FairScore?, color: Color) {
 }
 
 /**
- * Right after joining a crew: who invited you, the crew's plan, a way to start, the Pro trial (only if you aren't
- * Pro) and what you share.
+ * Right after joining a crew: who's in it and who invited you, the crew's plan, what you share (changeable), and that
+ * it's free. Start training or later.
  */
 @Composable
 fun CrewWelcomeDialog(
-    crew: IroncueApi.Crew, myId: String?, pro: Boolean, share: Boolean,
-    onShare: (Boolean) -> Unit, onStart: () -> Unit, onTrial: () -> Unit, onDismiss: () -> Unit,
+    crew: IroncueApi.Crew, myId: String?, share: Boolean,
+    onShare: (Boolean) -> Unit, onStart: () -> Unit, onDismiss: () -> Unit,
 ) {
     val owner = crew.members.firstOrNull { it.id == crew.ownerId }?.name ?: tr("your friend")
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Welcome to the crew!")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr("{0} invited you.", owner), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                val others = crew.othersLabel(myId)
-                if (others.isNotEmpty()) Text(tr("In the crew: {0}", others), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-                Text(tr("The plan"), style = MaterialTheme.typography.labelLarge)
-                val program = crew.program?.let { com.repwise.app.engine.ProgramCatalog.byId(it.id) }
-                Text(
-                    when {
-                        program != null -> tr("The crew follows {0}, {1} days a week. Same exercises, your own weights.", program.name, crew.program!!.daysPerWeek)
-                        crew.sync != null -> tr("The crew trains on the same days. Same split, your own weights.")
-                        else -> tr("No shared plan yet: everyone trains their own program, and you see each other's workouts.")
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(tr("Weekly crew goal: {0} workouts.", crew.weeklyGoal), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-                Text(tr("Privacy"), style = MaterialTheme.typography.labelLarge)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Share my workouts with the crew"), style = MaterialTheme.typography.bodyMedium)
-                        Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."),
-                            color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+    var changing by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column(Modifier.fillMaxSize().padding(24.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(tr("Welcome to the crew"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 24.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        crew.members.take(6).forEach { m -> Box(Modifier.clip(CircleShape).background(Brand.Page).padding(2.dp)) { PersonAvatar(m.name, 52) } }
                     }
-                    androidx.compose.material3.Switch(checked = share, onCheckedChange = onShare)
+                    Text(tr("{0} invited you to their crew", owner), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    val program = crew.program?.let { com.repwise.app.engine.ProgramCatalog.byId(it.id) }
+                    Text(
+                        when {
+                            program != null -> androidx.compose.ui.text.buildAnnotatedString {
+                                withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(program.name) }
+                                append(tr(", {0} days a week. Same exercises, your own weights.", crew.program!!.daysPerWeek))
+                            }
+                            crew.sync != null -> androidx.compose.ui.text.AnnotatedString(tr("The crew trains on the same days. Same split, your own weights."))
+                            else -> androidx.compose.ui.text.AnnotatedString(tr("Everyone trains their own program, and you see each other's workouts."))
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (share) tr("The crew sees a summary of your workouts.") else tr("The crew doesn't see your workouts."),
+                                    style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { changing = !changing }) { Text(tr("Change")) }
+                            }
+                            if (changing) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(tr("Share my workouts with the crew"), style = MaterialTheme.typography.bodyMedium)
+                                        Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."),
+                                            color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    androidx.compose.material3.Switch(checked = share, onCheckedChange = onShare)
+                                }
+                            }
+                        }
+                    }
+                    Text(tr("Free for you. Always."), style = MaterialTheme.typography.bodyMedium, color = Brand.Up, fontWeight = FontWeight.SemiBold)
                 }
-                if (!pro) {
-                    OutlinedButton(onClick = onTrial, modifier = Modifier.fillMaxWidth()) { Text(tr("Try Ironcue Pro")) }
-                    Text(tr("Optional. The crew is free for you either way."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-                }
+                Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(tr("Start training")) }
+                TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Later")) }
             }
-        },
-        confirmButton = { Button(onClick = onStart) { Text(tr("Start your first session")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Later")) } },
-    )
+        }
+    }
 }
 
-/** "Count runs and rides": Health Connect runs and rides count toward the crew goal. */
-@Composable
-fun CardioToggle(vm: MainViewModel) {
-    val context = LocalContext.current
-    if (!com.repwise.app.health.HealthSync.available(context)) return
-    var on by remember { mutableStateOf(com.repwise.app.health.HealthSync.cardioEnabled(context)) }
-    val ask = androidx.activity.compose.rememberLauncherForActivityResult(com.repwise.app.health.HealthSync.permissionContract()) { granted ->
-        val ok = granted.containsAll(com.repwise.app.health.HealthSync.cardioPermissions.take(1))
-        com.repwise.app.health.HealthSync.setCardioEnabled(context, ok)
-        on = ok
-        if (ok) vm.syncCardio(context)
-    }
-    LaunchedEffect(Unit) { if (on) vm.syncCardio(context) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(tr("Count runs and rides"), style = MaterialTheme.typography.bodyMedium)
-            Text(tr("From Health Connect: they count toward the crew goal (time and distance only)."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-        }
-        androidx.compose.material3.Switch(checked = on, onCheckedChange = { want ->
-            if (!want) { com.repwise.app.health.HealthSync.setCardioEnabled(context, false); on = false }
-            else ask.launch(com.repwise.app.health.HealthSync.cardioPermissions)
-        })
-    }
-}

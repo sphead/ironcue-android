@@ -4,6 +4,7 @@ import com.repwise.app.model.EquipType
 import com.repwise.app.model.Experience
 import com.repwise.app.model.Goal
 import com.repwise.app.model.Muscle
+import com.repwise.app.model.Pattern
 import com.repwise.app.model.allows
 import com.repwise.app.model.allowsGear
 import java.util.Locale
@@ -448,12 +449,32 @@ object ProgressionEngine {
         starting: StartingEstimates? = null,
     ): PlannedExercise {
         if (ex.timed) return prescribeTimed(ex, sch, sessions)
-        val p = prescribeRaw(ex, sch, sessions, personal, starting)
+        val raw = prescribeRaw(ex, sch, sessions, personal, starting)
+        val p = safetyLine(ex)?.let { raw.copy(reason = raw.reason + " " + it) } ?: raw
         if (!Units.lbs) return p
         // In lb mode, land every prescribed weight on a loadable 5 lb step.
         val step = stepOf(ex)
         return p.copy(sets = p.sets.map { s -> s.weightKg?.takeIf { it > 0 }?.let { s.copy(weightKg = roundTo(it, step)) } ?: s })
     }
+
+    /** Barbell squats, bench presses and deadlifts carry a short safety line. */
+    fun safetyLine(ex: ExerciseInfo): String? {
+        if (ex.equipType != EquipType.BARBELL) return null
+        return when (ex.pattern) {
+            Pattern.SQUAT, Pattern.HORIZONTAL_PUSH -> tr("Use safety bars or a spotter, and don't add weight if your form breaks.")
+            Pattern.HINGE -> tr("Don't add weight if your form breaks (a rounding back is the sign to stop).")
+            else -> null
+        }
+    }
+
+    /** The biggest jump from [top]: about 10%, landing on a loadable step, but always at least one step. */
+    fun maxJump(top: Double, step: Double): Double =
+        if (step <= 0) top * 0.10 else max(step, kotlin.math.floor(top * MAX_JUMP / step) * step)
+
+    const val MAX_JUMP = 0.10
+
+    /** Bar weight in kg (20 kg, or 45 lb in lb mode). */
+    fun emptyBar(): Double = if (Units.lbs) 45 * Units.KG_PER_LB else 20.0
 
     private fun prescribeRaw(
         ex: ExerciseInfo,
@@ -484,9 +505,17 @@ object ProgressionEngine {
                             tr("If {0} reps feel easy, go up a step. Ironcue calibrates after this session.", sch.repMax),
                     )
                 }
+                if (ex.equipType == EquipType.BARBELL) {
+                    // Careful first weights: the empty bar, then more only while every rep looks the same.
+                    return PlannedExercise(
+                        ex, sets(emptyBar(), sch.repMax),
+                        tr("First time: start with the empty bar ({0}) to learn the movement. ", Units.w(emptyBar())) +
+                            tr("Add weight only if every rep looks the same. Next time Ironcue sets the weight for you."),
+                    )
+                }
                 PlannedExercise(
                     ex, sets(null, sch.repMax),
-                    tr("New exercise: pick a weight you can lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
+                    tr("New exercise: start light. Pick a weight you could lift for {0} reps with ~{1} left in the tank. ", sch.repMax, sch.targetRir) +
                         tr("Next time Ironcue sets the weight for you."),
                 )
             }
@@ -518,9 +547,11 @@ object ProgressionEngine {
         // ---- coming back from a deload: return to the previous working weight
         val prevTop = sorted.getOrNull(1)?.sets?.maxOf { it.weightKg }
         if (prevTop != null && top < prevTop * 0.93) {
+            val back = minOf(prevTop, top + maxJump(top, step))
             return PlannedExercise(
-                ex, sets(prevTop, sch.repMin),
-                tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin),
+                ex, sets(back, sch.repMin),
+                if (back >= prevTop) tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin)
+                else tr("Deload done. Heading back to {0}: {1} today for {2} reps (at most about 10% more than last time).", Units.w(prevTop), Units.w(back), sch.repMin),
             )
         }
 
@@ -579,8 +610,11 @@ object ProgressionEngine {
             val easy = rirs.isNotEmpty() && avgRir >= sch.targetRir + 2
             val learned = personal?.incrementSteps ?: 1
             val multiplier = max(learned, if (easy) 2 else 1)
-            val inc = step * multiplier
+            val cap = maxJump(top, step)
+            val capped = step * multiplier > cap
+            val inc = if (capped) cap else step * multiplier
             val why = when {
+                capped -> tr(" (kept to about 10% so the jump stays safe)")
                 learned >= 2 -> tr(" (bigger jump: you progress fast on this lift)")
                 easy -> tr(" (double jump: it looked easy)")
                 else -> ""

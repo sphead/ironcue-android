@@ -102,10 +102,10 @@ class V08Test {
         assertEquals(80.0, soon.items[0].sets[0].weightKg!!, 0.001)
         assertEquals(65.0, month.items[0].sets[0].weightKg!!, 0.001) // 80 × 0.8 = 64 → 65 (nearest 2.5)
         assertTrue(month.notes.any { it.startsWith("Welcome back") })
-        // Next session after the lighter comeback: deload-return restores the old weight.
+        // Next session after the lighter comeback: heads back toward the old weight, at most ~10% at a time.
         val after = ProgressionEngine.prescribe(bench, ProgressionEngine.scheme(Goal.HYPERTROPHY, Experience.INTERMEDIATE, true),
             listOf(sess(1, 0, 80.0, 8, 8, 8), sess(1, 35 * day, 65.0, 10, 10, 10)))
-        assertEquals(80.0, after.sets[0].weightKg!!, 0.001)
+        assertEquals(70.0, after.sets[0].weightKg!!, 0.001) // 65 + 10% = 71.5 → 70 (2.5 steps)
     }
 
     // ---- streaks

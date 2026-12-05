@@ -229,10 +229,11 @@ class BackupManager(
             },
             exercises = exList,
             workouts = workouts,
-            body = dao.bodyLogOnce().map { BBody(it.metric, it.value, it.takenAt) },
+            // The body log stays on this phone: it isn't sent to the server (privacy: less sensitive data stored).
+            body = if (forUpload) emptyList() else dao.bodyLogOnce().map { BBody(it.metric, it.value, it.takenAt) },
             feedback = feedback,
             routines = routines,
-            deleted = Tombstones.all(),
+            deleted = Tombstones.all().let { t -> if (forUpload) t.filterNot { it.startsWith("b:") }.toSet() else t },
             program = training.program.value?.let { BProgram(it.id, it.daysPerWeek, it.startedAt, it.completed, it.together) },
             trial = training.trial.value?.let { BTrial(it.programId, it.startedAt, it.workouts) },
         )

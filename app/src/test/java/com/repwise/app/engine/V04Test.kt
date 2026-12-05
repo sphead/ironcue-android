@@ -31,13 +31,13 @@ class V04Test {
     }
 
     @Test fun startingWeight_benchIsConservative() = withLbs(false) {
-        // 80 kg max → 80 / (1 + 12/30) = 57.1 → ×0.85 = 48.6 → floor to 2.5 = 47.5
-        assertEquals(47.5, StartingWeights.forExercise(bench, est, 10, 2)!!, 0.0)
+        // 80 kg max → 80 / (1 + 12/30) = 57.1 → ×0.75 = 42.9 → floor to 2.5 = 42.5
+        assertEquals(42.5, StartingWeights.forExercise(bench, est, 10, 2)!!, 0.0)
     }
 
     @Test fun startingWeight_dumbbellPerHand() = withLbs(false) {
-        // 80 × 0.65 × 0.40 = 20.8 → /1.4 = 14.86 → ×0.85 = 12.6 → floor to 2 = 12
-        assertEquals(12.0, StartingWeights.forExercise(dbPress, est, 10, 2)!!, 0.0)
+        // 80 × 0.65 × 0.40 = 20.8 → /1.4 = 14.86 → ×0.75 = 11.1 → floor to 2 = 10
+        assertEquals(10.0, StartingWeights.forExercise(dbPress, est, 10, 2)!!, 0.0)
     }
 
     @Test fun startingWeight_nullWithoutEstimatesOrForBodyweight() = withLbs(false) {
@@ -47,7 +47,7 @@ class V04Test {
 
     @Test fun prescribe_usesEstimateForFirstSession() = withLbs(false) {
         val p = ProgressionEngine.prescribe(bench, scheme, emptyList(), null, est)
-        assertEquals(47.5, p.sets.first().weightKg!!, 0.0)
+        assertEquals(42.5, p.sets.first().weightKg!!, 0.0)
         assertTrue(p.reason.contains("First time"))
     }
 

@@ -18,7 +18,7 @@ data class StartingEstimates(val e1rmKg: Map<BaseLift, Double>)
  *
  * The chain: base-lift max → pattern ratio (rough population averages, e.g. overhead press ≈ 65%
  * of bench) → exercise load factor (barbell vs dumbbell vs machine, from [ExerciseCatalog]) →
- * working weight for the target reps (inverse Epley) → 15% safety margin, rounded DOWN.
+ * working weight for the target reps (inverse Epley) → 25% safety margin, rounded DOWN (careful first weights).
  * Only used for the very first session of an exercise; after that real logs take over.
  */
 object StartingWeights {
@@ -37,7 +37,7 @@ object StartingWeights {
         Experience.ADVANCED -> 2f
     }
 
-    private const val SAFETY = 0.85
+    private const val SAFETY = 0.75
 
     /** Base lift and ratio of the pattern's barbell reference to that lift's max. */
     private val patternRatio: Map<Pattern, Pair<BaseLift, Double>> = mapOf(

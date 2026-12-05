@@ -43,10 +43,10 @@ class ProgressionEngineTest {
 
     // ---------------------------------------------------------------- progression (v0.1 behaviour)
 
-    @Test fun newExercise_letsUserPickWeight() {
+    @Test fun newBarbellExercise_startsWithTheEmptyBar() {
         val p = ProgressionEngine.prescribe(bench, scheme, emptyList())
         assertEquals(3, p.sets.size)
-        assertNull(p.sets.first().weightKg)
+        assertEquals(20.0, p.sets.first().weightKg!!, 0.0)
     }
 
     @Test fun inRange_addsOneRep() {

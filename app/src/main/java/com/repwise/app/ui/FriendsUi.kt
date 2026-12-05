@@ -302,7 +302,7 @@ private fun VisibilitySwitch(value: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun FriendToggle(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -352,7 +352,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                             VisibilitySwitch(fs.settings.visibility) { vm.setFriendVisibility(it) }
                             Text(tr("They see that you're training and your exercises. Never where you are."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                             HorizontalDivider(color = Brand.Divider)
-                            ToggleRow(tr("Friend alerts"), tr("When they start or ask to join. Never at night."), fs.settings.notify) { on ->
+                            FriendToggle(tr("Friend alerts"), tr("When they start or ask to join. Never at night."), fs.settings.notify) { on ->
                                 val needs = on && Build.VERSION.SDK_INT >= 33 &&
                                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                                 if (needs) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.setFriendAlerts(on)
@@ -361,10 +361,10 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                                 Text(tr("Alerts aren't available in this version yet."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                             }
                             HorizontalDivider(color = Brand.Divider)
-                            ToggleRow(tr("Close friends join without asking"), tr("Fewer pop-ups during your sets"), fs.settings.closeAuto) { vm.setCloseAuto(it) }
+                            FriendToggle(tr("Close friends join without asking"), tr("Fewer pop-ups during your sets"), fs.settings.closeAuto) { vm.setCloseAuto(it) }
                             if (active != null && fs.settings.visibility != "nobody") {
                                 HorizontalDivider(color = Brand.Divider)
-                                ToggleRow(tr("Go invisible for this workout"), tr("Friends won't see this one."), fs.invisible) { vm.setInvisible(it) }
+                                FriendToggle(tr("Go invisible for this workout"), tr("Friends won't see this one."), fs.invisible) { vm.setInvisible(it) }
                             }
                         }
                     }

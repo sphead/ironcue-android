@@ -570,8 +570,7 @@ fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workout
                                 check.programDay?.let { day ->
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            if (count) buildAnnotatedString { append(tr("Counts as your ")); withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(day) }; append(tr(" day")) }
-                                            else buildAnnotatedString { append(tr("Doesn't count as a program day")) },
+                                            if (count) tr("Counts as your {0} day", day) else tr("Doesn't count as a program day"),
                                             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
                                         )
                                         TextButton(onClick = { count = !count }) { Text(tr("Change")) }

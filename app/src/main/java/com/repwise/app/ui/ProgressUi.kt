@@ -702,6 +702,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onBack: () -> Unit) 
             onPick = { vm.moveSetToNewExercise(s, it.id); movingToNew = null },
             onCreate = null,
             onDismiss = { movingToNew = null },
+            title = tr("Move set to…"),
         )
     }
     if (renaming) {

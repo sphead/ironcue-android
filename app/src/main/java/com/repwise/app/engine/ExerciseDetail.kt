@@ -58,3 +58,36 @@ object ExerciseDetail {
         return series.filter { it.timestamp >= from }
     }
 }
+
+/** What the exercise page's progress chart shows. */
+enum class ProgressMetric { HEAVIEST, EST_MAX, VOLUME, REPS }
+
+object ExerciseProgress {
+    /** One value per workout, oldest first, for the chosen metric (workouts without that value are skipped). */
+    fun series(days: List<ExerciseDay>, metric: ProgressMetric): List<E1rmPoint> = days.sortedBy { it.at }.mapNotNull { d ->
+        val v = when (metric) {
+            ProgressMetric.HEAVIEST -> d.sets.maxOf { it.weightKg }
+            ProgressMetric.EST_MAX -> d.bestMaxKg
+            ProgressMetric.VOLUME -> d.volumeKg
+            ProgressMetric.REPS -> d.sets.maxOf { it.reps }.toDouble()
+        }
+        v.takeIf { it > 0 }?.let { E1rmPoint(d.at, it) }
+    }
+
+    /**
+     * Workouts that set a record: a new best estimated max (or, with no weight, more reps than ever before). The
+     * first workout is never marked (there's nothing to beat yet).
+     */
+    fun recordWorkouts(days: List<ExerciseDay>): Set<Long> {
+        val sorted = days.sortedBy { it.at }
+        val weighted = sorted.any { d -> d.sets.any { it.weightKg > 0 } }
+        var best = Double.NaN
+        val out = mutableSetOf<Long>()
+        sorted.forEach { d ->
+            val v = if (weighted) d.bestMaxKg else d.sets.maxOf { it.reps }.toDouble()
+            if (!best.isNaN() && v > best + 1e-9) out += d.workoutId
+            if (best.isNaN() || v > best) best = v
+        }
+        return out
+    }
+}

@@ -1226,6 +1226,19 @@ class MainViewModel(
         activeWorkout.value?.let { repo.addExercise(it.id, exerciseId) }
     }
 
+    /** Several at once, in the order you picked them. */
+    fun addExercises(ids: List<Long>) = viewModelScope.launch {
+        val w = activeWorkout.value ?: return@launch
+        ids.distinct().forEach { repo.addExercise(w.id, it) }
+    }
+
+    /** "Coach's next" on the exercise page. */
+    suspend fun coachNext(exerciseId: Long): com.repwise.app.engine.PlannedExercise? = repo.nextFor(exerciseId)
+
+    /** Your recent numbers per exercise, for the exercise picker cards. */
+    fun exerciseTrends(): Map<Long, com.repwise.app.engine.ExerciseTrend> =
+        com.repwise.app.engine.ExerciseTrends.compute(RepWiseRepository.toLogged(completedRows.value))
+
     fun addSet(order: Int) = viewModelScope.launch {
         activeWorkout.value?.let { repo.addSet(it.id, order) }
     }

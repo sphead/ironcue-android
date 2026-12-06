@@ -493,8 +493,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         ExercisePickerDialog(
             equipment = vm.equipment(),
             exercises = exercises,
+            vm = vm,
             onPick = {
                 vm.addExercise(it.id)
+                showPicker = false
+            },
+            onPickMany = { list ->
+                vm.addExercises(list.map { it.id })
                 showPicker = false
             },
             onCreate = {
@@ -1063,100 +1068,6 @@ internal fun NumberDialog(title: String, initial: String, decimal: Boolean, onDo
             )
         },
         confirmButton = { TextButton(onClick = { onDone(text) }) { Text(tr("Done")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
-}
-
-@Composable
-internal fun ExercisePickerDialog(
-    exercises: List<ExerciseEntity>,
-    onPick: (ExerciseEntity) -> Unit,
-    onCreate: (() -> Unit)?,
-    onDismiss: () -> Unit,
-    /** Your setup from your profile; shows the "My gym" switch that hides equipment you don't have. */
-    equipment: com.repwise.app.model.Equipment? = null,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var muscle by rememberSaveable { mutableStateOf<com.repwise.app.model.Muscle?>(null) }
-    var gear by rememberSaveable { mutableStateOf<com.repwise.app.model.Gear?>(null) }
-    var myGym by rememberSaveable { mutableStateOf(true) }
-    val infos = remember(exercises) { exercises.associate { it.id to it.toInfo() } }
-    val keys = remember(exercises) {
-        exercises.associate { e -> e.id to ExerciseSearch.fold(e.name + " " + com.repwise.app.engine.I18n.english(e.name)) }
-    }
-    val filtered = remember(exercises, query, muscle, gear, myGym, equipment) {
-        ExerciseSearch.filter(exercises, infos, keys, query, muscle, gear, if (myGym) equipment else null)
-    }
-    // Only offer the equipment chips that can match something (respecting "My gym").
-    val gears = remember(exercises, myGym, equipment) {
-        val have = infos.values.map { it.gear }.toSet()
-        com.repwise.app.model.Gear.entries.filter { it in have && (!myGym || equipment == null || equipment.allowsGear(it)) }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Add an exercise")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it.take(40) },
-                    placeholder = { Text(tr("Bench, squat, chest…")) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = muscle == null, onClick = { muscle = null }, label = { Text(tr("All muscles")) })
-                    com.repwise.app.model.Muscle.entries.forEach { m ->
-                        FilterChip(selected = muscle == m, onClick = { muscle = if (muscle == m) null else m }, label = { Text(m.label) })
-                    }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = gear == null, onClick = { gear = null }, label = { Text(tr("All equipment")) })
-                    gears.forEach { g ->
-                        FilterChip(selected = gear == g, onClick = { gear = if (gear == g) null else g }, label = { Text(g.label) })
-                    }
-                }
-                if (equipment != null && equipment != com.repwise.app.model.Equipment.FULL_GYM) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(tr("My gym"), style = MaterialTheme.typography.titleSmall)
-                            Text(tr("Only equipment you have: {0}", equipment.label.lowercase()), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        }
-                        Switch(checked = myGym, onCheckedChange = { myGym = it; if (it && gear != null && !equipment.allowsGear(gear!!)) gear = null })
-                    }
-                }
-                if (onCreate != null) TextButton(onClick = onCreate) { Text(tr("+ Create your own exercise")) }
-                Box(Modifier.height(340.dp)) {
-                    if (filtered.isEmpty()) {
-                        Text(tr("No exercises match. Try fewer filters."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, modifier = Modifier.padding(top = 12.dp))
-                    }
-                    LazyColumn(contentPadding = PaddingValues(top = 6.dp)) {
-                        items(filtered, key = { it.id }) { ex ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp)
-                                    .clickable { onPick(ex) }
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                ExerciseThumb(ex.name)
-                                Column {
-                                    Text(ex.name + if (ex.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        "${ex.muscle.label} · ${infos[ex.id]?.gear?.label ?: ""}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Brand.Muted,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
 }

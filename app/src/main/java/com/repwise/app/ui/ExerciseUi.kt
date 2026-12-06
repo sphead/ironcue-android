@@ -1,5 +1,16 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.ProgressMetric
+import com.repwise.app.engine.ExerciseProgress
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -119,145 +130,260 @@ fun ExercisePoses(name: String) {
 
 // ---------------------------------------------------------------- exercise page
 
-/** Everything about one exercise: how to do it and your history with it. */
+private enum class Jump(val en: String) { NEXT("Next"), PROGRESS("Progress"), RECORDS("Records"), HISTORY("History"), HOWTO("How to") }
+
+/**
+ * Everything about one exercise on one scrolling page, with jump buttons: the coach's next weight and why, progress
+ * (heaviest, estimated max or volume), records, every workout you did it, and how to do it. [onAdd] shows "Add to
+ * workout" (from the exercise picker).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onDismiss: () -> Unit) {
+fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit)? = null, added: Boolean = false, onDismiss: () -> Unit) {
     val st = remember(exercise.id) { vm.exerciseStats(exercise.id) }
     val how = remember(exercise.name) { ExerciseHowTo.forName(exercise.name) }
-    var range by rememberSaveable { mutableStateOf(1) }   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
-    val name = exercise.displayName
     val info = remember(exercise.id, exercise.name) { exercise.toInfo() }
+    val tab = com.repwise.app.engine.MuscleTab.of(exercise.muscle)
+    var next by remember { mutableStateOf<com.repwise.app.engine.PlannedExercise?>(null) }
+    LaunchedEffect(exercise.id) { next = vm.coachNext(exercise.id) }
+    val weighted = !st.bodyweightOnly && !info.repsOnly && !info.timed
+    var metric by rememberSaveable { mutableStateOf(if (weighted) ProgressMetric.HEAVIEST else ProgressMetric.REPS) }
+    var range by rememberSaveable { mutableStateOf(1) }   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
+    val records = remember(st) { ExerciseProgress.recordWorkouts(st.sessions) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val perHand = exercise.equipType == com.repwise.app.model.EquipType.DUMBBELL
+    // Where each section starts in the list (for the jump buttons).
+    val jumpIndex = mapOf(Jump.NEXT to 1, Jump.PROGRESS to 2, Jump.RECORDS to 3, Jump.HISTORY to 4, Jump.HOWTO to 5 + minOf(st.sessions.size, 50) + (if (st.sessions.isEmpty()) 1 else 0))
+
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
             Column {
-                TopAppBar(
-                    title = { Text(name, maxLines = 1) },
-                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
-                )
+                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
+                }
+                Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)) {
+                    Text(
+                        (exercise.muscle.label + " · " + info.gear.label + if (info.timed) " · " + tr("Logged in seconds") else "").uppercase(),
+                        style = MaterialTheme.typography.labelSmall, color = tabColor(tab), fontWeight = FontWeight.Bold,
+                    )
+                    Text(exercise.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Jump.entries.filter { it != Jump.NEXT || next != null }.forEach { j ->
+                        Surface(
+                            onClick = { scope.launch { list.animateScrollToItem(jumpIndex.getValue(j)) } },
+                            shape = RoundedCornerShape(16.dp), color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line),
+                            modifier = Modifier.heightIn(min = 36.dp),
+                        ) { Text(tr(j.en), style = MaterialTheme.typography.labelLarge, color = Brand.Ink, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
+                    }
+                }
+                HorizontalDivider(color = Brand.Line)
                 LazyColumn(
-                    Modifier.fillMaxSize(),
+                    Modifier.weight(1f), state = list,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    item {
-                        Text(
-                            "${exercise.muscle.label} · ${info.gear.label}" + (if (info.timed) " · " + tr("Logged in seconds") else ""),
-                            style = MaterialTheme.typography.bodyMedium, color = Brand.Muted,
-                        )
-                    }
-                    item { ExercisePoses(exercise.name) }
+                    item(key = "top") { Spacer(Modifier.height(0.dp)) }
 
-                    // How to
-                    item {
-                        PageCard {
-                            if (how == null) {
-                                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."), style = MaterialTheme.typography.bodyMedium)
-                            } else {
-                                Caps(tr("How to do it"))
-                                Text(how.setup, style = MaterialTheme.typography.bodyMedium)
-                                how.cues.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
-                                Text(tr("Avoid: {0}", how.mistake), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-                            }
-                        }
-                    }
-
-                    if (st.totalSets == 0) {
-                        item {
-                            PageCard {
-                                Caps(tr("Your history"))
-                                Text(tr("You haven't done this exercise yet. Your records and charts will show here."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-                            }
-                        }
-                    } else {
-                        // Numbers
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (!st.bodyweightOnly) {
-                                    Tile(tr("Best estimated max"), Units.w(st.bestMaxKg), Modifier.weight(1f))
-                                    Tile(tr("Heaviest set"), st.heaviest?.let { "${Units.w(it.weightKg)} × ${it.reps}" } ?: "–", Modifier.weight(1f))
-                                } else {
-                                    Tile(
-                                        if (info.timed) tr("Longest") else tr("Most reps"),
-                                        st.mostReps?.reps?.let { if (info.timed) tr("{0} s", it) else it.toString() } ?: "–", Modifier.weight(1f),
-                                    )
-                                    Tile(tr("Sets done"), st.totalSets.toString(), Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Tile(tr("Workouts"), st.sessions.size.toString(), Modifier.weight(1f))
-                                if (!st.bodyweightOnly) Tile(tr("Total lifted"), Units.whole(st.totalVolumeKg), Modifier.weight(1f))
-                                else Tile(tr("Last done"), fmtDate(st.sessions.first().at), Modifier.weight(1f))
-                            }
-                        }
-
-                        // Chart
-                        if (st.maxSeries.size >= 2) item {
-                            PageCard {
-                                Caps(tr("Estimated max over time"))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf(tr("1M"), tr("3M"), tr("1Y"), tr("All")).forEachIndexed { i, l ->
-                                        FilterChip(selected = range == i, onClick = { range = i }, label = { Text(l) })
+                    // ---- coach's next
+                    item(key = "next") {
+                        next?.let { n ->
+                            val first = n.sets.firstOrNull()
+                            val reps = n.sets.map { it.reps }.distinct()
+                            val repText = if (reps.size == 1) "${reps[0]}" else "${reps.min()}–${reps.max()}"
+                            Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Brand.Blue, Color.Black, 0.4f), Brand.Blue)))
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(tr("COACH'S NEXT"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFDBE6FF))
+                                    Row(verticalAlignment = Alignment.Bottom) {
+                                        val w = first?.weightKg
+                                        val big = when {
+                                            info.timed -> tr("{0} s", first?.reps ?: 0)
+                                            info.repsOnly || w == 0.0 -> tr("{0} reps", repText)
+                                            w == null -> tr("Your pick")
+                                            else -> Units.w(w)
+                                        }
+                                        Text(big, style = com.repwise.app.ui.theme.numberStyle(42), color = Color.White)
+                                        val sub = when {
+                                            info.timed || info.repsOnly || first?.weightKg == 0.0 -> tr("{0} sets", n.sets.size)
+                                            else -> (if (perHand) tr("each") + " · " else "") + "${n.sets.size} × $repText"
+                                        }
+                                        Text(sub, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFDBE6FF), modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                                     }
+                                    Text(plainLanguage(n.reason), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDBE6FF))
                                 }
-                                val pts = ExerciseDetail.window(st.maxSeries, System.currentTimeMillis(), listOf(30, 90, 365, null)[range])
-                                if (pts.size >= 2) {
-                                    LineChart(pts, Modifier.fillMaxWidth().height(170.dp))
-                                    val first = pts.first().value
-                                    val last = pts.last().value
-                                    val diff = last - first
+                            }
+                        }
+                    }
+
+                    // ---- progress
+                    item(key = "progress") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Caps(tr("Progress"))
+                            val metrics = if (weighted) listOf(ProgressMetric.HEAVIEST, ProgressMetric.EST_MAX, ProgressMetric.VOLUME) else listOf(ProgressMetric.REPS)
+                            val days = listOf(30, 90, 365, null)[range]
+                            val now = System.currentTimeMillis()
+                            val pts = ExerciseProgress.series(st.sessions, metric).filter { days == null || it.at >= now - days * 86_400_000L }
+                            fun fmt(v: Double) = when {
+                                metric == ProgressMetric.REPS && info.timed -> tr("{0} s", v.toInt())
+                                metric == ProgressMetric.REPS -> tr("{0} reps", v.toInt())
+                                metric == ProgressMetric.VOLUME -> Units.whole(v)
+                                else -> Units.w(v)
+                            }
+                            if (pts.size >= 2) {
+                                val first = pts.first(); val last = pts.last(); val diff = last.value - first.value
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(fmt(last.value), style = com.repwise.app.ui.theme.numberStyle(30))
+                                    val month = java.time.Instant.ofEpochMilli(first.at).atZone(java.time.ZoneId.systemDefault()).month
+                                        .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag(I18n.lang))
                                     Text(
-                                        tr("{0} → {1} ({2})", Units.w(first), Units.w(last), (if (diff >= 0) "+" else "−") + Units.w(kotlin.math.abs(diff))),
-                                        style = MaterialTheme.typography.labelLarge, color = Brand.Blue,
+                                        (if (diff >= 0) "+" else "−") + fmt(kotlin.math.abs(diff)) + " " + tr("since {0}", month),
+                                        style = MaterialTheme.typography.labelLarge, color = if (diff >= 0) Brand.Up else Brand.Muted,
+                                        modifier = Modifier.padding(start = 8.dp, bottom = 5.dp),
                                     )
+                                }
+                                AreaChart(pts.map { it.value }, Modifier.fillMaxWidth().height(130.dp))
+                            } else {
+                                Text(
+                                    if (st.totalSets == 0) tr("You haven't done this exercise yet. Your progress shows here after a couple of workouts.")
+                                    else tr("Not enough workouts in this period."),
+                                    style = MaterialTheme.typography.bodyMedium, color = Brand.Muted,
+                                )
+                            }
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (metrics.size > 1) metrics.forEach { m ->
+                                    FilterChip(selected = metric == m, onClick = { metric = m }, label = {
+                                        Text(when (m) { ProgressMetric.HEAVIEST -> tr("Heaviest"); ProgressMetric.EST_MAX -> tr("Estimated max"); ProgressMetric.VOLUME -> tr("Volume"); ProgressMetric.REPS -> tr("Reps") })
+                                    })
+                                }
+                                listOf(tr("1M"), tr("3M"), tr("1Y"), tr("All")).forEachIndexed { i, l ->
+                                    FilterChip(selected = range == i, onClick = { range = i }, label = { Text(l) })
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- records
+                    item(key = "records") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Caps(if (perHand && weighted) tr("Records · per dumbbell") else tr("Records"))
+                            if (st.totalSets == 0) {
+                                Text(tr("Your records show here once you've done it."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (weighted) {
+                                    StatTile(tr("Heaviest"), st.heaviest?.let { Units.w(it.weightKg) } ?: "–", st.heaviest?.let { "× ${it.reps} · ${fmtDate(it.startedAt)}" } ?: "", Modifier.weight(1f))
+                                    StatTile(tr("Est. max"), Units.w(st.bestMaxKg), "", Modifier.weight(1f))
+                                    StatTile(tr("Most reps"), st.mostReps?.reps?.toString() ?: "–", st.mostReps?.takeIf { it.weightKg > 0 }?.let { tr("at {0}", Units.w(it.weightKg)) } ?: "", Modifier.weight(1f))
                                 } else {
-                                    Text(tr("Not enough sessions in this period."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                    StatTile(if (info.timed) tr("Longest") else tr("Most reps"), st.mostReps?.reps?.let { if (info.timed) tr("{0} s", it) else "$it" } ?: "–", st.mostReps?.let { fmtDate(it.startedAt) } ?: "", Modifier.weight(1f))
+                                    StatTile(tr("Workouts"), "${st.sessions.size}", "", Modifier.weight(1f))
+                                    StatTile(tr("Sets"), "${st.totalSets}", "", Modifier.weight(1f))
                                 }
                             }
                         }
+                    }
 
-                        // Records by reps
-                        if (st.repRecords.isNotEmpty()) item {
-                            PageCard {
-                                Caps(tr("Your records"))
-                                st.repRecords.forEach { r ->
-                                    Row(Modifier.fillMaxWidth()) {
-                                        Text(tr("{0} reps", r.reps), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                        Text(Units.w(r.weightKg), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Spacer(Modifier.size(12.dp))
-                                        Text(fmtDate(r.startedAt), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Past sessions
-                        item { Caps(tr("Past workouts")) }
-                        items(st.sessions.take(50), key = { it.workoutId }) { d ->
-                            PageCard {
-                                Row(Modifier.fillMaxWidth()) {
-                                    Text(fmtDate(d.at), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                    if (d.bestMaxKg > 0) Text(tr("est. max {0}", Units.w(d.bestMaxKg)), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    // ---- history
+                    item(key = "history") { Caps(if (st.sessions.isEmpty()) tr("History") else tr("History · {0} workouts", st.sessions.size)) }
+                    items(st.sessions.sortedByDescending { it.at }.take(50), key = { "h${it.workoutId}" }) { d ->
+                        val date = java.time.Instant.ofEpochMilli(d.at).atZone(java.time.ZoneId.systemDefault())
+                        val loc = java.util.Locale.forLanguageTag(I18n.lang)
+                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(date.month.getDisplayName(java.time.format.TextStyle.SHORT, loc).uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                                    Text("${date.dayOfMonth}", style = com.repwise.app.ui.theme.numberStyle(24))
                                 }
                                 Text(
-                                    d.sets.joinToString("   ") {
-                                        if (info.timed) tr("{0} s", it.reps) else if (it.weightKg > 0) "${Units.w(it.weightKg)} × ${it.reps}" else tr("{0} reps", it.reps)
+                                    d.sets.joinToString(" · ") {
+                                        if (info.timed) tr("{0} s", it.reps) else if (it.weightKg > 0) "${Units.num(it.weightKg)}×${it.reps}" else tr("{0} reps", it.reps)
                                     },
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(start = 10.dp),
+                                )
+                                if (d.workoutId in records) Text(
+                                    tr("RECORD"), style = MaterialTheme.typography.labelSmall, color = Color(0xFF0E0F11), fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF4ADE80)).padding(horizontal = 7.dp, vertical = 3.dp),
                                 )
                             }
                         }
                     }
-                    item {
-                        Text(
-                            tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
-                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                        )
+                    if (st.sessions.isEmpty()) item(key = "nohist") {
+                        Text(tr("Every workout you do it in shows here."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                    }
+
+                    // ---- how to
+                    item(key = "howto") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Caps(tr("How to"))
+                            ExercisePoses(exercise.name)
+                            if (how == null) {
+                                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."), style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                (listOf(how.setup) + how.cues).forEachIndexed { i, step ->
+                                    Row {
+                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Blue, modifier = Modifier.width(26.dp))
+                                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+                                    }
+                                }
+                                Text(tr("Avoid: {0}", how.mistake), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                            }
+                            if (perHand) Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft) {
+                                Text(
+                                    tr("Log it: the weight of one dumbbell. Two 35s = 35."),
+                                    style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                )
+                            }
+                            Text(
+                                tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
+                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                            )
+                        }
                     }
                 }
+                if (onAdd != null) {
+                    HorizontalDivider(color = Brand.Line)
+                    androidx.compose.material3.Button(
+                        onClick = onAdd, shape = RoundedCornerShape(16.dp),
+                        colors = if (added) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Brand.Card, contentColor = Brand.Ink)
+                        else androidx.compose.material3.ButtonDefaults.buttonColors(),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
+                    ) { Text(if (added) tr("Remove from workout") else tr("Add to workout"), style = MaterialTheme.typography.titleSmall) }
+                }
             }
+        }
+    }
+}
+
+/** The progress chart: a line with a soft fill under it, the last point marked. */
+@Composable
+private fun AreaChart(values: List<Double>, modifier: Modifier = Modifier) {
+    val line = Brand.Blue
+    androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = tr("Progress chart, from {0} to {1}", Units.num(values.first()), Units.num(values.last())) }) {
+        val lo = values.min(); val hi = values.max(); val r = (hi - lo).takeIf { it > 0 } ?: 1.0
+        val pts = values.mapIndexed { i, v ->
+            androidx.compose.ui.geometry.Offset(6f + i * (size.width - 12f) / (values.size - 1), 8f + (1f - ((v - lo) / r).toFloat()) * (size.height - 20f))
+        }
+        val path = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
+        val fill = androidx.compose.ui.graphics.Path().apply { addPath(path); lineTo(pts.last().x, size.height); lineTo(pts[0].x, size.height); close() }
+        drawPath(fill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(line.copy(alpha = 0.35f), line.copy(alpha = 0f))))
+        drawPath(path, line, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawCircle(Brand.Page, 6.dp.toPx(), pts.last())
+        drawCircle(line, 4.5.dp.toPx(), pts.last())
+    }
+}
+
+@Composable
+private fun StatTile(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
+    Surface(modifier, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.padding(12.dp)) {
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 1)
+            Text(value, style = com.repwise.app.ui.theme.numberStyle(26), maxLines = 1)
+            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 2)
         }
     }
 }

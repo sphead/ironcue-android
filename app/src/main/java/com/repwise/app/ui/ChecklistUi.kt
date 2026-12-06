@@ -334,6 +334,7 @@ fun ChecklistBody(
             },
             onCreate = null,
             onDismiss = { movingToNew = null },
+            title = tr("Move set to…"),
         )
     }
     editing?.let { s ->

@@ -972,6 +972,8 @@ internal fun RoutineEditorDialog(
             equipment = equipment,
             exercises = exercises,
             onPick = { ex -> items.add(com.repwise.app.engine.RoutineItem(ex.id)); picking = false },
+            onPickMany = { list -> list.forEach { ex -> items.add(com.repwise.app.engine.RoutineItem(ex.id)) }; picking = false },
+            title = tr("Add to routine"),
             onCreate = null,
             onDismiss = { picking = false },
         )

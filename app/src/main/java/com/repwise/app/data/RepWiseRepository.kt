@@ -6,6 +6,7 @@ import com.repwise.app.engine.CsvExport
 import com.repwise.app.engine.ExerciseSession
 import com.repwise.app.engine.LoggedSet
 import com.repwise.app.engine.PersonalModel
+import com.repwise.app.engine.PlannedExercise
 import com.repwise.app.engine.PlannedSet
 import com.repwise.app.engine.ProgressionEngine
 import com.repwise.app.engine.SessionOptions
@@ -180,6 +181,20 @@ class RepWiseRepository(
         dao.insertWorkout(WorkoutEntity(title = tr("Workout"), startedAt = System.currentTimeMillis()))
 
     /** Adds an exercise to a live workout, pre-filled with the coach's prescription. */
+    /** What the coach would give you for this exercise next time (exercise page), or null with no profile yet. */
+    suspend fun nextFor(exerciseId: Long): PlannedExercise? {
+        val ex = dao.exercise(exerciseId) ?: return null
+        val profile = dao.getProfile() ?: return null
+        val scheme = ProgressionEngine.scheme(profile.goal, profile.experience, ex.isCompound)
+        val history = buildHistory(dao.completedSets())
+        val personal = PersonalModel.statsFor(
+            exerciseId,
+            history[exerciseId].orEmpty(),
+            dao.allFeedback().map { f -> f.toFeedback() }.filter { f -> f.exerciseId == exerciseId },
+        )
+        return ProgressionEngine.prescribe(ex.toInfo(), scheme, history[exerciseId].orEmpty(), personal, estimator?.invoke(profile))
+    }
+
     suspend fun addExercise(workoutId: Long, exerciseId: Long) {
         val ex = dao.exercise(exerciseId) ?: return
         val order = (dao.maxOrder(workoutId) ?: -1) + 1

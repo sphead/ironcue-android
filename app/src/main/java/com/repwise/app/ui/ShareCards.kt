@@ -158,9 +158,11 @@ object ShareCards {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, tr("Tracked with Ironcue · ironcue.app"))
+            // Lets the app picked in the chooser (Instagram, WhatsApp…) read the picture.
+            clipData = android.content.ClipData.newRawUri(null, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, chooserTitle))
+        context.startActivity(Intent.createChooser(send, chooserTitle).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }
 
     /** "Trained together": who you trained with live, and the workout. */

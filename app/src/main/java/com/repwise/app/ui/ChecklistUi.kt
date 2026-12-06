@@ -79,7 +79,19 @@ object WorkoutViewPrefs {
 }
 
 /** A short message with an Undo button at the bottom of the workout screen. */
-data class UndoBar(val message: String, val undo: () -> Unit, val key: Long = System.nanoTime(), val showUndo: Boolean = true)
+/** [logged]: a set was just logged (green check, goes away a bit sooner). */
+data class UndoBar(val message: String, val undo: () -> Unit, val key: Long = System.nanoTime(), val showUndo: Boolean = true, val logged: Boolean = false)
+
+/** "20 × 12", "12 reps", "45 s" or "BW × 10" for a logged set. */
+fun setText(set: SetEntity, ex: ExerciseEntity?): String {
+    val info = ex?.toInfo()
+    return when {
+        info?.timed == true -> tr("{0} s", set.reps)
+        info?.repsOnly == true || (set.weightKg <= 0 && ex?.equipType != EquipType.BODYWEIGHT) -> tr("{0} reps", set.reps)
+        set.weightKg <= 0 -> "BW × ${set.reps}"
+        else -> "${Units.num(set.weightKg)} × ${set.reps}"
+    }
+}
 
 private fun effortLabel(rir: Int?): String = when (rir) {
     null -> ""
@@ -90,8 +102,11 @@ private fun effortLabel(rir: Int?): String = when (rir) {
 /** Holds and carries: logged in seconds (in the reps field), no weight. */
 private fun isTimed(ex: ExerciseEntity?): Boolean = ex?.toInfo()?.timed == true
 
+/** Reps only, no weight (Dead Bug, crunches, band work). */
+private fun isRepsOnly(ex: ExerciseEntity?): Boolean = ex?.toInfo()?.repsOnly == true
+
 private fun weightText(set: SetEntity, ex: ExerciseEntity?): String {
-    if (isTimed(ex)) return ""
+    if (isTimed(ex) || isRepsOnly(ex)) return ""
     val w = if (set.completed || set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0
     return if (ex?.equipType == EquipType.BODYWEIGHT && w == 0.0) "BW" else Units.num(w)
 }
@@ -99,8 +114,8 @@ private fun weightText(set: SetEntity, ex: ExerciseEntity?): String {
 private fun repsOf(set: SetEntity) = if (set.completed || set.reps > 0) set.reps else set.targetReps ?: 8
 
 /** The set as it would be logged if you tick it now (coach's numbers unless you changed them). */
-private fun asLogged(set: SetEntity, timed: Boolean) = set.copy(
-    weightKg = if (timed) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0,
+private fun asLogged(set: SetEntity, timed: Boolean, repsOnly: Boolean = false) = set.copy(
+    weightKg = if (timed || repsOnly) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0,
     reps = repsOf(set),
     rir = if (timed) null else set.rir ?: set.targetRir,
     completed = true,
@@ -231,7 +246,7 @@ fun ChecklistBody(
                 Row(Modifier.padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("SET"), Modifier.width(36.dp), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
                     val timedEx = isTimed(ex)
-                    Text(if (timedEx) "" else Units.label.uppercase(), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
+                    Text(if (timedEx || isRepsOnly(ex)) "" else Units.label.uppercase(), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
                     Text(if (timedEx) tr("SECONDS") else tr("REPS"), Modifier.weight(1f), color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.width(56.dp))
                 }
@@ -246,9 +261,11 @@ fun ChecklistBody(
                                 vm.toggleSet(set, false)
                                 if (justLogged == set.id) justLogged = null
                             } else {
-                                vm.logSet(asLogged(set, isTimed(ex)))
+                                val done = asLogged(set, isTimed(ex), isRepsOnly(ex))
+                                vm.logSet(done)
                                 justLogged = set.id
-                                onBar(UndoBar(tr("{0}: set {1} logged", name, i + 1), { vm.toggleSet(set, false); justLogged = null }))
+                                onBar(UndoBar(tr("{0} · set {1} of {2} logged · {3}", name, i + 1, block.size, setText(done, ex)),
+                                    { vm.toggleSet(set, false); justLogged = null }, logged = true))
                             }
                         },
                         onEdit = { editing = set },
@@ -421,7 +438,8 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
     val step = ex?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val bodyweight = ex?.equipType == EquipType.BODYWEIGHT
     val timed = remember(ex?.id) { isTimed(ex) }
-    var weight by remember(set.id) { mutableDoubleStateOf(if (timed) 0.0 else if (set.completed || set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0) }
+    val repsOnly = remember(ex?.id) { isRepsOnly(ex) }
+    var weight by remember(set.id) { mutableDoubleStateOf(if (timed || repsOnly) 0.0 else if (set.completed || set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0) }
     var reps by remember(set.id) { mutableIntStateOf(repsOf(set)) }
     var rir by remember(set.id) { mutableStateOf(set.rir ?: set.targetRir) }
     var typing by remember { mutableStateOf<String?>(null) }
@@ -439,6 +457,16 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
                         onPlus = { reps = minOf(3600, reps + 5) },
                         onTapValue = { typing = "reps" },
                         minusLabel = tr("5 seconds less"), plusLabel = tr("5 seconds more"),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (repsOnly) {
+                    Stepper(
+                        label = tr("REPS"),
+                        value = "$reps",
+                        onMinus = { reps = max(0, reps - 1) },
+                        onPlus = { reps += 1 },
+                        onTapValue = { typing = "reps" },
+                        minusLabel = tr("Fewer reps"), plusLabel = tr("More reps"),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -477,7 +505,7 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
         confirmButton = {
             TextButton(onClick = {
                 onSave(if (timed) set.copy(weightKg = 0.0, reps = reps.coerceIn(0, 3600), rir = null)
-                else set.copy(weightKg = weight, reps = reps, rir = if (set.completed) rir else set.rir))
+                else set.copy(weightKg = if (repsOnly) 0.0 else weight, reps = reps, rir = if (set.completed) rir else set.rir))
             }) { Text(tr("Save"), color = Focus.Accent) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel"), color = Focus.Muted) } },

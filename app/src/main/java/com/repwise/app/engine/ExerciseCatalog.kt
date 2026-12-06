@@ -134,6 +134,20 @@ object ExerciseCatalog {
     /** Logged in seconds with no weight (plank, side plank, carries). */
     fun isTimed(name: String): Boolean = name in ExerciseCatalogMore.timed
 
+    /** Bodyweight exercises where adding weight makes sense (a vest, a belt, dumbbells in hand, a plate). */
+    val canAddWeight: Set<String> = setOf(
+        "Push-Up", "Pull-Up", "Chin-Up", "Neutral Grip Pull Ups", "Wide Grip Pull Ups", "Weighted Pull-Up",
+        "Dips", "Chest Dips", "Weighted Dips", "Reverse Lunge", "Walking Lunge", "Step Ups", "Split Squat", "Side Lunge",
+        "Glute Bridge", "Single Leg Glute Bridge", "Single-Leg Hip Thrust", "Back Extension", "Single Leg Calf Raise",
+    )
+
+    /**
+     * Reps only, no weight box: built-in bodyweight exercises that aren't loaded (core work like Dead Bug, band work,
+     * mobility). Machine-assisted ones keep their weight (the assist), and your own bodyweight exercises can add weight.
+     */
+    fun isRepsOnly(name: String, type: EquipType, gear: Gear): Boolean =
+        type == EquipType.BODYWEIGHT && gear != Gear.MACHINE && name !in canAddWeight && !isTimed(name)
+
     /**
      * One of the extra exercises. The coach never picks these on its own: they come in only when you choose them
      * (picker, swap, program) or once you've logged them, so automatic plans stay exactly as before.

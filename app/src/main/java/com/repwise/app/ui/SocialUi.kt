@@ -870,32 +870,50 @@ private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSetting
         if (scope == "gym" && profile?.gym == null) item {
             Text(tr("Add your gym in your profile to see people who train there."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        item {
-            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(if (improvers) tr("Stronger in 30 days") else tr("Weeks in a row on goal"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(tr("Opt-in"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    }
-                    val b = board
-                    when {
-                        error != null -> Text(error!!, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp))
-                        b == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-                        b.entries.isEmpty() -> Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(tr("No one here yet. You could be the first."), color = Brand.Muted)
-                            if (!b.onBoards) OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Show me on the boards")) }
+        // ---- your place, and what it takes to pass the next person
+        board?.youRank?.let { rank ->
+            val b = board!!
+            item(key = "you") {
+                Surface(shape = RoundedCornerShape(18.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(tr("You're #{0}", rank), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Brand.BlueInk)
+                            Text(passText(b, improvers), style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk)
                         }
-                        else -> {
-                            b.entries.forEach { e -> BoardRow(e.rank, e.displayName, if (improvers) "" else tr("Goal {0}×/week", e.goal), boardValue(e.value, improvers), e.mine) { onUser(e.username) } }
-                            val you = b.youRank
-                            if (you != null && b.entries.none { it.mine }) {
-                                Text("···", color = Brand.Muted, modifier = Modifier.align(Alignment.CenterHorizontally))
-                                BoardRow(you, tr("You"), "", boardValue(b.youValue ?: 0.0, improvers), true) {}
+                        Text(boardValue(b.youValue ?: 0.0, improvers), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.BlueInk)
+                    }
+                }
+            }
+        }
+        item(key = "board") {
+            val b = board
+            when {
+                error != null -> Text(error!!, color = Brand.Muted)
+                b == null -> CircularProgressIndicator(Modifier.padding(16.dp))
+                b.entries.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("No one here yet. You could be the first."), color = Brand.Muted)
+                    if (!b.onBoards) OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Show me on the boards")) }
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val top = b.entries.take(3)
+                    if (top.size == 3) Podium(top, improvers) { onUser(it) }
+                    val rest = if (top.size == 3) b.entries.drop(3) else b.entries
+                    if (rest.isNotEmpty()) Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+                            rest.forEach { e ->
+                                BoardRow(e.rank, e.displayName, if (improvers) "" else tr("Goal {0}×/week", e.goal), boardValue(e.value, improvers), e.mine,
+                                    weeks = if (improvers) null else e.value.toInt()) { onUser(e.username) }
                             }
                         }
                     }
                 }
             }
+        }
+        if (!improvers) item {
+            Text(
+                tr("Weeks in a row hitting your own weekly goal. Miss a week and it starts again, so anyone can climb. Only people who opt in are shown."),
+                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+            )
         }
         if (improvers) item {
             Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
@@ -908,12 +926,52 @@ private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSetting
     }
 }
 
+/** "1 more week on goal to pass #13" / "+2.5% more to pass #13" / "You're on top. Keep it going." */
+private fun passText(b: IroncueApi.Board, improvers: Boolean): String {
+    val you = b.youValue ?: 0.0
+    val next = b.nextValue ?: return tr("You're on top. Keep it going.")
+    val rank = b.nextRank ?: return tr("You're on top. Keep it going.")
+    return if (improvers) {
+        val gap = java.math.BigDecimal(next - you + 0.1).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        tr("+{0}% more to pass #{1}", gap, rank)
+    } else {
+        val weeks = (next - you).toInt() + 1
+        if (weeks == 1) tr("1 more week on goal to pass #{0}", rank) else tr("{0} more weeks on goal to pass #{1}", weeks, rank)
+    }
+}
+
+/** The top 3: second, first, third, on steps of different heights. */
+@Composable
+private fun Podium(top: List<IroncueApi.BoardEntry>, improvers: Boolean, onUser: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        listOf(1 to 72.dp, 0 to 96.dp, 2 to 56.dp).forEach { (i, h) ->
+            val e = top[i]
+            Column(Modifier.weight(1f).clickable(enabled = !e.mine) { onUser(e.username) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Avatar(e.displayName, if (i == 0) 52 else 42)
+                Text(if (e.mine) tr("You") else e.displayName, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp))
+                Text(boardValue(e.value, improvers), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                Surface(
+                    shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                    color = if (i == 0) Brand.Blue else Brand.BlueSoft,
+                    modifier = Modifier.fillMaxWidth().height(h).padding(top = 6.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("${e.rank}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                            color = if (i == 0) Color.White else Brand.BlueInk)
+                    }
+                }
+            }
+        }
+    }
+}
+
 private fun boardValue(v: Double, improvers: Boolean): String =
     if (improvers) "+" + java.math.BigDecimal(v).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + "%"
     else tr("{0} wk", v.toInt())
 
 @Composable
-private fun BoardRow(rank: Int, name: String, detail: String, value: String, mine: Boolean, onOpen: () -> Unit) {
+private fun BoardRow(rank: Int, name: String, detail: String, value: String, mine: Boolean, weeks: Int? = null, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(12.dp))
             .background(if (mine) Brand.BlueSoft else Color.Transparent).clickable(enabled = !mine, onClick = onOpen).padding(horizontal = 6.dp),
@@ -924,6 +982,11 @@ private fun BoardRow(rank: Int, name: String, detail: String, value: String, min
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            // Weeks on goal as dots (up to 8), easier to compare than a bare number.
+            if (weeks != null && weeks > 0) Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 3.dp)) {
+                repeat(minOf(weeks, 8)) { Box(Modifier.size(7.dp).clip(CircleShape).background(Brand.Up)) }
+                if (weeks > 8) Text("+${weeks - 8}", style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+            }
         }
         Text(value, fontWeight = FontWeight.Bold, color = Brand.Link)
     }

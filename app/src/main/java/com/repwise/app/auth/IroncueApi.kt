@@ -435,7 +435,9 @@ object IroncueApi {
                       val reason: String? = null, val programId: String? = null, val count: Int? = null, val official: Boolean = false)
     data class FoundRoutine(val code: String, val name: String, val exercises: Int, val by: String)
     data class BoardEntry(val rank: Int, val username: String, val displayName: String, val value: Double, val goal: Int, val mine: Boolean)
-    data class Board(val entries: List<BoardEntry>, val youRank: Int?, val youValue: Double?, val onBoards: Boolean)
+    /** [nextRank]/[nextValue]: the closest score above yours (to say what it takes to pass them), when there is one. */
+    data class Board(val entries: List<BoardEntry>, val youRank: Int?, val youValue: Double?, val onBoards: Boolean,
+                     val nextRank: Int? = null, val nextValue: Double? = null)
     data class Challenge(val id: String, val kind: String, val target: Int, val endsAt: Long, val members: Int,
                          val joined: Boolean, val progress: Int, val following: Int)
     data class Challenges(val month: String, val list: List<Challenge>, val badges: List<String>)
@@ -461,7 +463,8 @@ object IroncueApi {
             val you = o.optJSONObject("you")
             Board(o.getJSONArray("entries").objects().map {
                 BoardEntry(it.optInt("rank"), it.getString("username"), it.optString("displayName"), it.optDouble("value"), it.optInt("goal"), it.optBoolean("mine"))
-            }, you?.optInt("rank"), you?.optDouble("value"), o.optBoolean("onBoards"))
+            }, you?.optInt("rank"), you?.optDouble("value"), o.optBoolean("onBoards"),
+                you?.optJSONObject("next")?.optInt("rank"), you?.optJSONObject("next")?.optDouble("value"))
         }
     suspend fun challenges(token: String): Result<Challenges> = call("GET", "/v1/social/challenges", token, null) { challengesOf(it) }
     suspend fun joinChallenge(token: String, id: String, on: Boolean): Result<Challenges> =

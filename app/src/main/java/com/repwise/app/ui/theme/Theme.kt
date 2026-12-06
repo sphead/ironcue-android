@@ -64,6 +64,42 @@ object ThemePrefs {
     }
 }
 
+/**
+ * The colour chosen in Account → Appearance: buttons, links, highlights and progress bars. Green for "done" and red
+ * for warnings never change. Each preset is checked for contrast (white on the main colour, ink on the soft colour,
+ * links on cards, dark text on the workout accent: 4.5:1 or more).
+ */
+enum class AccentColor(
+    private val labelEn: String,
+    val main: Long, val softL: Long, val softD: Long, val borderL: Long, val borderD: Long,
+    val inkL: Long, val inkD: Long, val linkL: Long, val linkD: Long, val focus: Long,
+) {
+    BLUE("Blue", 0xFF2563EB, 0xFFEEF2FF, 0xFF1C2742, 0xFFC7D2FE, 0xFF2E3D66, 0xFF1E3A8A, 0xFFC3D4FF, 0xFF1D4ED8, 0xFF8AB4FF, 0xFF6EA8FF),
+    TEAL("Teal", 0xFF0F766E, 0xFFF0FDFA, 0xFF132B2A, 0xFF99F6E4, 0xFF1F4A47, 0xFF134E4A, 0xFFA7F3E4, 0xFF0F766E, 0xFF5EEAD4, 0xFF2DD4BF),
+    PURPLE("Purple", 0xFF7C3AED, 0xFFF5F3FF, 0xFF251C3D, 0xFFDDD6FE, 0xFF3E2E66, 0xFF4C1D95, 0xFFDDD6FE, 0xFF6D28D9, 0xFFC4B5FD, 0xFFA78BFA),
+    ORANGE("Orange", 0xFFC2410C, 0xFFFFF7ED, 0xFF3A2414, 0xFFFED7AA, 0xFF5C3519, 0xFF7C2D12, 0xFFFED7AA, 0xFFC2410C, 0xFFFDBA74, 0xFFFB923C),
+    GREEN("Green", 0xFF15803D, 0xFFF0FDF4, 0xFF15291C, 0xFFBBF7D0, 0xFF1F4A2C, 0xFF14532D, 0xFFBBF7D0, 0xFF15803D, 0xFF86EFAC, 0xFF4ADE80),
+    ROSE("Rose", 0xFFBE123C, 0xFFFFF1F2, 0xFF3A1A22, 0xFFFECDD3, 0xFF5C2433, 0xFF881337, 0xFFFECDD3, 0xFFBE123C, 0xFFFDA4AF, 0xFFFB7185);
+
+    val label: String get() = com.repwise.app.engine.tr(labelEn)
+}
+
+object AccentPrefs {
+    private const val KEY = "accent"
+    var current by mutableStateOf(AccentColor.BLUE)
+        private set
+
+    fun load(context: Context) {
+        val name = context.getSharedPreferences("display", Context.MODE_PRIVATE).getString(KEY, null)
+        current = AccentColor.entries.firstOrNull { it.name == name } ?: AccentColor.BLUE
+    }
+
+    fun set(context: Context, accent: AccentColor) {
+        context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString(KEY, accent.name).apply()
+        current = accent
+    }
+}
+
 /** The language setting in Account: "system" (follow the phone) or "en" / "fr" / "es". */
 object LanguagePrefs {
     private const val KEY = "lang"
@@ -80,11 +116,13 @@ object LanguagePrefs {
 /** "Coach chat" palette for the planning screens, light or dark depending on the theme setting. */
 object Brand {
     private val d get() = ThemePrefs.isDark
-    val Blue = Color(0xFF2563EB)
-    val BlueSoft get() = if (d) Color(0xFF1C2742) else Color(0xFFEEF2FF)
-    val BlueBorder get() = if (d) Color(0xFF2E3D66) else Color(0xFFC7D2FE)
-    val BlueInk get() = if (d) Color(0xFFC3D4FF) else Color(0xFF1E3A8A)
-    val Link get() = if (d) Color(0xFF8AB4FF) else Color(0xFF1D4ED8)
+    // The accent ("Blue" in names, whatever colour is chosen in Appearance).
+    private val a get() = AccentPrefs.current
+    val Blue get() = Color(a.main)
+    val BlueSoft get() = Color(if (d) a.softD else a.softL)
+    val BlueBorder get() = Color(if (d) a.borderD else a.borderL)
+    val BlueInk get() = Color(if (d) a.inkD else a.inkL)
+    val Link get() = Color(if (d) a.linkD else a.linkL)
     val Page get() = if (d) Color(0xFF101216) else Color(0xFFF4F6FA)
     val Card get() = if (d) Color(0xFF1A1D23) else Color(0xFFFFFFFF)
     val Line get() = if (d) Color(0xFF2D3139) else Color(0xFFE5E8EF)
@@ -108,7 +146,7 @@ object Focus {
     val Border = Color(0xFF33363D)
     val Text = Color(0xFFF2F3F5)
     val Muted = Color(0xFFA3A7AF)
-    val Accent = Color(0xFF6EA8FF)
+    val Accent get() = Color(AccentPrefs.current.focus)
     val OnAccent = Color(0xFF0E0F11)
     val Done = Color(0xFF4ADE80)
 }

@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -182,7 +184,10 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     var menuOpen by remember { mutableStateOf(false) }
     var bar by remember { mutableStateOf<UndoBar?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    LaunchedEffect(bar?.key) { if (bar != null) { delay(5000); bar = null } }
+    LaunchedEffect(bar?.key) { if (bar != null) { delay(if (bar?.logged == true) 3000 else 5000); bar = null } }
+    // "Set 2 of 3 logged · 20 × 12", shown on the rest bar until the next set.
+    var lastLogged by remember { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()
     /** Focus mode: the exercise just finished, waiting for the user to tap "Next". */
     var finishedOrder by remember { mutableStateOf<Int?>(null) }
 
@@ -298,7 +303,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         Column(
             Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -311,7 +316,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 }
                 ChecklistBody(
                     vm = vm, sets = sets, blocks = blocks, byId = byId, notes = notes,
-                    onSwap = { swapRef = it }, onHowTo = { howTo = it }, onPlates = { platesFor = it }, onBar = { bar = it },
+                    onSwap = { swapRef = it }, onHowTo = { howTo = it }, onPlates = { platesFor = it }, onBar = { bar = it; if (it.logged) lastLogged = it.message },
                 )
             } else {
             if (waitingForNext && focused != null) {
@@ -360,6 +365,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     exercise = ex,
                     setNumber = block.indexOfFirst { it.id == focused.id } + 1,
                     setCount = block.size,
+                    blockDone = block.map { it.completed },
                     partner = partner,
                     note = notes[focused.exerciseId],
                     nextLabel = next?.let { n ->
@@ -380,7 +386,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                         val sameExercise = n != null && (n.exerciseOrder == focused.exerciseOrder ||
                             (focused.supersetGroup != null && n.supersetGroup == focused.supersetGroup))
                         if (sameExercise) { focusId = n!!.id; finishedOrder = null } else { focusId = null; finishedOrder = focused.exerciseOrder }
-                        bar = UndoBar(tr("{0}: set {1} logged", ex?.name ?: tr("Exercise"), block.indexOfFirst { it.id == focused.id } + 1), { vm.toggleSet(focused, false); focusId = focused.id; finishedOrder = null })
+                        if (!focused.completed) {
+                            val text = tr("Set {0} of {1} logged · {2}", block.indexOfFirst { it.id == focused.id } + 1, block.size, setText(logged, ex))
+                            lastLogged = text
+                            bar = UndoBar(text, { vm.toggleSet(focused, false); focusId = focused.id; finishedOrder = null; lastLogged = null }, logged = true)
+                            // Bring the set card back into view: no scrolling to check where you are.
+                            scope.launch { scroll.animateScrollTo(0) }
+                        }
                     },
                     onUndo = { vm.toggleSet(focused, false) },
                     warmups = if (!focused.completed && block.firstOrNull()?.id == focused.id && block.none { it.completed } && ex != null) {
@@ -441,10 +453,16 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             Spacer(Modifier.height(12.dp))
         }
         // One rest timer for both views: a bar at the bottom.
-        if (restLeft != null) RestBar(restLeft, restTotal, onAdd = { vm.extendRest(30) }, onSkip = { vm.skipRest() })
+        val nextUp = sets.firstOrNull { !it.completed }?.let { n ->
+            val nx = byId[n.exerciseId]
+            val reps = n.targetReps ?: n.reps
+            tr("Next: {0} {1}", nx?.name ?: tr("Next exercise"), if (nx?.toInfo()?.timed == true) tr("{0} s", reps) else "× $reps")
+        }
+        if (restLeft != null) RestBar(restLeft, restTotal, logged = lastLogged, next = nextUp, onAdd = { vm.extendRest(30) }, onSkip = { vm.skipRest() })
         bar?.let { b ->
             Surface(color = Focus.Control, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (b.logged) Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Focus.Done, modifier = Modifier.padding(end = 8.dp))
                     Text(b.message, Modifier.weight(1f), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
                     if (b.showUndo) TextButton(onClick = { b.undo(); bar = null }, modifier = Modifier.heightIn(min = 44.dp)) {
                         Text(tr("Undo"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
@@ -541,7 +559,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
 /** Slim rest timer for the checklist, so the list stays in view. */
 /** The rest timer: one bar at the bottom of the workout screen, with progress, +30 s and Skip. */
 @Composable
-private fun RestBar(leftMs: Long, totalMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
+private fun RestBar(leftMs: Long, totalMs: Long, logged: String? = null, next: String? = null, onAdd: () -> Unit, onSkip: () -> Unit) {
     val fraction = (leftMs.toFloat() / max(1L, totalMs)).coerceIn(0f, 1f)
     Surface(color = Focus.Card) {
         Column(Modifier.fillMaxWidth()) {
@@ -562,6 +580,19 @@ private fun RestBar(leftMs: Long, totalMs: Long, onAdd: () -> Unit, onSkip: () -
                     colors = ButtonDefaults.buttonColors(containerColor = Focus.Text, contentColor = Focus.Bg),
                     modifier = Modifier.heightIn(min = 44.dp),
                 ) { Text(tr("Skip"), style = MaterialTheme.typography.labelLarge) }
+            }
+            // What you just did and what's next, so you don't have to scroll to check.
+            if (logged != null || next != null) {
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (logged != null) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Focus.Done, modifier = Modifier.size(14.dp))
+                        Text(logged, color = Focus.Text, style = MaterialTheme.typography.bodySmall, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
+                    }
+                    if (next != null) {
+                        Text((if (logged != null) " · " else "") + next, color = Focus.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -642,6 +673,7 @@ private fun FocusCard(
     exercise: ExerciseEntity?,
     setNumber: Int,
     setCount: Int,
+    blockDone: List<Boolean> = emptyList(),
     partner: String?,
     note: String?,
     nextLabel: String?,
@@ -658,9 +690,11 @@ private fun FocusCard(
     val bodyweight = exercise?.equipType == EquipType.BODYWEIGHT
     // Holds and carries are logged in seconds (kept in the reps field) with no weight.
     val timed = remember(exercise?.id, exercise?.name) { exercise?.toInfo()?.timed == true }
+    // Dead Bug, crunches, band work: reps only, no weight box.
+    val repsOnly = remember(exercise?.id, exercise?.name) { exercise?.toInfo()?.repsOnly == true }
     // Keyed on the coach's target too, so "Too heavy today" shows the lighter weight right away.
     var weight by remember(set.id, set.targetWeightKg, Units.lbs) {
-        mutableDoubleStateOf(if (timed) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0)
+        mutableDoubleStateOf(if (timed || repsOnly) 0.0 else if (set.weightKg > 0) set.weightKg else set.targetWeightKg ?: 0.0)
     }
     var reps by remember(set.id) { mutableIntStateOf(if (set.reps > 0) set.reps else set.targetReps ?: if (timed) 30 else 8) }
     var left by remember(set.id) { mutableStateOf(if (timed) null else set.rir ?: set.targetRir) }
@@ -671,11 +705,23 @@ private fun FocusCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        if (set.completed) tr("EDITING SET {0} OF {1}", setNumber, setCount) else tr("SET {0} OF {1}", setNumber, setCount),
-                        color = Focus.Accent,
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (set.completed) tr("EDITING SET {0} OF {1}", setNumber, setCount) else tr("SET {0} OF {1}", setNumber, setCount),
+                            color = Focus.Accent,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        // One dot per set: filled when logged, ringed for the one you're on.
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(start = 8.dp)) {
+                            blockDone.forEachIndexed { i, done ->
+                                Box(
+                                    Modifier.size(9.dp).clip(CircleShape)
+                                        .background(if (done) Focus.Done else Color.Transparent)
+                                        .border(2.dp, if (done) Focus.Done else if (i == setNumber - 1) Focus.Accent else Focus.Border, CircleShape),
+                                )
+                            }
+                        }
+                    }
                     Text(exercise?.name ?: tr("Exercise"), color = Focus.Text, style = MaterialTheme.typography.headlineSmall)
                     if (partner != null) {
                         Text(tr("Back to back with {0}. Rest after both.", partner), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
@@ -735,10 +781,21 @@ private fun FocusCard(
                     plusLabel = tr("5 seconds more"),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            } else if (repsOnly) {
+                Stepper(
+                    label = tr("REPS"),
+                    value = reps.toString(),
+                    onMinus = { reps = max(0, reps - 1) },
+                    onPlus = { reps += 1 },
+                    onTapValue = { typing = "reps" },
+                    minusLabel = tr("Fewer reps"),
+                    plusLabel = tr("More reps"),
+                    modifier = Modifier.fillMaxWidth(),
+                )
             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stepper(
                     label = when {
-                        bodyweight && weight == 0.0 -> "ADDED ${Units.label.uppercase()}"
+                        bodyweight && weight == 0.0 -> tr("ADDED {0}", Units.label.uppercase())
                         perHand -> "${Units.label.uppercase()} EACH"
                         else -> Units.label.uppercase()
                     },
@@ -747,11 +804,11 @@ private fun FocusCard(
                     onPlus = { weight += step },
                     onTapValue = { typing = "kg" },
                     minusLabel = tr("Less weight"),
-                    plusLabel = tr("More weight"),
+                    plusLabel = if (bodyweight && weight == 0.0) tr("Add weight") else tr("More weight"),
                     modifier = Modifier.weight(1f),
                 )
                 Stepper(
-                    label = "REPS",
+                    label = tr("REPS"),
                     value = reps.toString(),
                     onMinus = { reps = max(0, reps - 1) },
                     onPlus = { reps += 1 },
@@ -788,7 +845,7 @@ private fun FocusCard(
             Button(
                 onClick = {
                     onLog(if (timed) set.copy(weightKg = 0.0, reps = reps.coerceIn(0, 3600), rir = null, completed = true)
-                    else set.copy(weightKg = weight, reps = reps, rir = left, completed = true))
+                    else set.copy(weightKg = if (repsOnly) 0.0 else weight, reps = reps, rir = left, completed = true))
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Focus.Accent, contentColor = Focus.OnAccent),

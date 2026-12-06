@@ -184,7 +184,9 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             item(key = "first-week") { FirstWeekCard(vm) }
             item(key = "week-strip") {
                 val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
-                WeekStripRow(strip, weekGoal)
+                // While the first-week challenge shows, its card already says how many workouts this week.
+                val fw by vm.firstWeek.collectAsStateWithLifecycle()
+                WeekStripRow(strip, if (fw?.phase == com.repwise.app.engine.FirstWeek.Phase.ACTIVE) null else weekGoal)
             }
             item {
                 TodayCard(
@@ -663,7 +665,7 @@ private fun PlanRow(
                 Text(setsSummary(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             Column(horizontalAlignment = Alignment.End) {
-                Text(if (item.exercise.timed) tr("Timed") else loadText(first?.weightKg, item.exercise.equipType.name == "DUMBBELL"), style = MaterialTheme.typography.titleMedium)
+                Text(if (item.exercise.timed) tr("Timed") else if (item.exercise.repsOnly) tr("No weight") else loadText(first?.weightKg, item.exercise.equipType.name == "DUMBBELL"), style = MaterialTheme.typography.titleMedium)
                 item.deltaKg?.takeIf { it != 0.0 }?.let { d ->
                     Text(
                         "${if (d > 0) "↑" else "↓"} ${Units.w(kotlin.math.abs(d))}",
@@ -700,8 +702,10 @@ private fun PlanRow(
                 TextButton(onClick = onAbout, contentPadding = PaddingValues(0.dp)) { Text(tr("How to do it, your records and history →")) }
                 if (editable) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        SmallAction(tr("Too heavy")) { onFeedback(FeedbackKind.TOO_HEAVY) }
-                        SmallAction(tr("Too light")) { onFeedback(FeedbackKind.TOO_LIGHT) }
+                        if (!item.exercise.repsOnly && !item.exercise.timed) {
+                            SmallAction(tr("Too heavy")) { onFeedback(FeedbackKind.TOO_HEAVY) }
+                            SmallAction(tr("Too light")) { onFeedback(FeedbackKind.TOO_LIGHT) }
+                        }
                         SmallAction(tr("Swap"), icon = true) { onSwap() }
                     }
                     if (adjusted != 0) {

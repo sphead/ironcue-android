@@ -1,5 +1,11 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Check
 import com.repwise.app.engine.tr
 
 import androidx.compose.foundation.BorderStroke
@@ -190,6 +196,51 @@ fun AccountScreen(
                         }
                     }
                     Text(tr("The live workout screen is always dark."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    // ---- colour
+                    Text(tr("Colour"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.repwise.app.ui.theme.AccentColor.entries.forEach { c ->
+                            val on = com.repwise.app.ui.theme.AccentPrefs.current == c
+                            androidx.compose.material3.Surface(
+                                onClick = { com.repwise.app.ui.theme.AccentPrefs.set(context, c) },
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                                color = androidx.compose.ui.graphics.Color(c.main),
+                                border = if (on) androidx.compose.foundation.BorderStroke(3.dp, Brand.Ink) else null,
+                                modifier = Modifier.size(44.dp).semantics {
+                                    contentDescription = c.label
+                                    selected = on
+                                },
+                            ) {
+                                if (on) Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Filled.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+                                }
+                            }
+                        }
+                    }
+                    // ---- app icon
+                    Text(tr("App icon"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                    var icon by remember { mutableStateOf(com.repwise.app.ui.theme.AppIcons.current(context)) }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.repwise.app.ui.theme.AppIcons.Icon.entries.forEach { ic ->
+                            val on = icon == ic
+                            Column(
+                                Modifier.clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClickLabel = ic.label) { com.repwise.app.ui.theme.AppIcons.set(context, ic); icon = ic }
+                                    .semantics { selected = on }
+                                    .padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                androidx.compose.foundation.Image(
+                                    painter = androidx.compose.ui.res.painterResource(ic.preview),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp))
+                                        .then(if (on) Modifier.border(3.dp, Brand.Blue, RoundedCornerShape(14.dp)) else Modifier),
+                                )
+                                Text(ic.label, style = MaterialTheme.typography.labelSmall, color = if (on) Brand.Blue else Brand.Muted, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                    Text(tr("Your home screen may take a moment to show the new icon."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
                 HorizontalDivider(color = Brand.Divider)
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

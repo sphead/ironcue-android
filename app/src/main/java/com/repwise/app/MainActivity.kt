@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
             }.onFailure { provider.remove() }
         }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
+        com.repwise.app.ui.theme.AccentPrefs.load(this)
         com.repwise.app.engine.Plates.setup = com.repwise.app.ui.PlatePrefs.load(this)
         com.repwise.app.ui.theme.ThemePrefs.systemDark =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==

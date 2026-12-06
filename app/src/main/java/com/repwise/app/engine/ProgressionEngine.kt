@@ -521,8 +521,9 @@ object ProgressionEngine {
             }
         }
 
-        val top = last.sets.maxOf { it.weightKg }
-        val topSets = last.sets.filter { it.weightKg == top }
+        // Reps-only exercises ignore any weight typed in the past (there's no weight box for them now).
+        val top = if (ex.repsOnly) 0.0 else last.sets.maxOf { it.weightKg }
+        val topSets = if (ex.repsOnly) last.sets else last.sets.filter { it.weightKg == top }
         val minReps = topSets.minOf { it.reps }
         val rirs = last.sets.mapNotNull { it.rir }
         val avgRir = if (rirs.isEmpty()) sch.targetRir.toDouble() else rirs.average()
@@ -539,7 +540,8 @@ object ProgressionEngine {
                 tr("Last time your weakest set was {0} reps{1} → aim for {2} on every set.", minReps, rirTxt, reps)
             }
             if (minReps >= sch.repMax + 5) {
-                reason += tr(" You're past {0} reps; move to a harder variation or add weight.", sch.repMax + 5)
+                reason += if (ex.repsOnly) tr(" You're past {0} reps; try a harder variation.", sch.repMax + 5)
+                else tr(" You're past {0} reps; move to a harder variation or add weight.", sch.repMax + 5)
             }
             return PlannedExercise(ex, sets(0.0, reps), reason)
         }

@@ -47,6 +47,7 @@ data class ExerciseEntity(
             gear = if (isCustom) com.repwise.app.model.Gear.of(equipType) else ExerciseCatalog.gear(english, equipType),
             timed = !isCustom && ExerciseCatalog.isTimed(english),
             extra = !isCustom && ExerciseCatalog.isExtra(english),
+            repsOnly = !isCustom && ExerciseCatalog.isRepsOnly(english, equipType, ExerciseCatalog.gear(english, equipType)),
         )
     }
 }

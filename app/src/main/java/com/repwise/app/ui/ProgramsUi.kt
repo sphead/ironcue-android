@@ -85,7 +85,7 @@ fun ProgramThumb(program: TrainingProgram, active: Boolean, pro: Boolean, modifi
                 ProgramArtwork(program.art, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp))
                 Spacer(Modifier.height(6.dp))
                 Text(program.name, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(program.schedule, style = MaterialTheme.typography.labelMedium, color = c.accent.takeIf { program.art != com.repwise.app.engine.ProgramArt.GLUTES && program.art != com.repwise.app.engine.ProgramArt.COMEBACK } ?: c.ink)
+                Text(program.line, style = MaterialTheme.typography.labelMedium, color = c.accent.takeIf { program.art != com.repwise.app.engine.ProgramArt.GLUTES && program.art != com.repwise.app.engine.ProgramArt.COMEBACK } ?: c.ink)
             }
             val badge = when {
                 active -> tr("Active")
@@ -133,7 +133,8 @@ private fun GoalTile(goal: com.repwise.app.engine.ProgramGoal, program: Training
                 com.repwise.app.engine.BodyMap.mainText(levels)?.let { tr("Works {0}", it.lowercase()) } ?: tr("Works your whole body"),
                 style = MaterialTheme.typography.labelMedium, color = Brand.Blue, minLines = 2,
             )
-            Text(program.name, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(program.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(program.line, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -262,9 +263,13 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
             item(span = { GridItemSpan(2) }) {
                 Text(tr("What do you want from your training?"), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             }
+            // Your program shows on one tile only: the first goal that includes it. Other goals show their own program.
+            val activeId = view?.program?.id
+            val activeGoal = com.repwise.app.engine.BodyMap.goals.firstOrNull { activeId != null && activeId in it.programIds }?.id
             items(com.repwise.app.engine.BodyMap.goals, key = { it.id }) { g ->
-                val first = ProgramCatalog.byId(g.programIds.first()) ?: return@items
-                GoalTile(g, first, active = view?.program?.id in g.programIds, pro = pro) {
+                val shownId = if (g.id == activeGoal) activeId!! else g.programIds.firstOrNull { it != activeId } ?: g.programIds.first()
+                val first = ProgramCatalog.byId(shownId) ?: return@items
+                GoalTile(g, first, active = first.id == activeId, pro = pro) {
                     openGoal = g
                     open = ProgramPick(first, if (view?.program?.id == first.id) view!!.active.daysPerWeek else first.dayOptions.first())
                 }
@@ -372,6 +377,7 @@ private fun ProgramDetailSheet(
             }
             Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
             Text(p.name, style = MaterialTheme.typography.headlineSmall)
+            Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Blue) }
             p.weeks?.takeIf { !isCurrent }?.let { w ->
                 val finish = java.time.LocalDate.now().plusWeeks(w.toLong())

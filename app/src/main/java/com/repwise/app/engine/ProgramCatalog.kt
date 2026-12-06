@@ -68,6 +68,14 @@ data class TrainingProgram(
     val blurb: String get() = tr(blurbEn)
     val goal: String get() = tr(goalEn)
 
+    /** "3 days · full body · 12 weeks": the plain line under the name. */
+    val line: String get() {
+        val d = if (dayOptions.size == 1) tr("{0} days", dayOptions[0])
+        else tr("{0} or {1} days", dayOptions.dropLast(1).joinToString(", "), dayOptions.last())
+        val w = weeks?.let { tr("{0} weeks", it) } ?: tr("ongoing")
+        return listOf(d, focusOf(id), w).joinToString(" · ")
+    }
+
     fun rotation(daysPerWeek: Int): List<Int> = rotations[daysPerWeek] ?: days.indices.toList()
 
     /** "3 days · 12 weeks", "3 or 6 days · 12 weeks", "2 days · ongoing". */
@@ -147,7 +155,7 @@ object ProgramCatalog {
 
     val all: List<TrainingProgram> = listOf(
         TrainingProgram(
-            "first_steps", "First Steps Full Body",
+            "first_steps", "First Steps",
             "Learn the main lifts with two simple full-body workouts you alternate. Light, steady progress from day one.",
             "Learn the lifts and build a base", ProgramLevel.BEGINNER, listOf(3), 8, free = true, Equipment.DUMBBELLS,
             listOf(
@@ -170,7 +178,7 @@ object ProgramCatalog {
             ProgramArt.FIRST_STEPS,
         ),
         TrainingProgram(
-            "strength_foundations", "Strength Foundations",
+            "strength_foundations", "Strong Start",
             "Get stronger on the big barbell lifts with sets of 5, then heavier sets of 3 in the second half.",
             "Get stronger on the big lifts", ProgramLevel.BEGINNER, listOf(3), 12, free = false, Equipment.FULL_GYM,
             listOf(
@@ -192,7 +200,7 @@ object ProgramCatalog {
             phases = listOf(ProgramPhase(1, "Sets of 5"), ProgramPhase(7, "Heavy sets of 3", repShift = -2)),
         ),
         TrainingProgram(
-            "push_pull_legs", "Push Pull Legs",
+            "push_pull_legs", "Muscle Builder",
             "Classic muscle-building split: pushing muscles, pulling muscles, then legs. Run it 3 days a week, or twice through for 6.",
             "Build muscle", ProgramLevel.INTERMEDIATE, listOf(3, 6), 12, free = true, Equipment.FULL_GYM,
             listOf(
@@ -222,7 +230,7 @@ object ProgramCatalog {
             deloadWeeks = setOf(6, 12),
         ),
         TrainingProgram(
-            "upper_lower_12", "Upper / Lower 12",
+            "upper_lower_12", "Upper & Lower",
             "Four days a week in three phases: build volume, then strength, then a heavy peak. A lighter week ends each phase.",
             "Size and strength", ProgramLevel.INTERMEDIATE, listOf(4), 12, free = false, Equipment.FULL_GYM,
             listOf(
@@ -266,7 +274,7 @@ object ProgramCatalog {
             ),
         ),
         TrainingProgram(
-            "glute_focus", "Glute Focus",
+            "glute_focus", "Glutes & Legs",
             "Glutes and legs twice a week (three times on 4 days), plus one upper-body day to stay balanced.",
             "Glutes and legs", ProgramLevel.ALL, listOf(3, 4), 10, free = false, Equipment.DUMBBELLS,
             listOf(
@@ -303,7 +311,7 @@ object ProgramCatalog {
             rotations = mapOf(3 to listOf(0, 1, 2), 4 to listOf(0, 1, 2, 3)),
         ),
         TrainingProgram(
-            "lean_strong", "Lean and Strong",
+            "lean_strong", "Lean & Strong",
             "Keeps your muscle and strength while you lose fat. Full-body strength work plus a short finisher. Fat loss itself mostly comes from what you eat.",
             "Keep muscle while losing fat", ProgramLevel.ALL, listOf(3, 4), 8, free = false, Equipment.DUMBBELLS,
             listOf(
@@ -327,7 +335,7 @@ object ProgramCatalog {
             ProgramArt.LEAN,
         ),
         TrainingProgram(
-            "dumbbells_only", "Dumbbells Only",
+            "dumbbells_only", "Home Dumbbells",
             "Three full-body workouts for a home or hotel gym. All you need is a pair of dumbbells and a bench or floor.",
             "Train at home", ProgramLevel.ALL, listOf(3), 8, free = false, Equipment.DUMBBELLS,
             listOf(
@@ -378,7 +386,7 @@ object ProgramCatalog {
             ProgramArt.BUSY,
         ),
         TrainingProgram(
-            "arms_shoulders", "Arms and Shoulders",
+            "arms_shoulders", "Arms & Shoulders",
             "A six-week focus block: extra arm and shoulder work four days a week, with enough legs and back to keep the rest.",
             "Bigger arms and shoulders", ProgramLevel.INTERMEDIATE, listOf(4), 6, free = false, Equipment.FULL_GYM,
             listOf(
@@ -586,4 +594,14 @@ object ProgramCatalog {
         if (!goalMatch) s += 4
         return s
     }
+}
+
+/** What each program works, in a few words (the middle of [TrainingProgram.line]). */
+private fun focusOf(id: String): String = when (id) {
+    "push_pull_legs" -> tr("push, pull, legs")
+    "upper_lower_12" -> tr("upper and lower body")
+    "glute_focus" -> tr("glutes and legs")
+    "dumbbells_only" -> tr("dumbbells only")
+    "arms_shoulders" -> tr("upper body focus")
+    else -> tr("full body")
 }

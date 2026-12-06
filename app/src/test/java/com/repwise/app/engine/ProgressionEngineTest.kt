@@ -79,6 +79,27 @@ class ProgressionEngineTest {
         assertEquals(12, ProgressionEngine.prescribe(pushUp, scheme, listOf(s)).sets.first().reps)
     }
 
+    @Test fun repsOnly_ignoresOldWeightAndProgressesReps() {
+        val deadBug = ExerciseInfo(3, "Dead Bug", Muscle.CORE, EquipType.BODYWEIGHT, false, 2.5, repsOnly = true)
+        // Someone typed 20 lb on a Dead Bug before the weight box went away: still progressed by reps, no weight.
+        val s = ExerciseSession(3, day, listOf(SetLog(9.07, 8, 2), SetLog(9.07, 8, 2)))
+        val p = ProgressionEngine.prescribe(deadBug, scheme, listOf(s))
+        assertEquals(0.0, p.sets.first().weightKg!!, 0.0)
+        assertEquals(9, p.sets.first().reps)
+        assertEquals(LoadKind.REPS_ONLY, deadBug.kind)
+    }
+
+    @Test fun loadKinds() {
+        assertTrue(ExerciseCatalog.isRepsOnly("Dead Bug", EquipType.BODYWEIGHT, com.repwise.app.model.Gear.BODYWEIGHT))
+        assertTrue(ExerciseCatalog.isRepsOnly("Crunches", EquipType.BODYWEIGHT, com.repwise.app.model.Gear.BODYWEIGHT))
+        assertFalse(ExerciseCatalog.isRepsOnly("Pull-Up", EquipType.BODYWEIGHT, com.repwise.app.model.Gear.BODYWEIGHT))
+        assertFalse(ExerciseCatalog.isRepsOnly("Plank", EquipType.BODYWEIGHT, com.repwise.app.model.Gear.BODYWEIGHT))
+        assertFalse(ExerciseCatalog.isRepsOnly("Assisted Pull Ups", EquipType.BODYWEIGHT, com.repwise.app.model.Gear.MACHINE))
+        assertFalse(ExerciseCatalog.isRepsOnly("Dumbbell Curl", EquipType.DUMBBELL, com.repwise.app.model.Gear.DUMBBELL))
+        assertEquals(LoadKind.BODYWEIGHT_PLUS, pushUp.kind)
+        assertEquals(LoadKind.WEIGHTED, bench.kind)
+    }
+
     // ---------------------------------------------------------------- personal learning
 
     @Test fun fastResponder_getsDoubleIncrement() {

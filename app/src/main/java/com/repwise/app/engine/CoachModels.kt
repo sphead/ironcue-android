@@ -28,7 +28,20 @@ data class ExerciseInfo(
     val timed: Boolean = false,
     /** One of the extra exercises: the coach doesn't pick it on its own (see ExerciseCatalog.isExtra). */
     val extra: Boolean = false,
-)
+    /** Reps only, no weight (Dead Bug, crunches, band work). */
+    val repsOnly: Boolean = false,
+) {
+    /** How a set is logged. */
+    val kind: LoadKind get() = when {
+        timed -> LoadKind.TIMED
+        repsOnly -> LoadKind.REPS_ONLY
+        equipType == EquipType.BODYWEIGHT && gear != Gear.MACHINE -> LoadKind.BODYWEIGHT_PLUS
+        else -> LoadKind.WEIGHTED
+    }
+}
+
+/** How a set is logged: weight × reps, bodyweight (+ optional weight) × reps, reps only, or seconds. */
+enum class LoadKind { WEIGHTED, BODYWEIGHT_PLUS, REPS_ONLY, TIMED }
 
 /** One logged set, plus what the coach had prescribed for it (if anything). */
 data class SetLog(

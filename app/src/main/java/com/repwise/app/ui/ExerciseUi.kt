@@ -228,7 +228,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                             val metrics = if (weighted) listOf(ProgressMetric.HEAVIEST, ProgressMetric.EST_MAX, ProgressMetric.VOLUME) else listOf(ProgressMetric.REPS)
                             val days = listOf(30, 90, 365, null)[range]
                             val now = System.currentTimeMillis()
-                            val pts = ExerciseProgress.series(st.sessions, metric).filter { days == null || it.at >= now - days * 86_400_000L }
+                            val pts = ExerciseProgress.series(st.sessions, metric).filter { days == null || it.timestamp >= now - days * 86_400_000L }
                             fun fmt(v: Double) = when {
                                 metric == ProgressMetric.REPS && info.timed -> tr("{0} s", v.toInt())
                                 metric == ProgressMetric.REPS -> tr("{0} reps", v.toInt())
@@ -239,7 +239,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                 val first = pts.first(); val last = pts.last(); val diff = last.value - first.value
                                 Row(verticalAlignment = Alignment.Bottom) {
                                     Text(fmt(last.value), style = com.repwise.app.ui.theme.numberStyle(30))
-                                    val month = java.time.Instant.ofEpochMilli(first.at).atZone(java.time.ZoneId.systemDefault()).month
+                                    val month = java.time.Instant.ofEpochMilli(first.timestamp).atZone(java.time.ZoneId.systemDefault()).month
                                         .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.forLanguageTag(I18n.lang))
                                     Text(
                                         (if (diff >= 0) "+" else "−") + fmt(kotlin.math.abs(diff)) + " " + tr("since {0}", month),

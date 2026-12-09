@@ -33,11 +33,13 @@ jobs:
           FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v6
+        continue-on-error: true   # a full GitHub storage quota must never block the Play upload
         if: always()
         with:
           name: test-reports
           path: app/build/reports/tests
       - uses: actions/upload-artifact@v6
+        continue-on-error: true   # a full GitHub storage quota must never block the Play upload
         with:
           name: Ironcue-debug-apk
           path: app/build/outputs/apk/debug/*.apk
@@ -85,6 +87,7 @@ jobs:
           gradle --no-daemon bundleRelease -Pironcue.store=true
           rm -f "$RUNNER_TEMP/upload.jks"
       - uses: actions/upload-artifact@v6
+        continue-on-error: true   # a full GitHub storage quota must never block the Play upload
         if: env.HAS_KEY == 'true'
         with:
           name: Ironcue-play-bundle

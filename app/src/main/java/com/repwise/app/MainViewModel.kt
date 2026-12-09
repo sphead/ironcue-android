@@ -323,6 +323,15 @@ class MainViewModel(
         partner?.sendExercise(name, index)
     }
 
+    // These must be declared before the init blocks below: viewModelScope runs on Main.immediate, so a launch in an
+    // init block starts running right away and would read them while still null (crash on every app start).
+    val activeWorkout: StateFlow<WorkoutEntity?> =
+        repo.activeWorkout.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val activeSets: StateFlow<List<SetEntity>> = repo.activeWorkout
+        .flatMapLatest { w -> if (w == null) flowOf(emptyList()) else repo.setsFor(w.id) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     init {
         // A workout started: friends who may see you can ask to join. A workout ended: your session ends.
         viewModelScope.launch {
@@ -572,13 +581,6 @@ class MainViewModel(
 
     private val _choices = MutableStateFlow(SessionChoices())
     val choices: StateFlow<SessionChoices> = _choices.asStateFlow()
-
-    val activeWorkout: StateFlow<WorkoutEntity?> =
-        repo.activeWorkout.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    val activeSets: StateFlow<List<SetEntity>> = repo.activeWorkout
-        .flatMapLatest { w -> if (w == null) flowOf(emptyList()) else repo.setsFor(w.id) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val activeNotes: StateFlow<Map<Long, String>> = repo.activeWorkout
         .flatMapLatest { w -> if (w == null) flowOf(emptyList()) else repo.notesFor(w.id) }

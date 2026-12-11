@@ -540,11 +540,68 @@ object IroncueApi {
         Post("preview", username, displayName, true, caption, System.currentTimeMillis(), 0, false, feedItemOf(summary))
 
     /** Small totals for suggestions, boards and challenges. [stats] null = only challenge progress. */
-    suspend fun putStats(token: String, stats: JSONObject?, challenges: Map<String, Int>): Result<Unit> =
+    suspend fun putStats(token: String, stats: JSONObject?, challenges: Map<String, Int>,
+                         duels: Map<String, Int> = emptyMap(), own: Map<String, Int> = emptyMap()): Result<Unit> =
         call("PUT", "/v1/social/stats", token, JSONObject().apply {
             stats?.let { put("stats", it) }
             put("challenges", JSONObject().apply { challenges.forEach { (k, v) -> put(k, v) } })
+            if (duels.isNotEmpty()) put("duels", JSONObject().apply { duels.forEach { (k, v) -> put(k, v) } })
+            if (own.isNotEmpty()) put("own", JSONObject().apply { own.forEach { (k, v) -> put(k, v) } })
         }) { }
+
+    // ---------------------------------------------------------------- duels, own challenges, compare
+
+    val DUEL_MODES = listOf("everyone", "followers", "mutual", "off")
+    /** status: pending | active | done. result: won | lost | tie when done. */
+    data class Duel(val id: String, val metric: String, val days: Int, val status: String, val incoming: Boolean,
+                    val username: String, val displayName: String, val startsAt: Long?, val endsAt: Long?,
+                    val mine: Int, val theirs: Int, val result: String?)
+    data class Duels(val list: List<Duel>, val setting: String)
+    private fun duelOf(o: JSONObject) = Duel(o.getString("id"), o.optString("metric"), o.optInt("days"), o.optString("status"), o.optBoolean("incoming"),
+        o.optString("username"), o.optString("displayName"), o.optLong("startsAt").takeIf { !o.isNull("startsAt") && it > 0 },
+        o.optLong("endsAt").takeIf { !o.isNull("endsAt") && it > 0 }, o.optInt("mine"), o.optInt("theirs"), o.str("result"))
+
+    suspend fun duels(token: String): Result<Duels> = call("GET", "/v1/social/duels", token, null) { o ->
+        Duels(o.getJSONArray("duels").objects().map { duelOf(it) }, o.optString("setting", "followers"))
+    }
+    /** Errors: 404 can't duel this person, 409 already dueling, 429 too many open duels. */
+    suspend fun startDuel(token: String, username: String, metric: String, days: Int): Result<String> =
+        if (!USERNAME.matches(username)) Result.Rejected(404)
+        else call("POST", "/v1/social/duels", token, JSONObject().put("username", username).put("metric", metric).put("days", days)) { it.getString("id") }
+    suspend fun answerDuel(token: String, id: String, action: String): Result<Unit> =
+        if (!UUID.matches(id) || action !in setOf("accept", "decline", "cancel")) Result.Rejected(400)
+        else call("POST", "/v1/social/duels/$id/$action", token, JSONObject()) { }
+    suspend fun setDuelMode(token: String, mode: String): Result<Unit> =
+        if (mode !in DUEL_MODES) Result.Rejected(400) else call("PUT", "/v1/social/duel-setting", token, JSONObject().put("mode", mode)) { }
+
+    data class OwnEntry(val username: String, val displayName: String, val progress: Int, val you: Boolean)
+    data class OwnChallenge(val id: String, val title: String, val metric: String, val target: Int, val startsAt: Long, val endsAt: Long,
+                            val ownerName: String, val ownerUsername: String, val mine: Boolean, val members: Int, val joined: Boolean,
+                            val progress: Int, val top: List<OwnEntry>)
+    suspend fun ownChallenges(token: String): Result<List<OwnChallenge>> = call("GET", "/v1/social/own-challenges", token, null) { o ->
+        o.getJSONArray("challenges").objects().map { c ->
+            val owner = c.optJSONObject("owner") ?: JSONObject()
+            OwnChallenge(c.getString("id"), c.optString("title"), c.optString("metric"), c.optInt("target"), c.optLong("startsAt"), c.optLong("endsAt"),
+                owner.optString("displayName"), owner.optString("username"), c.optBoolean("mine"), c.optInt("members"), c.optBoolean("joined"), c.optInt("progress"),
+                c.optJSONArray("top")?.objects()?.map { OwnEntry(it.optString("username"), it.optString("displayName"), it.optInt("progress"), it.optBoolean("you")) }.orEmpty())
+        }
+    }
+    /** Errors: 400 bad/unsafe title, 403 needs a public profile, 429 already running 3. */
+    suspend fun createOwn(token: String, title: String, metric: String, target: Int, days: Int): Result<String> =
+        call("POST", "/v1/social/own-challenges", token, JSONObject().put("title", title).put("metric", metric).put("target", target).put("days", days)) { it.getString("id") }
+    suspend fun joinOwn(token: String, id: String, on: Boolean): Result<Unit> =
+        if (!UUID.matches(id)) Result.Rejected(400) else call("POST", "/v1/social/own-challenges/$id/${if (on) "join" else "leave"}", token, JSONObject()) { }
+    suspend fun deleteOwn(token: String, id: String): Result<Unit> =
+        if (!UUID.matches(id)) Result.Rejected(400) else call("DELETE", "/v1/social/own-challenges/$id", token, null) { }
+
+    /** This week's sets per muscle group, yours and theirs (keys: chest, back, shoulders, arms, legs, core). */
+    data class Compare(val username: String, val displayName: String, val you: Map<String, Int>, val them: Map<String, Int>)
+    suspend fun compare(token: String, username: String): Result<Compare> =
+        if (!USERNAME.matches(username)) Result.Rejected(404)
+        else call("GET", "/v1/social/compare/$username", token, null) { o ->
+            fun m(k: String) = o.optJSONObject(k)?.let { j -> j.keys().asSequence().associateWith { j.optInt(it).coerceIn(0, 80) } }.orEmpty()
+            Compare(o.optString("username"), o.optString("displayName"), m("you"), m("them"))
+        }
 
     // ---------------------------------------------------------------- share links
 

@@ -945,6 +945,77 @@ class MainViewModel(
 
     private val _challenges = MutableStateFlow<com.repwise.app.auth.IroncueApi.Challenges?>(null)
     val communityChallenges: StateFlow<com.repwise.app.auth.IroncueApi.Challenges?> = _challenges.asStateFlow()
+    private val _duels = MutableStateFlow<com.repwise.app.auth.IroncueApi.Duels?>(null)
+    val duels: StateFlow<com.repwise.app.auth.IroncueApi.Duels?> = _duels.asStateFlow()
+    private val _own = MutableStateFlow<List<com.repwise.app.auth.IroncueApi.OwnChallenge>?>(null)
+    val ownChallenges: StateFlow<List<com.repwise.app.auth.IroncueApi.OwnChallenge>?> = _own.asStateFlow()
+
+    fun loadDuels() = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.duels(it) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _duels.value = r.value; pushScores() }
+    }
+    /** Sends progress for running duels and joined friends' challenges right away (the scores people look at). */
+    private fun pushScores() = viewModelScope.launch {
+        val rows = repo.completedSets.first()
+        countedIds = competitionIds(rows)
+        val now = System.currentTimeMillis()
+        val d = _duels.value?.list.orEmpty().filter { it.status == "active" && it.startsAt != null }.associate { it.id to (countsSince(it.startsAt!!, rows)[it.metric] ?: 0) }
+        val o = _own.value.orEmpty().filter { it.joined && it.endsAt > now }.associate { it.id to (countsSince(it.startsAt, rows)[it.metric] ?: 0) }
+        if (d.isEmpty() && o.isEmpty()) return@launch
+        withAccount { com.repwise.app.auth.IroncueApi.putStats(it, null, emptyMap(), d, o) }
+    }
+    fun loadOwnChallenges() = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.ownChallenges(it) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _own.value = r.value; pushScores() }
+    }
+    /** Returns null on success, or a message to show. */
+    suspend fun startDuel(username: String, metric: String, days: Int): String? {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.startDuel(it, username, metric, days) }
+        return when (r) {
+            is com.repwise.app.auth.IroncueApi.Result.Ok -> { loadDuels(); null }
+            is com.repwise.app.auth.IroncueApi.Result.Rejected -> when (r.code) {
+                409 -> tr("You already have a duel with this person.")
+                429 -> tr("You can have 3 open duels at a time.")
+                else -> tr("This person isn't taking duels from you.")
+            }
+            else -> tr("Couldn't reach Ironcue. Try again.")
+        }
+    }
+    fun answerDuel(id: String, action: String) = viewModelScope.launch {
+        withAccount { com.repwise.app.auth.IroncueApi.answerDuel(it, id, action) }
+        loadDuels()
+    }
+    fun setDuelMode(mode: String) = viewModelScope.launch {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.setDuelMode(it, mode) }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _duels.value = (_duels.value ?: com.repwise.app.auth.IroncueApi.Duels(emptyList(), mode)).copy(setting = mode)
+    }
+    suspend fun createOwnChallenge(title: String, metric: String, target: Int, days: Int): String? {
+        val r = withAccount { com.repwise.app.auth.IroncueApi.createOwn(it, title, metric, target, days) }
+        return when (r) {
+            is com.repwise.app.auth.IroncueApi.Result.Ok -> { loadOwnChallenges(); null }
+            is com.repwise.app.auth.IroncueApi.Result.Rejected -> when (r.code) {
+                403 -> tr("Make a public profile first.")
+                429 -> tr("You can run 3 challenges at a time.")
+                else -> tr("Check the name (no links or bad words) and the goal.")
+            }
+            else -> tr("Couldn't reach Ironcue. Try again.")
+        }
+    }
+    fun joinOwnChallenge(id: String, on: Boolean) = viewModelScope.launch {
+        withAccount { com.repwise.app.auth.IroncueApi.joinOwn(it, id, on) }
+        loadOwnChallenges()
+    }
+    fun deleteOwnChallenge(id: String) = viewModelScope.launch {
+        withAccount { com.repwise.app.auth.IroncueApi.deleteOwn(it, id) }
+        loadOwnChallenges()
+    }
+
+    /** Workouts and sets that count for competitions, done at or after [since]. */
+    fun countsSince(since: Long, all: List<com.repwise.app.data.SetWithDate> = completedRows.value): Map<String, Int> {
+        val counted = countedIds
+        val rows = all.filter { it.startedAt >= since && it.set.reps > 0 && (counted == null || it.set.workoutId in counted) }
+        return mapOf("workouts" to rows.map { it.set.workoutId }.distinct().size, "sets" to rows.size)
+    }
     private var lastStatsSync = 0L
 
     private fun monthKey(t: Long = System.currentTimeMillis()): String =
@@ -1003,6 +1074,10 @@ class MainViewModel(
         countedIds = competitionIds(rowsNow)
         val progress = monthProgress(rowsNow)
         val joined = challenges?.list.orEmpty().filter { it.joined }.associate { it.id to (progress[it.kind] ?: 0) }
+        val duelProgress = _duels.value?.list.orEmpty().filter { it.status == "active" && it.startsAt != null }
+            .associate { it.id to (countsSince(it.startsAt!!, rowsNow)[it.metric] ?: 0) }
+        val ownProgress = _own.value.orEmpty().filter { it.joined && it.endsAt > now }
+            .associate { it.id to (countsSince(it.startsAt, rowsNow)[it.metric] ?: 0) }
         val stats = if (profile?.public == true) {
             val logged = RepWiseRepository.toLogged(rowsNow)
             // Only workouts that count for competitions: logged live, 10+ minutes, sets that fit the time, 2 a day at most.
@@ -1023,9 +1098,15 @@ class MainViewModel(
                 .put("experience", experience().name.lowercase())
                 .put("improvePct", improve ?: org.json.JSONObject.NULL)
                 .put("programId", activeProgram.value?.id ?: org.json.JSONObject.NULL)
+                .put("musclesWeek", org.json.JSONObject().apply {
+                    // This week's sets per muscle group, for the you-vs-friend radar.
+                    val monday = com.repwise.app.engine.Radar.mondayOf(now)
+                    com.repwise.app.engine.Radar.counts(logged.filter { it.workoutId in counted }, exercises.value.associate { it.id to it.muscle }, monday, monday + 7 * 86_400_000L)
+                        .forEach { (g, n) -> put(g.name.lowercase(), n.coerceIn(0, 80)) }
+                })
         } else null
-        if (stats == null && joined.isEmpty()) return@launch
-        withAccount { com.repwise.app.auth.IroncueApi.putStats(it, stats, joined) }
+        if (stats == null && joined.isEmpty() && duelProgress.isEmpty() && ownProgress.isEmpty()) return@launch
+        withAccount { com.repwise.app.auth.IroncueApi.putStats(it, stats, joined, duelProgress, ownProgress) }
     }
 
     /** The heaviest set last time you did this exercise (weight kg, reps), for the typo check. */

@@ -4,7 +4,7 @@ package com.repwise.app.engine
 
 internal object I18nTables {
     val fr: Map<String, String> by lazy {
-        HashMap<String, String>(6194).apply { fr0(this); fr1(this); fr2(this); fr3(this); fr4(this); fr5(this); fr6(this); fr7(this); fr8(this); fr9(this); fr10(this); fr11(this); fr12(this); fr13(this); fr14(this); fr15(this); fr16(this); fr17(this); fr18(this); fr19(this); fr20(this); fr21(this); fr22(this); fr23(this); fr24(this); fr25(this); }
+        HashMap<String, String>(6192).apply { fr0(this); fr1(this); fr2(this); fr3(this); fr4(this); fr5(this); fr6(this); fr7(this); fr8(this); fr9(this); fr10(this); fr11(this); fr12(this); fr13(this); fr14(this); fr15(this); fr16(this); fr17(this); fr18(this); fr19(this); fr20(this); fr21(this); fr22(this); fr23(this); fr24(this); fr25(this); }
     }
     private fun fr0(m: HashMap<String, String>) {
         m["  ·  {0} left"] = "  ·  {0} en réserve"
@@ -1520,7 +1520,6 @@ internal object I18nTables {
         m["Muscle"] = "Muscle"
         m["Muscle Builder"] = "Prise de muscle"
         m["Muscle balance"] = "Équilibre musculaire"
-        m["Muscle bar"] = "Barre des muscles"
         m["Muscle chart"] = "Graphique des muscles"
         m["Muscle soreness a day or two after training is normal, especially after new exercises or a break, and fades as you adapt. "] = "Les courbatures un jour ou deux après l'entraînement sont normales, surtout après de nouveaux exercices ou une pause, et diminuent à mesure que tu t'adaptes. "
         m["Muscles"] = "Muscles"
@@ -1591,9 +1590,9 @@ internal object I18nTables {
         m["No sets this week yet"] = "Aucune série cette semaine"
         m["No shared routines found."] = "Aucune routine partagée trouvée."
         m["No thanks"] = "Non merci"
+        m["No weight"] = "Sans poids"
     }
     private fun fr13(m: HashMap<String, String>) {
-        m["No weight"] = "Sans poids"
         m["No workout yet today"] = "Pas encore d'entraînement aujourd'hui"
         m["No workouts logged this week. A short session on Monday gets you going again."] = "Aucune séance cette semaine. Une courte séance lundi te remettra en route."
         m["No workouts this month yet."] = "Aucun entraînement ce mois-ci pour l'instant."
@@ -1713,9 +1712,9 @@ internal object I18nTables {
         m["Picked by {0}"] = "Choisi par {0}"
         m["Pike Push-Up"] = "Pompes piquées"
         m["Pin to profile"] = "Épingler au profil"
+        m["Place your whole foot on the box"] = "Pose tout le pied sur la box"
     }
     private fun fr14(m: HashMap<String, String>) {
-        m["Place your whole foot on the box"] = "Pose tout le pied sur la box"
         m["Plank"] = "Gainage"
         m["Planned by my AI coach · Ironcue"] = "Planifié par mon coach IA · Ironcue"
         m["Planned by my coach in Ironcue"] = "Planifié par mon coach dans Ironcue"
@@ -1835,9 +1834,9 @@ internal object I18nTables {
         m["Pull-Up"] = "Traction"
         m["Pulling behind the neck or leaning far back."] = "Tirer derrière la nuque ou se pencher loin vers l'arrière."
         m["Pulling down to the chest like a row."] = "Tirer vers la poitrine comme un rowing."
+        m["Pulling higher than is comfortable for your shoulders."] = "Tirer plus haut que ce qui est confortable pour les épaules."
     }
     private fun fr15(m: HashMap<String, String>) {
-        m["Pulling higher than is comfortable for your shoulders."] = "Tirer plus haut que ce qui est confortable pour les épaules."
         m["Pulling on your neck with your hands."] = "Tirer sur la nuque avec les mains."
         m["Pulling the rope with your arms."] = "Tirer la corde avec les bras."
         m["Pulling with the arms or sitting back on the heels."] = "Tirer avec les bras ou s'asseoir sur les talons."
@@ -1957,9 +1956,9 @@ internal object I18nTables {
         m["Return slowly"] = "Reviens lentement"
         m["Return slowly and alternate"] = "Reviens lentement et alterne"
         m["Return slowly until the cables cross"] = "Reviens lentement jusqu'à croiser les câbles"
+        m["Return slowly until your hands are by your chest"] = "Reviens lentement jusqu'à avoir les mains près de la poitrine"
     }
     private fun fr16(m: HashMap<String, String>) {
-        m["Return slowly until your hands are by your chest"] = "Reviens lentement jusqu'à avoir les mains près de la poitrine"
         m["Return slowly, then switch arms"] = "Reviens lentement, puis change de bras"
         m["Return the bar to the floor each rep"] = "Repose la barre au sol à chaque répétition"
         m["Return under control"] = "Reviens en contrôlant"
@@ -2079,9 +2078,9 @@ internal object I18nTables {
         m["Set {0}, {1}{2}"] = "Série {0}, {1}{2}"
         m["Set {0}: {1}"] = "Série {0} : {1}"
         m["Sets"] = "Séries"
+        m["Sets of 5"] = "Séries de 5"
     }
     private fun fr17(m: HashMap<String, String>) {
-        m["Sets of 5"] = "Séries de 5"
         m["Sets per muscle, last 7 days"] = "Séries par muscle, 7 derniers jours"
         m["Setting the bench so the bar lands on your neck or stomach."] = "Placer le banc de façon que la barre arrive sur le cou ou le ventre."
         m["Setting the bench too steep, which turns it into a shoulder press."] = "Banc trop incliné, ce qui en fait un développé épaules."
@@ -2201,9 +2200,9 @@ internal object I18nTables {
         m["Sit with your armpits snug against the top of the pad, upper arms flat."] = "Assieds-toi aisselles bien contre le haut du pupitre, bras à plat."
         m["Sit with your back flat on the pad and feet shoulder-width on the plate."] = "Assieds-toi le dos plaqué au dossier, pieds largeur d'épaules sur la plaque."
         m["Sit with your shoulders lined up with the machine's pivots and arms against the pads."] = "Assieds-toi épaules alignées avec les axes de la machine, bras contre les coussins."
+        m["Sit with your upper arms on the pad and elbows lined up with the pivot."] = "Assieds-toi, bras sur le coussin, coudes alignés avec l'axe."
     }
     private fun fr18(m: HashMap<String, String>) {
-        m["Sit with your upper arms on the pad and elbows lined up with the pivot."] = "Assieds-toi, bras sur le coussin, coudes alignés avec l'axe."
         m["Sit with your upper back on the pad and the belt or pad across your hips."] = "Assieds-toi, haut du dos sur le coussin, ceinture ou coussin sur les hanches."
         m["Sit-Ups"] = "Redressements assis"
         m["Sitting up with heavy dumbbells without help."] = "Se relever avec des haltères lourds sans aide."
@@ -2323,9 +2322,9 @@ internal object I18nTables {
         m["Start the pull by drawing shoulder blades back"] = "Commence le tirage en ramenant les omoplates"
         m["Start today"] = "Début aujourd'hui"
         m["Start training"] = "Commencer"
+        m["Start training together"] = "S’entraîner ensemble"
     }
     private fun fr19(m: HashMap<String, String>) {
-        m["Start training together"] = "S’entraîner ensemble"
         m["Start with a small load"] = "Commence avec une petite charge"
         m["Start workout"] = "Commencer la séance"
         m["Start {0}-day free trial"] = "Commencer l'essai gratuit de {0} jours"
@@ -2445,9 +2444,9 @@ internal object I18nTables {
         m["Tap an exercise to see why I picked it, or to tell me it's too heavy or too light."] = "Touche un exercice pour voir pourquoi je l'ai choisi, ou pour me dire s'il est trop lourd ou trop léger."
         m["Tap to ask to join them."] = "Touche pour demander à te joindre."
         m["Tap to join live"] = "Touche pour rejoindre en direct"
+        m["Tap to start training together."] = "Touche pour commencer à vous entraîner ensemble."
     }
     private fun fr20(m: HashMap<String, String>) {
-        m["Tap to start training together."] = "Touche pour commencer à vous entraîner ensemble."
         m["Target"] = "Objectif"
         m["Target estimated max ({0})"] = "Max estimé visé ({0})"
         m["Target ≈ {0} hard sets per muscle per week for your goal."] = "Cible ≈ {0} séries difficiles par muscle par semaine pour ton objectif."
@@ -2567,9 +2566,9 @@ internal object I18nTables {
         m["Training calendar"] = "Calendrier d'entraînement"
         m["Training crews of up to 6 (members join free)"] = "Équipes d'entraînement jusqu'à 6 (les membres rejoignent gratuitement)"
         m["Training days"] = "Jours d’entraînement"
+        m["Training days per week: {0}"] = "Jours d'entraînement par semaine : {0}"
     }
     private fun fr21(m: HashMap<String, String>) {
-        m["Training days per week: {0}"] = "Jours d'entraînement par semaine : {0}"
         m["Training live with friends on Ironcue, wherever we are."] = "On s'entraîne en direct entre amis sur Ironcue, où qu'on soit."
         m["Training now"] = "En train de s'entraîner"
         m["Training now: {0}"] = "En train de s'entraîner : {0}"
@@ -2689,9 +2688,9 @@ internal object I18nTables {
         m["Weekly goal"] = "Objectif hebdomadaire"
         m["Weekly goal reached. Anything extra is a bonus."] = "Objectif de la semaine atteint. Le reste, c'est du bonus."
         m["Weekly recap"] = "Bilan de la semaine"
+        m["Weekly sets per muscle"] = "Séries par muscle chaque semaine"
     }
     private fun fr22(m: HashMap<String, String>) {
-        m["Weekly sets per muscle"] = "Séries par muscle chaque semaine"
         m["Weekly tips and news from Ironcue"] = "Conseils hebdomadaires et nouvelles d'Ironcue"
         m["Weekly tips and news from the Ironcue team."] = "Conseils hebdomadaires et nouvelles de l'équipe Ironcue."
         m["Weekly tips post themselves once a week. Pin a post from your profile page."] = "Les conseils se publient seuls une fois par semaine. Épingle une publication depuis ta page de profil."
@@ -2811,9 +2810,9 @@ internal object I18nTables {
         m["You're founding member #{0}"] = "Tu es membre fondateur #{0}"
         m["You're founding member #{0}. Thank you for being here from the start!"] = "Tu es membre fondateur nº {0}. Merci d'être là depuis le début!"
         m["You're in. Next: {0}"] = "Tu en fais partie. Ensuite : {0}"
+        m["You're in. Week {0} of {1} · next: {2}"] = "Tu en fais partie. Semaine {0} sur {1} · ensuite : {2}"
     }
     private fun fr23(m: HashMap<String, String>) {
-        m["You're in. Week {0} of {1} · next: {2}"] = "Tu en fais partie. Semaine {0} sur {1} · ensuite : {2}"
         m["You're not on the boards. Turn on \"Show me on boards\" in your profile to join."] = "Tu n’es pas dans les classements. Active « M’afficher dans les classements » dans ton profil pour participer."
         m["You're offline. Try again when you're connected."] = "Tu es hors ligne. Réessaie une fois connecté."
         m["You're on this program"] = "Tu suis ce programme"
@@ -2933,9 +2932,9 @@ internal object I18nTables {
         m["month"] = "mois"
         m["monthly challenge"] = "défi du mois"
         m["no equipment"] = "sans matériel"
+        m["of breath: stop and call your local emergency number."] = "le souffle : arrête et compose le numéro d'urgence local."
     }
     private fun fr24(m: HashMap<String, String>) {
-        m["of breath: stop and call your local emergency number."] = "le souffle : arrête et compose le numéro d'urgence local."
         m["on exercise {0} of {1}"] = "à l'exercice {0} sur {1}"
         m["one muscle group a day"] = "un groupe musculaire par jour"
         m["ongoing"] = "en continu"
@@ -3055,9 +3054,9 @@ internal object I18nTables {
         m["{0} of {1} workouts and {2} sets this week. Open Progress to see the shape of your week and share it."] = "{0} séances sur {1} et {2} séries cette semaine. Ouvre Progrès pour voir le profil de ta semaine et le partager."
         m["{0} of {1} workouts this week"] = "{0} séance(s) sur {1} cette semaine"
         m["{0} of {1} workouts. Each needs 20+ minutes and 6+ sets, on different days."] = "{0} séance(s) sur {1}. Chacune doit durer 20 min minimum avec 6 séries minimum, sur des jours différents."
+        m["{0} of {1} · {2} joined"] = "{0} sur {1} · {2} inscrits"
     }
     private fun fr25(m: HashMap<String, String>) {
-        m["{0} of {1} · {2} joined"] = "{0} sur {1} · {2} inscrits"
         m["{0} or {1} days"] = "{0} ou {1} jours"
         m["{0} people you follow are in it."] = "{0} personnes que tu suis y participent."
         m["{0} per hand"] = "{0} par main"
@@ -3156,7 +3155,7 @@ internal object I18nTables {
         m["🎉 New records and badges!"] = "🎉 Nouveaux records et badges !"
     }
     val es: Map<String, String> by lazy {
-        HashMap<String, String>(6194).apply { es0(this); es1(this); es2(this); es3(this); es4(this); es5(this); es6(this); es7(this); es8(this); es9(this); es10(this); es11(this); es12(this); es13(this); es14(this); es15(this); es16(this); es17(this); es18(this); es19(this); es20(this); es21(this); es22(this); es23(this); es24(this); es25(this); }
+        HashMap<String, String>(6192).apply { es0(this); es1(this); es2(this); es3(this); es4(this); es5(this); es6(this); es7(this); es8(this); es9(this); es10(this); es11(this); es12(this); es13(this); es14(this); es15(this); es16(this); es17(this); es18(this); es19(this); es20(this); es21(this); es22(this); es23(this); es24(this); es25(this); }
     }
     private fun es0(m: HashMap<String, String>) {
         m["  ·  {0} left"] = "  ·  {0} en reserva"
@@ -4672,7 +4671,6 @@ internal object I18nTables {
         m["Muscle"] = "Músculo"
         m["Muscle Builder"] = "Ganar músculo"
         m["Muscle balance"] = "Equilibrio muscular"
-        m["Muscle bar"] = "Barra de músculos"
         m["Muscle chart"] = "Gráfico de músculos"
         m["Muscle soreness a day or two after training is normal, especially after new exercises or a break, and fades as you adapt. "] = "Las agujetas uno o dos días después de entrenar son normales, sobre todo tras ejercicios nuevos o un descanso, y desaparecen a medida que te adaptas. "
         m["Muscles"] = "Músculos"
@@ -4743,9 +4741,9 @@ internal object I18nTables {
         m["No sets this week yet"] = "Aún no hay series esta semana"
         m["No shared routines found."] = "No se encontraron rutinas compartidas."
         m["No thanks"] = "No, gracias"
+        m["No weight"] = "Sin peso"
     }
     private fun es13(m: HashMap<String, String>) {
-        m["No weight"] = "Sin peso"
         m["No workout yet today"] = "Aún no hay entrenamiento hoy"
         m["No workouts logged this week. A short session on Monday gets you going again."] = "No hay entrenamientos esta semana. Una sesión corta el lunes te pondrá en marcha."
         m["No workouts this month yet."] = "Aún no hay entrenamientos este mes."
@@ -4865,9 +4863,9 @@ internal object I18nTables {
         m["Picked by {0}"] = "Elegido por {0}"
         m["Pike Push-Up"] = "Flexiones pike"
         m["Pin to profile"] = "Fijar en el perfil"
+        m["Place your whole foot on the box"] = "Apoya todo el pie en el cajón"
     }
     private fun es14(m: HashMap<String, String>) {
-        m["Place your whole foot on the box"] = "Apoya todo el pie en el cajón"
         m["Plank"] = "Plancha"
         m["Planned by my AI coach · Ironcue"] = "Planificado por mi entrenador con IA · Ironcue"
         m["Planned by my coach in Ironcue"] = "Planificado por mi coach en Ironcue"
@@ -4987,9 +4985,9 @@ internal object I18nTables {
         m["Pull-Up"] = "Dominada"
         m["Pulling behind the neck or leaning far back."] = "Tirar por detrás de la nuca o echarse muy atrás."
         m["Pulling down to the chest like a row."] = "Tirar hacia el pecho como un remo."
+        m["Pulling higher than is comfortable for your shoulders."] = "Tirar más alto de lo que es cómodo para los hombros."
     }
     private fun es15(m: HashMap<String, String>) {
-        m["Pulling higher than is comfortable for your shoulders."] = "Tirar más alto de lo que es cómodo para los hombros."
         m["Pulling on your neck with your hands."] = "Tirar del cuello con las manos."
         m["Pulling the rope with your arms."] = "Tirar de la cuerda con los brazos."
         m["Pulling with the arms or sitting back on the heels."] = "Tirar con los brazos o sentarse sobre los talones."
@@ -5109,9 +5107,9 @@ internal object I18nTables {
         m["Return slowly"] = "Vuelve despacio"
         m["Return slowly and alternate"] = "Vuelve despacio y alterna"
         m["Return slowly until the cables cross"] = "Vuelve despacio hasta cruzar los cables"
+        m["Return slowly until your hands are by your chest"] = "Vuelve despacio hasta tener las manos junto al pecho"
     }
     private fun es16(m: HashMap<String, String>) {
-        m["Return slowly until your hands are by your chest"] = "Vuelve despacio hasta tener las manos junto al pecho"
         m["Return slowly, then switch arms"] = "Vuelve despacio y cambia de brazo"
         m["Return the bar to the floor each rep"] = "Devuelve la barra al suelo en cada repetición"
         m["Return under control"] = "Vuelve con control"
@@ -5231,9 +5229,9 @@ internal object I18nTables {
         m["Set {0}, {1}{2}"] = "Serie {0}, {1}{2}"
         m["Set {0}: {1}"] = "Serie {0}: {1}"
         m["Sets"] = "Series"
+        m["Sets of 5"] = "Series de 5"
     }
     private fun es17(m: HashMap<String, String>) {
-        m["Sets of 5"] = "Series de 5"
         m["Sets per muscle, last 7 days"] = "Series por músculo, últimos 7 días"
         m["Setting the bench so the bar lands on your neck or stomach."] = "Colocar el banco de forma que la barra baje al cuello o al abdomen."
         m["Setting the bench too steep, which turns it into a shoulder press."] = "Banco demasiado inclinado, que lo convierte en un press de hombros."
@@ -5353,9 +5351,9 @@ internal object I18nTables {
         m["Sit with your armpits snug against the top of the pad, upper arms flat."] = "Siéntate con las axilas pegadas al borde de la almohadilla y los brazos apoyados."
         m["Sit with your back flat on the pad and feet shoulder-width on the plate."] = "Siéntate con la espalda apoyada y los pies al ancho de hombros sobre la placa."
         m["Sit with your shoulders lined up with the machine's pivots and arms against the pads."] = "Siéntate con los hombros alineados con los ejes de la máquina y los brazos contra las almohadillas."
+        m["Sit with your upper arms on the pad and elbows lined up with the pivot."] = "Siéntate con los brazos en la almohadilla y los codos alineados con el eje."
     }
     private fun es18(m: HashMap<String, String>) {
-        m["Sit with your upper arms on the pad and elbows lined up with the pivot."] = "Siéntate con los brazos en la almohadilla y los codos alineados con el eje."
         m["Sit with your upper back on the pad and the belt or pad across your hips."] = "Siéntate con la parte alta de la espalda en la almohadilla y el cinturón o almohadilla sobre la cadera."
         m["Sit-Ups"] = "Abdominales completos"
         m["Sitting up with heavy dumbbells without help."] = "Incorporarte con mancuernas pesadas sin ayuda."
@@ -5475,9 +5473,9 @@ internal object I18nTables {
         m["Start the pull by drawing shoulder blades back"] = "Empieza el tirón juntando las escápulas"
         m["Start today"] = "Empieza hoy"
         m["Start training"] = "Empezar a entrenar"
+        m["Start training together"] = "Entrenar juntos"
     }
     private fun es19(m: HashMap<String, String>) {
-        m["Start training together"] = "Entrenar juntos"
         m["Start with a small load"] = "Empieza con poco peso"
         m["Start workout"] = "Empezar entrenamiento"
         m["Start {0}-day free trial"] = "Empezar prueba gratis de {0} días"
@@ -5597,9 +5595,9 @@ internal object I18nTables {
         m["Tap an exercise to see why I picked it, or to tell me it's too heavy or too light."] = "Toca un ejercicio para ver por qué lo elegí, o para decirme si es demasiado pesado o ligero."
         m["Tap to ask to join them."] = "Toca para pedir unirte."
         m["Tap to join live"] = "Toca para unirte en directo"
+        m["Tap to start training together."] = "Toca para empezar a entrenar juntos."
     }
     private fun es20(m: HashMap<String, String>) {
-        m["Tap to start training together."] = "Toca para empezar a entrenar juntos."
         m["Target"] = "Objetivo"
         m["Target estimated max ({0})"] = "Máximo estimado objetivo ({0})"
         m["Target ≈ {0} hard sets per muscle per week for your goal."] = "Objetivo ≈ {0} series duras por músculo a la semana para tu meta."
@@ -5719,9 +5717,9 @@ internal object I18nTables {
         m["Training calendar"] = "Calendario de entrenamiento"
         m["Training crews of up to 6 (members join free)"] = "Equipos de entrenamiento de hasta 6 (los miembros se unen gratis)"
         m["Training days"] = "Días de entrenamiento"
+        m["Training days per week: {0}"] = "Días de entrenamiento por semana: {0}"
     }
     private fun es21(m: HashMap<String, String>) {
-        m["Training days per week: {0}"] = "Días de entrenamiento por semana: {0}"
         m["Training live with friends on Ironcue, wherever we are."] = "Entrenando en directo con amigos en Ironcue, estemos donde estemos."
         m["Training now"] = "Entrenando ahora"
         m["Training now: {0}"] = "Entrenando ahora: {0}"
@@ -5841,9 +5839,9 @@ internal object I18nTables {
         m["Weekly goal"] = "Objetivo semanal"
         m["Weekly goal reached. Anything extra is a bonus."] = "Objetivo semanal cumplido. Lo que hagas de más es un extra."
         m["Weekly recap"] = "Resumen semanal"
+        m["Weekly sets per muscle"] = "Series semanales por músculo"
     }
     private fun es22(m: HashMap<String, String>) {
-        m["Weekly sets per muscle"] = "Series semanales por músculo"
         m["Weekly tips and news from Ironcue"] = "Consejos semanales y novedades de Ironcue"
         m["Weekly tips and news from the Ironcue team."] = "Consejos semanales y novedades del equipo de Ironcue."
         m["Weekly tips post themselves once a week. Pin a post from your profile page."] = "Los consejos se publican solos una vez por semana. Fija una publicación desde tu página de perfil."
@@ -5963,9 +5961,9 @@ internal object I18nTables {
         m["You're founding member #{0}"] = "Eres miembro fundador #{0}"
         m["You're founding member #{0}. Thank you for being here from the start!"] = "Eres miembro fundador n.º {0}. ¡Gracias por estar aquí desde el principio!"
         m["You're in. Next: {0}"] = "Ya estás dentro. Siguiente: {0}"
+        m["You're in. Week {0} of {1} · next: {2}"] = "Ya estás dentro. Semana {0} de {1} · siguiente: {2}"
     }
     private fun es23(m: HashMap<String, String>) {
-        m["You're in. Week {0} of {1} · next: {2}"] = "Ya estás dentro. Semana {0} de {1} · siguiente: {2}"
         m["You're not on the boards. Turn on \"Show me on boards\" in your profile to join."] = "No apareces en las clasificaciones. Activa \"Aparecer en las clasificaciones\" en tu perfil para participar."
         m["You're offline. Try again when you're connected."] = "Estás sin conexión. Inténtalo cuando estés conectado."
         m["You're on this program"] = "Sigues este programa"
@@ -6085,9 +6083,9 @@ internal object I18nTables {
         m["month"] = "mes"
         m["monthly challenge"] = "reto del mes"
         m["no equipment"] = "sin equipo"
+        m["of breath: stop and call your local emergency number."] = "falta de aire: detente y llama al número de emergencias local."
     }
     private fun es24(m: HashMap<String, String>) {
-        m["of breath: stop and call your local emergency number."] = "falta de aire: detente y llama al número de emergencias local."
         m["on exercise {0} of {1}"] = "en el ejercicio {0} de {1}"
         m["one muscle group a day"] = "un grupo muscular por día"
         m["ongoing"] = "continuo"
@@ -6207,9 +6205,9 @@ internal object I18nTables {
         m["{0} of {1} workouts and {2} sets this week. Open Progress to see the shape of your week and share it."] = "{0} de {1} entrenamientos y {2} series esta semana. Abre Progreso para ver la forma de tu semana y compartirla."
         m["{0} of {1} workouts this week"] = "{0} de {1} entrenamientos esta semana"
         m["{0} of {1} workouts. Each needs 20+ minutes and 6+ sets, on different days."] = "{0} de {1} entrenamientos. Cada uno necesita 20+ minutos y 6+ series, en días distintos."
+        m["{0} of {1} · {2} joined"] = "{0} de {1} · {2} unidos"
     }
     private fun es25(m: HashMap<String, String>) {
-        m["{0} of {1} · {2} joined"] = "{0} de {1} · {2} unidos"
         m["{0} or {1} days"] = "{0} o {1} días"
         m["{0} people you follow are in it."] = "{0} personas a las que sigues participan."
         m["{0} per hand"] = "{0} por mano"

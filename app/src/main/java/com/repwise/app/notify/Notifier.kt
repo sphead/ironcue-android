@@ -246,7 +246,7 @@ object Notifier {
                 schedule(ctx)
                 Quad(ID_RECAP, CH_RECAP, tr("Your week in Ironcue"),
                     if (done == 0) tr("No workouts logged this week. A short session on Monday gets you going again.")
-                    else tr("{0} of {1} workouts and {2} sets this week. Open Progress to see your muscle balance.", done, target, if (sameWeek) p.getInt("goal_sets", 0) else 0))
+                    else tr("{0} of {1} workouts and {2} sets this week. Open Progress to see the shape of your week and share it.", done, target, if (sameWeek) p.getInt("goal_sets", 0) else 0))
             }
             "plan" -> {
                 schedule(ctx) // next Monday

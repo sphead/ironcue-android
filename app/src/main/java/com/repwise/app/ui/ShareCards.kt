@@ -148,6 +148,42 @@ object ShareCards {
         return k.bmp
     }
 
+    /** "My week": this week's muscle shape over last week and the target (the Sunday recap). */
+    fun week(context: Context, now: List<Float>, last: List<Float>, target: List<Float>, sets: Int): Bitmap {
+        val k = begin(context)
+        val c = k.canvas
+        centered(k, tr("MY WEEK"), 470f, 46f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, tr("{0} sets", sets), 590f, 110f, k.numbers)
+        val cx = W / 2f; val cy = 1030f; val r = 330f
+        val n = com.repwise.app.engine.Radar.axes.size
+        fun pt(i: Int, v: Float): Pair<Float, Float> {
+            val a = -Math.PI / 2 + i * 2 * Math.PI / n
+            return (cx + r * v * kotlin.math.cos(a)).toFloat() to (cy + r * v * kotlin.math.sin(a)).toFloat()
+        }
+        fun path(vs: List<Float>) = android.graphics.Path().apply {
+            vs.forEachIndexed { i, v -> val (x, y) = pt(i, v.coerceIn(0f, 1f)); if (i == 0) moveTo(x, y) else lineTo(x, y) }; close()
+        }
+        val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FFFFFF; style = Paint.Style.STROKE; strokeWidth = 3f }
+        listOf(0.33f, 0.66f, 1f).forEach { c.drawPath(path(List(n) { _ -> it }), grid) }
+        for (i in 0 until n) { val (x, y) = pt(i, 1f); c.drawLine(cx, cy, x, y, grid) }
+        c.drawPath(path(target), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCCFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 4f
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(18f, 14f), 0f)
+        })
+        c.drawPath(path(last), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF9A8D4.toInt(); style = Paint.Style.STROKE; strokeWidth = 6f })
+        c.drawPath(path(now), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF; style = Paint.Style.FILL })
+        c.drawPath(path(now), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 8f; strokeJoin = Paint.Join.ROUND })
+        val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; typeface = k.heavy; textSize = 40f }
+        com.repwise.app.engine.Radar.axes.forEachIndexed { i, g ->
+            val (x, y) = pt(i, 1.2f)
+            lp.textAlign = when { kotlin.math.abs(x - cx) < 4 -> Paint.Align.CENTER; x > cx -> Paint.Align.LEFT; else -> Paint.Align.RIGHT }
+            c.drawText(g.label, x, y + 14f, lp)
+        }
+        centered(k, tr("White: this week · pink: last week · dashed: target"), 1530f, 38f, k.regular, 0xFFDBE6FF.toInt())
+        footer(k)
+        return k.bmp
+    }
+
     /** Opens the share sheet with the card. */
     fun share(context: Context, bmp: Bitmap, fileName: String, chooserTitle: String) {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }

@@ -88,7 +88,7 @@ fun GoalRing(progress: Float, size: Dp, thickness: Dp, track: Color, color: Colo
 
 /** Stats card: share of sets per muscle group. Last 7 days is free; 30 and 90 days are Pro. */
 @Composable
-fun MuscleBalanceCard(sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, pro: Boolean, onOpenPro: () -> Unit) {
+fun MuscleBalanceCard(sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, pro: Boolean, onOpenPro: () -> Unit, daysPerWeek: Int = 3) {
     var days by rememberSaveable { mutableIntStateOf(7) }
     val now = remember(sets) { System.currentTimeMillis() }
     val b = remember(sets, muscleOf, days) { MuscleBalance.compute(sets, muscleOf, days, now) }
@@ -136,6 +136,37 @@ fun MuscleBalanceCard(sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, pro: B
                     Text(it, style = MaterialTheme.typography.bodySmall, color = if (b.lagging != null) Brand.BlueInk else Brand.Muted)
                 }
             }
+            WeekRadar(sets, muscleOf, daysPerWeek, now)
         }
+    }
+}
+
+/** This week's shape against your target and last week, with a share button (the Sunday recap). */
+@Composable
+fun WeekRadar(sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, daysPerWeek: Int, now: Long) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val weekStart = remember(now) { com.repwise.app.engine.Radar.mondayOf(now) }
+    val thisWeek = remember(sets, muscleOf, weekStart) { com.repwise.app.engine.Radar.counts(sets, muscleOf, weekStart, weekStart + 7 * 86_400_000L) }
+    val lastWeek = remember(sets, muscleOf, weekStart) { com.repwise.app.engine.Radar.counts(sets, muscleOf, weekStart - 7 * 86_400_000L, weekStart) }
+    val target = remember(daysPerWeek) { com.repwise.app.engine.Radar.target(daysPerWeek) }
+    if (thisWeek.values.sum() + lastWeek.values.sum() == 0) return
+    val (now0, last0, tgt) = com.repwise.app.engine.Radar.scaled(thisWeek, lastWeek, target)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr("This week's shape"), style = MaterialTheme.typography.titleSmall)
+        RadarChart(
+            listOf(
+                RadarSeries(tgt, Brand.Muted, dashed = true),
+                RadarSeries(last0, Color(0xFFF472B6), filled = false),
+                RadarSeries(now0, Brand.Blue),
+            ),
+            size = 220.dp,
+            description = com.repwise.app.engine.Radar.axes.joinToString { "${it.label} ${thisWeek[it] ?: 0} / ${target[it] ?: 0}" },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        RadarKey(listOf(Brand.Blue to tr("This week"), Color(0xFFF472B6) to tr("Last week"), Brand.Muted to tr("Target")))
+        Text(com.repwise.app.engine.Radar.compareLine(thisWeek, lastWeek), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        androidx.compose.material3.TextButton(onClick = {
+            ShareCards.share(ctx, ShareCards.week(ctx, now0, last0, tgt, thisWeek.values.sum()), "ironcue-week.png", tr("Share my week"))
+        }) { Text(tr("Share my week")) }
     }
 }

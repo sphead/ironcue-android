@@ -50,6 +50,16 @@ object BodyMap {
             "busy_week" to all(1) + mapOf(BodyArea.CORE to 0),
             "arms_shoulders" to all(0) + mapOf(BodyArea.SHOULDERS to 2, BodyArea.ARMS to 2, BodyArea.ARMS_BACK to 2, BodyArea.CHEST to 1, BodyArea.UPPER_BACK to 1),
             "comeback" to all(1),
+            "no_equipment" to all(1),
+            "machine_start" to all(1),
+            "power_base" to all(1) + mapOf(BodyArea.LEGS to 2, BodyArea.BACK to 2, BodyArea.CHEST to 2, BodyArea.SHOULDERS to 2, BodyArea.CALVES to 0),
+            "full_body_plus" to full,
+            "five_day_split" to full,
+            "upper_body_builder" to all(1) + mapOf(BodyArea.SHOULDERS to 2, BodyArea.ARMS to 2, BodyArea.ARMS_BACK to 2, BodyArea.CHEST to 2, BodyArea.UPPER_BACK to 2, BodyArea.BACK to 2),
+            "back_posture" to all(0) + mapOf(BodyArea.UPPER_BACK to 2, BodyArea.BACK to 2, BodyArea.CORE to 2, BodyArea.SHOULDERS to 1),
+            "runner_strength" to all(0) + mapOf(BodyArea.LEGS to 2, BodyArea.GLUTES to 2, BodyArea.LEGS_BACK to 2, BodyArea.CALVES to 2, BodyArea.CORE to 2),
+            "easy_joints" to all(1),
+            "athletic_base" to full,
         )
     }
 
@@ -58,13 +68,13 @@ object BodyMap {
 
     val goals: List<ProgramGoal> = listOf(
         ProgramGoal("glutes", "Stronger glutes and legs", listOf("glute_focus")),
-        ProgramGoal("strong", "Feel strong all over", listOf("strength_foundations", "upper_lower_12")),
-        ProgramGoal("muscle", "Build muscle", listOf("push_pull_legs", "upper_lower_12")),
-        ProgramGoal("arms", "Toned arms and shoulders", listOf("arms_shoulders")),
+        ProgramGoal("strong", "Feel strong all over", listOf("strength_foundations", "upper_lower_12", "power_base", "athletic_base", "back_posture")),
+        ProgramGoal("muscle", "Build muscle", listOf("push_pull_legs", "upper_lower_12", "full_body_plus", "five_day_split")),
+        ProgramGoal("arms", "Toned arms and shoulders", listOf("arms_shoulders", "upper_body_builder")),
         ProgramGoal("lean", "Lose fat, keep muscle", listOf("lean_strong")),
-        ProgramGoal("home", "Train at home", listOf("dumbbells_only")),
-        ProgramGoal("start", "Start, or come back", listOf("first_steps", "comeback")),
-        ProgramGoal("busy", "Only 2 days a week", listOf("busy_week")),
+        ProgramGoal("home", "Train at home", listOf("dumbbells_only", "no_equipment")),
+        ProgramGoal("start", "Start, or come back", listOf("first_steps", "comeback", "machine_start", "easy_joints")),
+        ProgramGoal("busy", "Only 2 days a week", listOf("busy_week", "runner_strength")),
     )
 
     /** Show the back first when the back side holds more of the work (glutes, back of the legs). */

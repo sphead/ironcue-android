@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -130,6 +134,9 @@ fun TrophiesScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
     val best by vm.bestLifts.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<EarnedBadge?>(null) }
     val context = LocalContext.current
+    var group by remember { mutableStateOf<com.repwise.app.engine.MuscleGroup?>(null) }
+    val exs by vm.exercises.collectAsStateWithLifecycle()
+    val muscleOf = remember(exs) { exs.associate { it.id to it.muscle } }
 
     Column(Modifier.fillMaxSize()) {
         if (onBack != null) TopAppBar(
@@ -164,9 +171,49 @@ fun TrophiesScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
                     items(t.next, key = { it.def.id }) { NextBadgeRow(it) }
                 }
             }
-            item { Text(tr("YOUR BEST LIFTS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
+            item { Text(tr("RECORDS WALL · {0}", best.size), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp)) }
             if (best.isEmpty()) item { Text(tr("Your best set on every exercise shows up here."), color = Brand.Muted) }
-            items(best, key = { it.exerciseId }) { r -> BestLiftRow(r) { ShareCards.shareRecord(context, r) } }
+            else {
+                val top = com.repwise.app.engine.RecordsWall.top3(best)
+                if (top.isNotEmpty()) item(key = "top3") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        top.forEach { r ->
+                            Surface(
+                                onClick = { ShareCards.shareRecord(context, r) },
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                                color = Color(0xFF2A2312), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF5A4718)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text(r.name.uppercase(), color = Color(0xFFF5B83D), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                    Text(Units.w(r.weightKg), color = Color.White, style = com.repwise.app.ui.theme.numberStyle(24), maxLines = 1)
+                                    Text("× ${r.reps}", color = Color(0xFFA3A7AF), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "showTop") {
+                    val showTop by vm.showTopLifts.collectAsStateWithLifecycle()
+                    LaunchedEffect(best) { if (showTop) vm.setShowTopLifts(true) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Show my top 3 on my public profile"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        androidx.compose.material3.Switch(checked = showTop, onCheckedChange = { vm.setShowTopLifts(it) })
+                    }
+                }
+                item(key = "groups") {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("All")) })
+                        com.repwise.app.engine.Radar.axes.forEach { g ->
+                            androidx.compose.material3.FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g.label) })
+                        }
+                    }
+                }
+                val now = System.currentTimeMillis()
+                items(com.repwise.app.engine.RecordsWall.list(best, muscleOf, group), key = { it.exerciseId }) { r ->
+                    BestLiftRow(r, com.repwise.app.engine.RecordsWall.isNew(r, now)) { ShareCards.shareRecord(context, r) }
+                }
+            }
         }
     }
     open?.let { b -> BadgeDialog(b, onShare = { ShareCards.shareBadge(context, b) }, onDismiss = { open = null }) }
@@ -193,11 +240,11 @@ private fun progressText(p: BadgeProgress): String = when (p.def.kind) {
 }
 
 @Composable
-private fun BestLiftRow(r: BestLift, onShare: () -> Unit) {
+private fun BestLiftRow(r: BestLift, isNew: Boolean = false, onShare: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(r.name, style = MaterialTheme.typography.bodyLarge)
+                Text(if (isNew) "★ " + r.name + " · " + tr("New") else r.name, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     if (r.bodyweightOnly) tr("{0} reps · {1}", r.reps, dateText(r.at))
                     else tr("{0} × {1} · est. max {2} · {3}", Units.w(r.weightKg), r.reps, Units.w(r.bestMaxKg), dateText(r.at)),

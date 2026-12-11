@@ -164,6 +164,23 @@ class TrainingStore(context: Context) {
         get() = prefs.getString("invite_workout", null)
         set(v) { prefs.edit().putString("invite_workout", v).apply() }
 
+    /** Show your top 3 lifts on your public profile (off by default). */
+    var showTopLifts: Boolean
+        get() = prefs.getBoolean("show_top_lifts", false)
+        set(v) { prefs.edit().putBoolean("show_top_lifts", v).apply() }
+
+    /** Your own rest time per exercise (English name → seconds), set from the rest timer. */
+    fun restOverride(exercise: String): Int? = runCatching {
+        JSONObject(prefs.getString("rest_overrides", "{}")!!).optInt(exercise, 0).takeIf { it > 0 }
+    }.getOrNull()
+
+    fun setRestOverride(exercise: String, seconds: Int?) {
+        val o = runCatching { JSONObject(prefs.getString("rest_overrides", "{}")!!) }.getOrDefault(JSONObject())
+        if (seconds == null) o.remove(exercise) else o.put(exercise.take(80), seconds.coerceIn(15, 600))
+        // Keep it small: at most 300 exercises.
+        if (o.length() <= 300) prefs.edit().putString("rest_overrides", o.toString()).apply()
+    }
+
     /** "Pick 3 people to follow" was shown (once, after creating a public profile). */
     var pickToFollowShown: Boolean
         get() = prefs.getBoolean("pick_follow_shown", false)

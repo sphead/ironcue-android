@@ -162,12 +162,20 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
                 }
-                Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)) {
-                    Text(
-                        (exercise.muscle.label + " · " + info.gear.label + if (info.timed) " · " + tr("Logged in seconds") else "").uppercase(),
-                        style = MaterialTheme.typography.labelSmall, color = tabColor(tab), fontWeight = FontWeight.Bold,
+                Row(Modifier.padding(start = 18.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            (exercise.muscle.label + " · " + info.gear.label + if (info.timed) " · " + tr("Logged in seconds") else "").uppercase(),
+                            style = MaterialTheme.typography.labelSmall, color = tabColor(tab), fontWeight = FontWeight.Bold,
+                        )
+                        Text(exercise.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    // What it works, at a glance.
+                    val shape = remember(exercise.id) { com.repwise.app.engine.Radar.exercise(exercise.muscle, info.pattern) }
+                    RadarChart(
+                        listOf(RadarSeries(shape, tabColor(tab))), size = 84.dp, labels = false,
+                        description = tr("Works mostly: {0}", com.repwise.app.engine.MuscleGroup.of(exercise.muscle).label),
                     )
-                    Text(exercise.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
                 }
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Jump.entries.filter { it != Jump.NEXT || next != null }.forEach { j ->

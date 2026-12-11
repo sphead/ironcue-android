@@ -69,6 +69,9 @@ interface AppDao {
     @Query("UPDATE workouts SET finishedAt = :ts WHERE id = :id")
     suspend fun markFinished(id: Long, ts: Long)
 
+    @Query("UPDATE workouts SET startedAt = :ts WHERE id = :id AND finishedAt IS NULL")
+    suspend fun setStartedAt(id: Long, ts: Long)
+
     @Query("DELETE FROM workouts WHERE id = :id")
     suspend fun deleteWorkout(id: Long)
 
@@ -98,6 +101,9 @@ interface AppDao {
     @Query("SELECT * FROM sets WHERE workoutId = :workoutId AND exerciseOrder = :order ORDER BY setIndex")
     suspend fun setsForBlock(workoutId: Long, order: Int): List<SetEntity>
 
+    @Query("SELECT * FROM sets WHERE workoutId = :workoutId ORDER BY exerciseOrder, setIndex")
+    suspend fun setsOfWorkout(workoutId: Long): List<SetEntity>
+
     @Query("SELECT MAX(exerciseOrder) FROM sets WHERE workoutId = :workoutId")
     suspend fun maxOrder(workoutId: Long): Int?
 
@@ -114,7 +120,7 @@ interface AppDao {
         """
         SELECT sets.*, workouts.startedAt AS startedAt FROM sets
         INNER JOIN workouts ON sets.workoutId = workouts.id
-        WHERE workouts.finishedAt IS NOT NULL AND sets.completed = 1
+        WHERE workouts.finishedAt IS NOT NULL AND sets.completed = 1 AND sets.dropSet = 0
         ORDER BY workouts.startedAt DESC, sets.exerciseOrder, sets.setIndex
         """,
     )
@@ -124,7 +130,7 @@ interface AppDao {
         """
         SELECT sets.*, workouts.startedAt AS startedAt FROM sets
         INNER JOIN workouts ON sets.workoutId = workouts.id
-        WHERE workouts.finishedAt IS NOT NULL AND sets.completed = 1
+        WHERE workouts.finishedAt IS NOT NULL AND sets.completed = 1 AND sets.dropSet = 0
         ORDER BY workouts.startedAt DESC, sets.exerciseOrder, sets.setIndex
         """,
     )

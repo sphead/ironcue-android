@@ -378,6 +378,13 @@ private fun ProgramDetailSheet(
             Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
             Text(p.name, style = MaterialTheme.typography.headlineSmall)
             Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                RadarChart(
+                    listOf(RadarSeries(com.repwise.app.engine.Radar.program(p.id), Brand.Blue)), size = 150.dp,
+                    description = tr("Which muscles {0} works", p.name),
+                )
+                Text(tr("Where this program puts the work. Bigger = more sets."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
+            }
             com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Blue) }
             p.weeks?.takeIf { !isCurrent }?.let { w ->
                 val finish = java.time.LocalDate.now().plusWeeks(w.toLong())

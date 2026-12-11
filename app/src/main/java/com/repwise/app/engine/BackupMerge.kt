@@ -18,6 +18,7 @@ data class BExercise(
 data class BSet(
     val exercise: String, val order: Int, val index: Int, val weightKg: Double, val reps: Int, val rir: Int?, val completed: Boolean,
     val targetWeightKg: Double? = null, val targetReps: Int? = null, val targetRir: Int? = null, val superset: Int? = null,
+    val drop: Boolean = false,
 )
 
 data class BNote(val exercise: String, val text: String)

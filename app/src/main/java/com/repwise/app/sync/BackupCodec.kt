@@ -44,7 +44,7 @@ object BackupCodec {
                             .put("weightKg", s.weightKg).put("reps", s.reps).put("rir", s.rir ?: JSONObject.NULL)
                             .put("completed", s.completed).put("targetWeightKg", s.targetWeightKg ?: JSONObject.NULL)
                             .put("targetReps", s.targetReps ?: JSONObject.NULL).put("targetRir", s.targetRir ?: JSONObject.NULL)
-                            .put("superset", s.superset ?: JSONObject.NULL)
+                            .put("superset", s.superset ?: JSONObject.NULL).put("drop", s.drop)
                     }))
                     .put("notes", JSONArray(w.notes.map { JSONObject().put("exercise", it.exercise).put("text", it.text) }))
             }))
@@ -106,7 +106,7 @@ object BackupCodec {
                     w.arr("sets").map { s ->
                         BSet(
                             s.getString("exercise"), s.getInt("order"), s.getInt("index"), s.getDouble("weightKg"), s.getInt("reps"),
-                            s.int("rir"), s.optBoolean("completed", true), s.dbl("targetWeightKg"), s.int("targetReps"), s.int("targetRir"), s.int("superset"),
+                            s.int("rir"), s.optBoolean("completed", true), s.dbl("targetWeightKg"), s.int("targetReps"), s.int("targetRir"), s.int("superset"), s.optBoolean("drop", false),
                         )
                     },
                     w.arr("notes").map { BNote(it.getString("exercise"), it.getString("text")) },

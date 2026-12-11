@@ -40,10 +40,11 @@ class ProgramCatalogTest {
         }
     }
 
-    @Test fun tenProgramsThreeFree() {
-        assertEquals(10, ProgramCatalog.all.size)
-        assertEquals(setOf("first_steps", "busy_week", "push_pull_legs"), ProgramCatalog.all.filter { it.free }.map { it.id }.toSet())
-        assertEquals(10, ProgramCatalog.all.map { it.art }.toSet().size)
+    @Test fun twentyProgramsFiveFree() {
+        assertEquals(20, ProgramCatalog.all.size)
+        assertEquals(20, ProgramCatalog.all.map { it.id }.toSet().size)
+        assertEquals(setOf("first_steps", "busy_week", "push_pull_legs", "no_equipment", "machine_start"), ProgramCatalog.all.filter { it.free }.map { it.id }.toSet())
+        assertEquals(ProgramArt.entries.toSet(), ProgramCatalog.all.map { it.art }.toSet())
         assertFalse(ProgramCatalog.canUse(ul, pro = false))
         assertTrue(ProgramCatalog.canUse(ul, pro = true))
         assertTrue(ProgramCatalog.canUse(ppl, pro = false))
@@ -207,5 +208,32 @@ class ProgramCatalogTest {
         assertEquals(listOf("Goblet Squat", "Barbell Bench Press"), plan.items.map { it.exercise.name })
         assertEquals(3, plan.items[0].sets.size)
         assertTrue(plan.notes.any { it.contains("extra session") })
+    }
+
+    @Test fun newProgramsAreValid() {
+        val gear = ExerciseCatalogMore.all.associate { it.name to it.equipType }
+        val ids = listOf("no_equipment", "machine_start", "power_base", "full_body_plus", "five_day_split",
+            "upper_body_builder", "back_posture", "runner_strength", "easy_joints", "athletic_base")
+        for (id in ids) {
+            val p = ProgramCatalog.byId(id)!!
+            assertTrue(id, p.days.isNotEmpty() && p.days.all { it.slots.size in 4..6 })
+            p.days.flatMap { it.slots }.forEach { s ->
+                assertTrue("$id sets", s.sets in 2..5); assertTrue("$id reps", s.repMin in 2..20 && s.repMax >= s.repMin)
+                s.names.forEach { n -> assertTrue("$id timed $n", !ExerciseCatalog.isTimed(n)) }
+            }
+            assertTrue(id, BodyMap.goals.any { id in it.programIds })
+            p.deloadWeeks.forEach { w -> assertTrue(p.weeks != null && w <= p.weeks!!) }
+            assertTrue(p.line.isNotBlank())
+        }
+        // No Equipment: only bodyweight moves.
+        ProgramCatalog.byId("no_equipment")!!.days.flatMap { it.slots }.flatMap { it.names }.forEach { n ->
+            assertTrue(n, (gear[n] ?: equip(n)) == EquipType.BODYWEIGHT)
+        }
+        // Easy on Joints: never a barbell, always some reps in reserve.
+        ProgramCatalog.byId("easy_joints")!!.days.flatMap { it.slots }.forEach { s ->
+            assertTrue(s.rir >= 3); s.names.forEach { n -> assertTrue(n, (gear[n] ?: equip(n)) != EquipType.BARBELL) }
+        }
+        val bw = QuizAnswers(QuizGoal.GENERAL, 3, Equipment.BODYWEIGHT, Experience.BEGINNER)
+        assertEquals("no_equipment", ProgramCatalog.recommend(bw).best.program.id)
     }
 }

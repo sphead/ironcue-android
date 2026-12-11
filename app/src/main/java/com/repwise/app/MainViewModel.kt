@@ -332,17 +332,21 @@ class MainViewModel(
         .flatMapLatest { w -> if (w == null) flowOf(emptyList()) else repo.setsFor(w.id) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** The clock started (a set logged or Start tapped) for the active workout. */
+    private val _clockStarted = MutableStateFlow(false)
+    val clockStarted: StateFlow<Boolean> = combine(_clockStarted, activeSets) { tapped, sets -> com.repwise.app.engine.WorkoutClock.started(sets.any { it.completed }, tapped) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     init {
         // A workout started: friends who may see you can ask to join. A workout ended: your session ends.
         viewModelScope.launch {
             activeWorkout.map { it?.id }.distinctUntilChanged().drop(1).collect { id ->
-                if (id == null) { friends?.onWorkoutEnded(); following = null; _livePrompt.value = null; return@collect }
+                if (id == null) { friends?.onWorkoutEnded(); following = null; _livePrompt.value = null; _clockStarted.value = false; return@collect }
+                // Building a workout isn't training: friends see you once the clock starts (first set or Start).
+                _clockStarted.value = false
                 if (joiningFriend || liveState.value != null) return@collect
                 val sets = kotlinx.coroutines.withTimeoutOrNull(3_000) { activeSets.first { it.isNotEmpty() } } ?: activeSets.value
-                val plan = sets.groupBy { it.exerciseOrder }.toSortedMap().values.mapNotNull { g ->
-                    canonicalName(g.first().exerciseId)?.let { com.repwise.app.auth.IroncueApi.LivePlanItem(it, g.size) }
-                }
-                friends?.onWorkoutStarted(activeWorkout.value?.title ?: tr("Workout"), plan)
+                if (sets.any { it.completed }) { _clockStarted.value = true; goLive() }
             }
         }
         // Training live: tell the others which exercise you're on.
@@ -853,9 +857,16 @@ class MainViewModel(
         val all = RepWiseRepository.toLogged(completedRows.value)
         val logged = done.map { LoggedSet(it.exerciseId, w.id, it.weightKg, it.reps, it.rir, w.startedAt) }
         val before = all.filter { it.startedAt < w.startedAt }
-        val records = Records.detect(logged, before, names, timedIds())
+        // Records that look impossible (a huge jump over your best, or past human limits) get no gold tag.
+        val bestBefore = before.filter { it.weightKg > 0 }.groupBy { it.exerciseId }.mapValues { (_, s) -> s.maxOf { it.weightKg } }
+        val records = Records.detect(logged, before, names, timedIds()).filter { r ->
+            val top = logged.filter { it.exerciseId == r.exerciseId }.maxByOrNull { it.weightKg }
+            top == null || com.repwise.app.engine.AntiCheat.plausibleRecord(top.weightKg, top.reps, bestBefore[r.exerciseId])
+        }
         val facts = com.repwise.app.engine.WorkoutSummary.compute(logged, before, infos, records.size)
         val end = w.finishedAt ?: w.startedAt
+        val minutes = ((end - w.startedAt) / 60_000L).toInt().coerceIn(0, 600)
+        val badges = trophies.value?.earned?.let { com.repwise.app.engine.PostBadges.earnedIn(it, w.startedAt, end) }.orEmpty()
         return org.json.JSONObject()
             .put("startedAt", w.startedAt).put("finishedAt", end).put("title", w.title)
             .put("minutes", ((end - w.startedAt) / 60_000L).toInt().coerceIn(0, 600)).put("sets", done.size)
@@ -868,6 +879,8 @@ class MainViewModel(
             }))
             .put("records", org.json.JSONArray(records.take(10).map { it.text }))
             .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
+            .put("badges", org.json.JSONArray(badges.map { org.json.JSONObject().put("key", com.repwise.app.engine.PostBadges.key(it)).put("tier", it.tier.coerceIn(0, 5)) }))
+            .put("live", com.repwise.app.engine.AntiCheat.loggedLive(minutes, done.size))
             .apply { facts.changePct?.let { put("changePct", it) } }
     }
 
@@ -939,9 +952,21 @@ class MainViewModel(
 
 
     /** This month's workouts, sets and records, for the challenges you joined. */
+    /** Workouts that count for boards, challenges and duels (see AntiCheat). */
+    private suspend fun competitionIds(all: List<com.repwise.app.data.SetWithDate>): Set<Long> {
+        val sets = all.groupBy { it.set.workoutId }.mapValues { it.value.size }
+        val ws = repo.finishedWorkouts.first().map { w ->
+            com.repwise.app.engine.AntiCheat.W(w.id, w.startedAt, (((w.finishedAt ?: w.startedAt) - w.startedAt) / 60_000L).toInt(), sets[w.id] ?: 0)
+        }
+        return com.repwise.app.engine.AntiCheat.competitionWorkouts(ws).mapTo(HashSet()) { it.id }
+    }
+
+    private var countedIds: Set<Long>? = null
+
     fun monthProgress(all: List<com.repwise.app.data.SetWithDate> = completedRows.value): Map<String, Int> {
         val start = java.time.YearMonth.now(java.time.ZoneOffset.UTC).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
-        val rows = all.filter { it.startedAt >= start && it.set.reps > 0 }
+        val counted = countedIds
+        val rows = all.filter { it.startedAt >= start && it.set.reps > 0 && (counted == null || it.set.workoutId in counted) }
         // Records are recounted from history every time, so deleting a workout takes its records out too.
         val logged = RepWiseRepository.toLogged(all.filter { it.set.reps > 0 })
         val names = exercises.value.associate { it.id to it.name }
@@ -975,11 +1000,14 @@ class MainViewModel(
         val profile = _socialProfile.value
         val challenges = _challenges.value
         val rowsNow = repo.completedSets.first() // straight from the database (right after a delete, too)
+        countedIds = competitionIds(rowsNow)
         val progress = monthProgress(rowsNow)
         val joined = challenges?.list.orEmpty().filter { it.joined }.associate { it.id to (progress[it.kind] ?: 0) }
         val stats = if (profile?.public == true) {
             val logged = RepWiseRepository.toLogged(rowsNow)
-            val workouts = repo.finishedWorkouts.first()
+            // Only workouts that count for competitions: logged live, 10+ minutes, sets that fit the time, 2 a day at most.
+            val counted = competitionIds(rowsNow)
+            val workouts = repo.finishedWorkouts.first().filter { it.id in counted }
             val goal = (currentProfile?.daysPerWeek ?: 3).coerceIn(1, 7)
             val streak = com.repwise.app.engine.Streaks.compute(workouts.map { it.startedAt }, goal, now).weeks
             val history = repo.coachHistory()
@@ -999,6 +1027,10 @@ class MainViewModel(
         if (stats == null && joined.isEmpty()) return@launch
         withAccount { com.repwise.app.auth.IroncueApi.putStats(it, stats, joined) }
     }
+
+    /** The heaviest set last time you did this exercise (weight kg, reps), for the typo check. */
+    fun lastSetOf(exerciseId: Long): Pair<Double, Int>? =
+        exerciseStats(exerciseId).sessions.maxByOrNull { it.at }?.sets?.maxByOrNull { it.weightKg }?.let { it.weightKg to it.reps }
 
     /** Your history with one exercise, for the exercise page. */
     fun exerciseStats(exerciseId: Long): com.repwise.app.engine.ExerciseStats =
@@ -1299,40 +1331,108 @@ class MainViewModel(
     }
 
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
+        val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value
         repo.updateSet(set.copy(completed = checked))
+        if (firstSet) startClockNow(logged = true)
         if (checked && set.weightKg > 0) adjustRemaining(set)
         if (liveState.value != null) canonicalName(set.exerciseId)?.let { name ->
             if (checked) partner?.sendSet(name, set.setIndex + 1, set.weightKg, set.reps) else partner?.sendUnset(name, set.setIndex + 1)
         }
         if (checked) {
-            val compound = exercises.value.firstOrNull { it.id == set.exerciseId }?.isCompound == true
-            val rest = when {
-                set.supersetGroup != null -> 60_000L
-                compound -> 150_000L
-                else -> 90_000L
+            val rest = restAfterMs(set)
+            restExercise = exercises.value.firstOrNull { it.id == set.exerciseId }?.name
+            if (rest <= 0L) {
+                // Superset partner or a drop is next: go straight on.
+                _restEndsAt.value = null
+            } else {
+                _restEndsAt.value = System.currentTimeMillis() + rest
+                _restTotalMs.value = rest
+                if (liveState.value != null) partner?.sendRest((rest / 1000).toInt())
             }
-            _restEndsAt.value = System.currentTimeMillis() + rest
-            _restTotalMs.value = rest
-            if (liveState.value != null) partner?.sendRest((rest / 1000).toInt())
         }
     }
 
     /** Logs a set from the workout focus card (completes it and starts the rest timer). */
     fun logSet(set: SetEntity) = toggleSet(set, true)
 
+    /** Start the clock now (the Start button), or at the first logged set (minus about a minute). */
+    fun startClockNow(logged: Boolean = false) = viewModelScope.launch {
+        val w = activeWorkout.value ?: return@launch
+        if (_clockStarted.value && !logged) return@launch
+        val now = System.currentTimeMillis()
+        repo.startClock(w.id, if (logged) com.repwise.app.engine.WorkoutClock.startFor(now, w.startedAt) else now)
+        _clockStarted.value = true
+        goLive()
+    }
+
+    /** Friends who may see you can now see you training. */
+    private suspend fun goLive() {
+        if (joiningFriend || liveState.value != null) return
+        val plan = activeSets.value.groupBy { it.exerciseOrder }.toSortedMap().values.mapNotNull { g ->
+            canonicalName(g.first().exerciseId)?.let { com.repwise.app.auth.IroncueApi.LivePlanItem(it, g.size) }
+        }
+        friends?.onWorkoutStarted(activeWorkout.value?.title ?: tr("Workout"), plan)
+    }
+
+    /** Leaving a workout with nothing logged: keep its exercises as a routine instead. */
+    fun saveActiveAsRoutine(name: String): String? {
+        val sets = activeSets.value
+        if (sets.isEmpty()) return tr("Add an exercise first.")
+        val items = sets.groupBy { it.exerciseOrder }.toSortedMap().values.map { g ->
+            com.repwise.app.engine.RoutineItem(g.first().exerciseId, g.size.coerceIn(1, 10), (g.first().targetReps ?: g.first().reps).coerceIn(1, 50))
+        }
+        return saveRoutine(com.repwise.app.engine.Routine(0, name.trim().take(40).ifBlank { tr("My routine") }, items.take(com.repwise.app.engine.Routines.MAX_ITEMS)),
+            exercises.value.map { it.id }.toSet())
+    }
+
     fun extendRest(seconds: Int) {
         val now = System.currentTimeMillis()
         val add = seconds * 1000L
         _restEndsAt.update { (it?.coerceAtLeast(now) ?: now) + add }
-        _restTotalMs.update { it + add }
+        _restTotalMs.update { (it + add).coerceAtLeast(15_000L) }
+        // Remember your own rest time for this exercise.
+        restExercise?.let { training?.setRestOverride(it, (_restTotalMs.value / 1000).toInt()) }
+    }
+
+    /** The exercise whose rest is running (to remember a changed rest time). */
+    private var restExercise: String? = null
+
+    /** Rest after logging [set]: by exercise and reps, your own time if you set one, none inside a superset round or before a drop. */
+    private fun restAfterMs(set: SetEntity): Long {
+        val ex = exercises.value.firstOrNull { it.id == set.exerciseId }
+        val name = ex?.name ?: ""
+        val entry = com.repwise.app.engine.ExerciseCatalog.byName[name]
+        val repsOnly = ex != null && com.repwise.app.engine.ExerciseCatalog.isRepsOnly(name, ex.equipType,
+            com.repwise.app.engine.ExerciseCatalog.gear(name, ex.equipType))
+        val base = com.repwise.app.engine.RestRules.seconds(name, ex?.isCompound == true, entry?.pattern, repsOnly,
+            set.targetReps ?: set.reps, training?.restOverride(name))
+        val slots = activeSets.value.map {
+            com.repwise.app.engine.RestRules.Slot(it.exerciseOrder, it.setIndex, it.supersetGroup, it.dropSet, it.completed || it.id == set.id)
+        }
+        val done = com.repwise.app.engine.RestRules.Slot(set.exerciseOrder, set.setIndex, set.supersetGroup, set.dropSet, true)
+        return com.repwise.app.engine.RestRules.restAfter(done, slots, base) * 1000L
+    }
+
+    fun supersetWithNext(order: Int) = viewModelScope.launch { activeWorkout.value?.let { repo.supersetWithNext(it.id, order) } }
+    fun leaveSuperset(order: Int) = viewModelScope.launch { activeWorkout.value?.let { repo.leaveSuperset(it.id, order) } }
+    fun addDrop(set: SetEntity) = viewModelScope.launch {
+        repo.addDrop(set, exercises.value.firstOrNull { it.id == set.exerciseId }?.incrementKg ?: 2.5)
+    }
+
+    /** Whether "Add drop" fits this exercise (isolation, cable or machine moves). */
+    fun dropAllowed(exerciseId: Long): Boolean {
+        val ex = exercises.value.firstOrNull { it.id == exerciseId } ?: return false
+        val gear = com.repwise.app.engine.ExerciseCatalog.gear(ex.name, ex.equipType)
+        val machine = gear == com.repwise.app.model.Gear.MACHINE || gear == com.repwise.app.model.Gear.CABLE
+        return com.repwise.app.engine.RestRules.dropAllowed(ex.name, ex.isCompound, machine) && ex.equipType != com.repwise.app.model.EquipType.BODYWEIGHT
     }
 
     fun skipRest() { _restEndsAt.value = null }
 
     /** The lock-screen workout (Android notification): what to show, from the active workout and rest timer. */
     val workoutNotice: StateFlow<com.repwise.app.notify.WorkoutNotice?> =
-        combine(activeWorkout, activeSets, _restEndsAt, exercises) { w, sets, rest, exs ->
-            if (w == null) return@combine null
+        combine(activeWorkout, activeSets, _restEndsAt, exercises, clockStarted) { w, sets, rest, exs, started ->
+            if (w == null || !started) return@combine null
             val next = sets.firstOrNull { !it.completed }
             val name = next?.let { n -> exs.firstOrNull { it.id == n.exerciseId }?.name }
             val block = next?.let { n -> sets.filter { it.exerciseOrder == n.exerciseOrder } }
@@ -1479,6 +1579,20 @@ class MainViewModel(
     val bestLifts: StateFlow<List<com.repwise.app.engine.BestLift>> = combine(repo.completedSets, localizedExercises) { rows, exs ->
         com.repwise.app.engine.BestLifts.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.name })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _showTopLifts = MutableStateFlow(training?.showTopLifts == true)
+    val showTopLifts: StateFlow<Boolean> = _showTopLifts.asStateFlow()
+
+    /** Shows (or hides) your top 3 lifts on your public profile. Only the name, weight, reps and date are sent. */
+    fun setShowTopLifts(on: Boolean) = viewModelScope.launch {
+        val token = accounts?.sessionToken
+        val lifts = com.repwise.app.engine.RecordsWall.top3(bestLifts.value).map {
+            com.repwise.app.auth.IroncueApi.TopLift(com.repwise.app.engine.I18n.english(it.name), it.weightKg, it.reps, it.at)
+        }
+        if (token != null) com.repwise.app.auth.IroncueApi.setTopLifts(token, if (on && lifts.isNotEmpty()) lifts else null)
+        training?.showTopLifts = on
+        _showTopLifts.value = on
+    }
 
     val bodyLog: StateFlow<List<com.repwise.app.engine.BodyEntry>> = repo.bodyLog
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

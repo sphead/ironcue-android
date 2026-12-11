@@ -66,6 +66,8 @@ object CommunityCheck {
             else -> tr("{0} and {1} others liked your {2}.", i.names.firstOrNull() ?: tr("Someone"), i.count - 1, i.title.orEmpty().ifBlank { tr("workout") })
         }
         "badge" -> tr("You finished a monthly challenge and earned its badge.")
+        "record" -> tr("{0} set a record: {1}. Send kudos?", i.displayName ?: "@${i.username}", i.title.orEmpty())
+        "comment" -> tr("{0} commented on your {1}.", i.displayName ?: "@${i.username}", i.title.orEmpty().ifBlank { tr("workout") })
         else -> tr("{0} posted {1}.", i.displayName ?: "@${i.username}", i.title.orEmpty().ifBlank { tr("a workout") })
     }
 

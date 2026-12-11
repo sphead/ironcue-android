@@ -183,3 +183,14 @@ object RecordsWall {
     /** Set in the last 7 days. */
     fun isNew(r: BestLift, now: Long): Boolean = now - r.at in 0..7 * DAY_MS
 }
+
+
+/** Badges on community posts: a safe key per badge ("streak_4"), and which badges a workout earned. */
+object PostBadges {
+    fun key(d: BadgeDef): String = d.id.replace('-', '_')
+    fun fromKey(key: String): BadgeDef? = Achievements.all.firstOrNull { key(it) == key }
+
+    /** Badges earned while this workout was being done or right after it was saved (newest first, at most 5). */
+    fun earnedIn(earned: List<EarnedBadge>, startedAt: Long, finishedAt: Long): List<BadgeDef> =
+        earned.filter { it.earnedAt in startedAt..(finishedAt + 60_000L) }.sortedByDescending { it.def.tier }.map { it.def }.take(5)
+}

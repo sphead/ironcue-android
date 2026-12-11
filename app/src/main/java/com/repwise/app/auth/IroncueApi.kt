@@ -108,6 +108,8 @@ object IroncueApi {
         val changePct: Int? = null, val muscles: List<Pair<String, Int>> = emptyList(),
         /** "cardio" for a run or ride from Health Connect (counts toward the crew goal); sport "run" | "ride". */
         val kind: String = "workout", val sport: String? = null, val distanceKm: Double? = null,
+        /** Badge keys earned in this workout ("streak_4"), and whether it was logged live (false = added later). */
+        val badges: List<String> = emptyList(), val live: Boolean = true, val watch: Boolean = false,
     ) {
         val cardio: Boolean get() = kind == "cardio"
     }
@@ -281,7 +283,14 @@ object IroncueApi {
         val tip: Int? = null,
         /** Posted by the official Ironcue account. */
         val official: Boolean = false,
+        /** strong / fire / clap counts, and the ones you gave. */
+        val reactions: Map<String, Int> = emptyMap(), val myReactions: Set<String> = emptySet(),
+        val comments: Int = 0, val canComment: Boolean = false,
+        /** Only on your own posts: who sees it and who can comment. */
+        val audience: String? = null, val commentsMode: String? = null,
     )
+    data class Comment(val id: String, val username: String, val displayName: String, val text: String, val at: Long, val mine: Boolean, val canDelete: Boolean)
+    val REACTIONS = listOf("strong" to "💪", "fire" to "🔥", "clap" to "👏")
     data class UserPage(
         val username: String, val displayName: String, val mine: Boolean, val followers: Int, val following: Int,
         val isFollowing: Boolean, val posts: List<Post>,
@@ -311,13 +320,20 @@ object IroncueApi {
         o.optJSONArray("records")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
         o.intOrNull("changePct"),
         o.optJSONArray("muscles")?.objects()?.map { it.optString("key") to it.optInt("sets") }?.filter { it.second > 0 } ?: emptyList(),
+        badges = o.optJSONArray("badges")?.objects()?.mapNotNull { b -> b.optString("key").takeIf { BADGE_KEY.matches(it) } }?.take(5) ?: emptyList(),
+        live = o.optBoolean("live", true), watch = o.optBoolean("watch", false),
     )
+    private val BADGE_KEY = Regex("^[a-z0-9_]{2,40}$")
     private fun postOf(o: JSONObject) = Post(
         o.getString("id"), o.optString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optString("caption"),
         o.optLong("createdAt"), o.optInt("likes"), o.optBoolean("liked"), feedItemOf(o.optJSONObject("workout") ?: JSONObject()),
         o.optBoolean("copyable", false),
         kind = o.optString("kind", "workout").takeIf { it in setOf("workout", "text", "tip") } ?: "workout",
         text = o.str("text")?.take(600), tip = o.intOrNull("tip"), official = o.optBoolean("official", false),
+        reactions = o.optJSONObject("reactions")?.let { r -> REACTIONS.associate { (k, _) -> k to r.optInt(k, 0).coerceAtLeast(0) } } ?: emptyMap(),
+        myReactions = o.optJSONArray("myReactions")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { k -> REACTIONS.any { it.first == k } }.toSet() } ?: emptySet(),
+        comments = o.optInt("comments", 0).coerceAtLeast(0), canComment = o.optBoolean("canComment", false),
+        audience = o.str("audience"), commentsMode = o.str("commentsMode"),
     )
 
     suspend fun socialMe(token: String): Result<SocialMe> = call("GET", "/v1/social/profile", token, null) { b ->
@@ -335,8 +351,29 @@ object IroncueApi {
             org.json.JSONArray(l.take(3).map { JSONObject().put("name", it.name.take(40)).put("kg", it.kg).put("reps", it.reps).put("at", it.at) })
         } ?: JSONObject.NULL)) { }
     suspend fun deleteProfile(token: String): Result<Unit> = call("DELETE", "/v1/social/profile", token, null) { }
-    suspend fun createPost(token: String, summary: JSONObject, caption: String): Result<String> =
-        call("POST", "/v1/social/posts", token, JSONObject().put("summary", summary).put("caption", caption)) { it.getString("id") }
+    suspend fun createPost(token: String, summary: JSONObject, caption: String, audience: String = "everyone", comments: String = "followers"): Result<String> =
+        call("POST", "/v1/social/posts", token, JSONObject().put("summary", summary).put("caption", caption).put("audience", audience).put("comments", comments)) { it.getString("id") }
+    suspend fun react(token: String, postId: String, emoji: String, on: Boolean): Result<Unit> =
+        if (!POST_ID.matches(postId) || REACTIONS.none { it.first == emoji }) Result.Rejected(400)
+        else call(if (on) "PUT" else "DELETE", "/v1/social/posts/$postId/reactions/$emoji", token, null) { }
+    suspend fun comments(token: String, postId: String): Result<List<Comment>> =
+        if (!POST_ID.matches(postId)) Result.Rejected(404) else call("GET", "/v1/social/posts/$postId/comments", token, null) { o ->
+            o.getJSONArray("comments").objects().take(200).map {
+                Comment(it.getString("id"), it.optString("username"), it.optString("displayName"), it.optString("text").take(300),
+                    it.optLong("at"), it.optBoolean("mine"), it.optBoolean("canDelete"))
+            }
+        }
+    suspend fun addComment(token: String, postId: String, text: String): Result<String> =
+        if (!POST_ID.matches(postId)) Result.Rejected(404)
+        else call("POST", "/v1/social/posts/$postId/comments", token, JSONObject().put("text", text.take(300))) { it.getString("id") }
+    suspend fun deleteComment(token: String, id: String): Result<Unit> =
+        if (!POST_ID.matches(id)) Result.Rejected(404) else call("DELETE", "/v1/social/comments/$id", token, null) { }
+    suspend fun setPostComments(token: String, postId: String, mode: String): Result<Unit> =
+        if (!POST_ID.matches(postId)) Result.Rejected(404) else call("PUT", "/v1/social/posts/$postId/settings", token, JSONObject().put("comments", mode)) { }
+    suspend fun mute(token: String, username: String, on: Boolean): Result<Unit> =
+        call("POST", if (on) "/v1/social/mute" else "/v1/social/unmute", token, JSONObject().put("username", username)) { }
+    suspend fun reportComment(token: String, commentId: String, reason: String): Result<Unit> =
+        call("POST", "/v1/social/report", token, JSONObject().put("reason", reason).put("commentId", commentId)) { }
     suspend fun deletePost(token: String, id: String): Result<Unit> =
         if (!POST_ID.matches(id)) Result.Rejected(400) else call("DELETE", "/v1/social/posts/$id", token, null) { }
     suspend fun socialFeed(token: String, discover: Boolean, before: Long?): Result<List<Post>> =
@@ -491,7 +528,7 @@ object IroncueApi {
     suspend fun activity(token: String, since: Long?): Result<List<ActivityItem>> =
         call("GET", "/v1/social/activity${since?.let { "?since=$it" } ?: ""}", token, null) { b ->
             b.getJSONArray("items").objects().mapNotNull {
-                val kind = it.optString("kind").takeIf { k -> k in setOf("follow", "likes", "badge", "post") } ?: return@mapNotNull null
+                val kind = it.optString("kind").takeIf { k -> k in setOf("follow", "likes", "badge", "post", "record", "comment") } ?: return@mapNotNull null
                 ActivityItem(kind, it.optLong("at"), it.str("username"), it.str("displayName"), it.str("postId"), it.str("title"),
                     it.optInt("count"), it.optJSONArray("names")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: emptyList(),
                     it.str("challengeId"))

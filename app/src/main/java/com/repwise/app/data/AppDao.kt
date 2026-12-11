@@ -69,6 +69,9 @@ interface AppDao {
     @Query("UPDATE workouts SET finishedAt = :ts WHERE id = :id")
     suspend fun markFinished(id: Long, ts: Long)
 
+    @Query("UPDATE workouts SET startedAt = :ts WHERE id = :id AND finishedAt IS NULL")
+    suspend fun setStartedAt(id: Long, ts: Long)
+
     @Query("DELETE FROM workouts WHERE id = :id")
     suspend fun deleteWorkout(id: Long)
 

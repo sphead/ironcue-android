@@ -328,6 +328,9 @@ class RepWiseRepository(
 
     suspend fun updateSet(set: SetEntity) = dao.updateSet(set)
 
+    /** The workout clock starts now (first set logged, or Start tapped). */
+    suspend fun startClock(workoutId: Long, at: Long) = dao.setStartedAt(workoutId, at)
+
     /** Drops unchecked sets; discards the workout entirely if nothing was completed. */
     suspend fun finish(workoutId: Long) {
         dao.deleteIncompleteSets(workoutId)

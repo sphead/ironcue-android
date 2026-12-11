@@ -212,7 +212,12 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("${workout.title} · ${fmtDuration(now - workout.startedAt)}", color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+                val clock by vm.clockStarted.collectAsStateWithLifecycle()
+                if (clock) Text("${workout.title} · ${fmtDuration(now - workout.startedAt)}", color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+                else Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${workout.title} · " + tr("Planning · not started"), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { vm.startClockNow() }, modifier = Modifier.heightIn(min = 36.dp)) { Text(tr("Start"), color = Focus.Accent) }
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
@@ -382,6 +387,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     } else null,
                     onLeaveSuperset = if (focused.supersetGroup != null) { { vm.leaveSuperset(focused.exerciseOrder) } } else null,
                     onAddDrop = if (vm.dropAllowed(focused.exerciseId)) { { vm.addDrop(focused) } } else null,
+                    lastSet = remember(focused.exerciseId) { vm.lastSetOf(focused.exerciseId) },
+                    bestKg = remember(focused.exerciseId) { vm.exerciseStats(focused.exerciseId).heaviest?.weightKg },
                     onLog = { logged ->
                         if (focused.completed) {
                             vm.updateSet(logged)
@@ -532,6 +539,33 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         if (ex != null) ExercisePage(vm, ex) { howTo = null } else HowToDialog(n) { howTo = null }
     }
     platesFor?.let { PlatesDialog(it) { platesFor = null } }
+    var saveAsRoutine by remember { mutableStateOf(false) }
+    if (saveAsRoutine) {
+        var name by remember { mutableStateOf(workout.title) }
+        var err by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { saveAsRoutine = false },
+            title = { Text(tr("Save this as a routine for later?")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("Nothing is logged yet. Keep these exercises as a routine and start it when you're ready."))
+                    OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("Name")) }, singleLine = true)
+                    err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val e = vm.saveActiveAsRoutine(name)
+                    if (e != null) err = e else { saveAsRoutine = false; vm.discardWorkout() }
+                }) { Text(tr("Save routine")) }
+            },
+            dismissButton = { TextButton(onClick = { saveAsRoutine = false; vm.discardWorkout() }) { Text(tr("Don't save")) } },
+        )
+    }
+    if (confirmFinish && sets.isNotEmpty() && sets.none { it.completed }) {
+        // Nothing logged: offer to keep it as a routine instead of an empty workout.
+        LaunchedEffect(Unit) { confirmFinish = false; saveAsRoutine = true }
+    }
     if (confirmFinish) {
         val done = sets.count { it.completed }
         AlertDialog(
@@ -707,6 +741,9 @@ private fun FocusCard(
     onSuperset: (() -> Unit)? = null,
     onLeaveSuperset: (() -> Unit)? = null,
     onAddDrop: (() -> Unit)? = null,
+    /** Last time on this exercise (weight kg, reps) and the heaviest ever, for the typo check. */
+    lastSet: Pair<Double, Int>? = null,
+    bestKg: Double? = null,
 ) {
     val step = exercise?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val perHand = exercise?.equipType == EquipType.DUMBBELL
@@ -874,7 +911,36 @@ private fun FocusCard(
                 }
             }
 
+            // Typo check: an extra zero, a missing digit or kg/lb mixed up. Hard limits can't be saved.
+            var keepOdd by remember(set.id) { mutableStateOf<Double?>(null) }
+            val check = remember(weight, reps, lastSet, bestKg, timed, repsOnly) {
+                if (timed) com.repwise.app.engine.TypoCheck.Result.Ok
+                else com.repwise.app.engine.TypoCheck.check(if (repsOnly) 0.0 else weight, reps, lastSet?.first, bestKg, Units.lbs)
+            }
+            val odd = (check as? com.repwise.app.engine.TypoCheck.Result.Suspicious)?.takeIf { keepOdd != weight }
+            val blocked = check as? com.repwise.app.engine.TypoCheck.Result.Blocked
+            if (odd != null || blocked != null) {
+                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF3A2A12), border = BorderStroke(1.dp, Color(0xFF8A6A1E))) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            blocked?.reason ?: (Units.w(weight) + "? " + (lastSet?.let { (kg, r) -> tr("Last time: {0} × {1}.", Units.w(kg), r) } ?: "")),
+                            color = Color(0xFFFDE68A), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val fix = odd?.suggestion ?: blocked?.suggestion
+                            if (fix != null) {
+                                val rounded = kotlin.math.round(fix / step) * step
+                                Button(onClick = { weight = rounded; keepOdd = null }, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Use {0}", Units.w(rounded))) }
+                            }
+                            if (odd != null) OutlinedButton(onClick = { keepOdd = weight }, modifier = Modifier.heightIn(min = 44.dp)) {
+                                Text(tr("Keep {0}", Units.w(weight)), color = Focus.Text)
+                            }
+                        }
+                    }
+                }
+            }
             Button(
+                enabled = blocked == null && odd == null,
                 onClick = {
                     onLog(if (timed) set.copy(weightKg = 0.0, reps = reps.coerceIn(0, 3600), rir = null, completed = true)
                     else set.copy(weightKg = if (repsOnly) 0.0 else weight, reps = reps, rir = left, completed = true))

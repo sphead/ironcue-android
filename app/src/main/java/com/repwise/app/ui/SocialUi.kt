@@ -1257,6 +1257,23 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                             }
                         }
                     }
+                    if (p.topLifts.isNotEmpty()) item(key = "toplifts") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(tr("TOP LIFTS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                p.topLifts.forEach { l ->
+                                    Surface(shape = RoundedCornerShape(14.dp), color = Color(0xFF2A2312),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF5A4718)), modifier = Modifier.weight(1f)) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(tr(l.name).uppercase(), color = Color(0xFFF5B83D), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                                            Text(Units.w(l.kg), color = Color.White, style = com.repwise.app.ui.theme.numberStyle(22), maxLines = 1)
+                                            Text("× ${l.reps}", color = Color(0xFFA3A7AF), style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     val pinId = p.pinned?.id
                     val pinFor: (IroncueApi.Post) -> (() -> Unit)? = { post ->
                         if (p.mine && p.official) ({ scope.launch { vm.withAccount { IroncueApi.pinPost(it, if (pinId == post.id) null else post.id) }; reload++ } })

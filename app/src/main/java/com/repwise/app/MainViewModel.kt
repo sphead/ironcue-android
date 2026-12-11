@@ -1516,6 +1516,20 @@ class MainViewModel(
         com.repwise.app.engine.BestLifts.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.name })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _showTopLifts = MutableStateFlow(training?.showTopLifts == true)
+    val showTopLifts: StateFlow<Boolean> = _showTopLifts.asStateFlow()
+
+    /** Shows (or hides) your top 3 lifts on your public profile. Only the name, weight, reps and date are sent. */
+    fun setShowTopLifts(on: Boolean) = viewModelScope.launch {
+        val token = accounts?.sessionToken
+        val lifts = com.repwise.app.engine.RecordsWall.top3(bestLifts.value).map {
+            com.repwise.app.auth.IroncueApi.TopLift(com.repwise.app.engine.I18n.english(it.name), it.weightKg, it.reps, it.at)
+        }
+        if (token != null) com.repwise.app.auth.IroncueApi.setTopLifts(token, if (on && lifts.isNotEmpty()) lifts else null)
+        training?.showTopLifts = on
+        _showTopLifts.value = on
+    }
+
     val bodyLog: StateFlow<List<com.repwise.app.engine.BodyEntry>> = repo.bodyLog
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

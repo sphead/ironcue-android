@@ -167,3 +167,19 @@ object BestLifts {
             }
         }.sortedWith(compareBy<BestLift>({ it.bodyweightOnly }, { -it.bestMaxKg }, { -it.reps }))
 }
+
+
+/** The Records wall: your top 3 lifts, newest records first, and a filter by muscle group. */
+object RecordsWall {
+    private const val DAY_MS = 86_400_000L
+
+    /** The three heaviest lifts by estimated max (weighted exercises only). */
+    fun top3(best: List<BestLift>): List<BestLift> = best.filter { !it.bodyweightOnly && it.bestMaxKg > 0 }.sortedByDescending { it.bestMaxKg }.take(3)
+
+    /** Newest first, optionally only one muscle group. */
+    fun list(best: List<BestLift>, muscleOf: Map<Long, com.repwise.app.model.Muscle>, group: MuscleGroup?): List<BestLift> =
+        best.filter { group == null || muscleOf[it.exerciseId]?.let { m -> MuscleGroup.of(m) } == group }.sortedByDescending { it.at }
+
+    /** Set in the last 7 days. */
+    fun isNew(r: BestLift, now: Long): Boolean = now - r.at in 0..7 * DAY_MS
+}

@@ -287,7 +287,11 @@ object IroncueApi {
         val isFollowing: Boolean, val posts: List<Post>,
         val level: Int? = null, val programId: String? = null, val streak: Int? = null, val gym: String? = null,
         val official: Boolean = false, val pinned: Post? = null, val founder: Int? = null,
+        /** Their top 3 lifts, when they chose to show them. */
+        val topLifts: List<TopLift> = emptyList(),
     )
+
+    data class TopLift(val name: String, val kg: Double, val reps: Int, val at: Long)
 
     /** Same rule as the server; anything else is never put into a URL. */
     val USERNAME = Regex("^[a-z0-9_.]{3,20}$")
@@ -325,6 +329,11 @@ object IroncueApi {
             .put("allowCopy", p.allowCopy)) {
             profileOf(it.getJSONObject("profile"))
         }
+    /** Shows your top 3 lifts on your public profile, or hides them (null). */
+    suspend fun setTopLifts(token: String, lifts: List<TopLift>?): Result<Unit> =
+        call("PUT", "/v1/social/top-lifts", token, JSONObject().put("lifts", lifts?.let { l ->
+            org.json.JSONArray(l.take(3).map { JSONObject().put("name", it.name.take(40)).put("kg", it.kg).put("reps", it.reps).put("at", it.at) })
+        } ?: JSONObject.NULL)) { }
     suspend fun deleteProfile(token: String): Result<Unit> = call("DELETE", "/v1/social/profile", token, null) { }
     suspend fun createPost(token: String, summary: JSONObject, caption: String): Result<String> =
         call("POST", "/v1/social/posts", token, JSONObject().put("summary", summary).put("caption", caption)) { it.getString("id") }
@@ -339,7 +348,11 @@ object IroncueApi {
             UserPage(o.getString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optInt("followers"), o.optInt("following"),
                 o.optBoolean("isFollowing"), o.getJSONArray("posts").objects().map { postOf(it) },
                 o.intOrNull("level"), o.str("programId"), o.intOrNull("streak"), o.str("gym"),
-                o.optBoolean("official", false), o.optJSONObject("pinned")?.let { postOf(it) }, o.intOrNull("founder")?.takeIf { it in 1..1000 })
+                o.optBoolean("official", false), o.optJSONObject("pinned")?.let { postOf(it) }, o.intOrNull("founder")?.takeIf { it in 1..1000 },
+                o.optJSONArray("topLifts")?.objects()?.take(3)?.mapNotNull { t ->
+                    val kg = t.optDouble("kg"); val reps = t.optInt("reps")
+                    t.str("name")?.take(40)?.let { n -> if (kg in 0.0..450.0 && reps in 1..100) TopLift(n, kg, reps, t.optLong("at")) else null }
+                } ?: emptyList())
         }
     suspend fun like(token: String, postId: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId)) Result.Rejected(400) else call(if (on) "PUT" else "DELETE", "/v1/social/likes/$postId", token, null) { }

@@ -164,6 +164,11 @@ class TrainingStore(context: Context) {
         get() = prefs.getString("invite_workout", null)
         set(v) { prefs.edit().putString("invite_workout", v).apply() }
 
+    /** Show your top 3 lifts on your public profile (off by default). */
+    var showTopLifts: Boolean
+        get() = prefs.getBoolean("show_top_lifts", false)
+        set(v) { prefs.edit().putBoolean("show_top_lifts", v).apply() }
+
     /** Your own rest time per exercise (English name → seconds), set from the rest timer. */
     fun restOverride(exercise: String): Int? = runCatching {
         JSONObject(prefs.getString("rest_overrides", "{}")!!).optInt(exercise, 0).takeIf { it > 0 }

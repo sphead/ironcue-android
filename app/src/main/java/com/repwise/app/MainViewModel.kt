@@ -1305,15 +1305,16 @@ class MainViewModel(
             if (checked) partner?.sendSet(name, set.setIndex + 1, set.weightKg, set.reps) else partner?.sendUnset(name, set.setIndex + 1)
         }
         if (checked) {
-            val compound = exercises.value.firstOrNull { it.id == set.exerciseId }?.isCompound == true
-            val rest = when {
-                set.supersetGroup != null -> 60_000L
-                compound -> 150_000L
-                else -> 90_000L
+            val rest = restAfterMs(set)
+            restExercise = exercises.value.firstOrNull { it.id == set.exerciseId }?.name
+            if (rest <= 0L) {
+                // Superset partner or a drop is next: go straight on.
+                _restEndsAt.value = null
+            } else {
+                _restEndsAt.value = System.currentTimeMillis() + rest
+                _restTotalMs.value = rest
+                if (liveState.value != null) partner?.sendRest((rest / 1000).toInt())
             }
-            _restEndsAt.value = System.currentTimeMillis() + rest
-            _restTotalMs.value = rest
-            if (liveState.value != null) partner?.sendRest((rest / 1000).toInt())
         }
     }
 
@@ -1324,7 +1325,42 @@ class MainViewModel(
         val now = System.currentTimeMillis()
         val add = seconds * 1000L
         _restEndsAt.update { (it?.coerceAtLeast(now) ?: now) + add }
-        _restTotalMs.update { it + add }
+        _restTotalMs.update { (it + add).coerceAtLeast(15_000L) }
+        // Remember your own rest time for this exercise.
+        restExercise?.let { training?.setRestOverride(it, (_restTotalMs.value / 1000).toInt()) }
+    }
+
+    /** The exercise whose rest is running (to remember a changed rest time). */
+    private var restExercise: String? = null
+
+    /** Rest after logging [set]: by exercise and reps, your own time if you set one, none inside a superset round or before a drop. */
+    private fun restAfterMs(set: SetEntity): Long {
+        val ex = exercises.value.firstOrNull { it.id == set.exerciseId }
+        val name = ex?.name ?: ""
+        val entry = com.repwise.app.engine.ExerciseCatalog.byName[name]
+        val repsOnly = ex != null && com.repwise.app.engine.ExerciseCatalog.isRepsOnly(name, ex.equipType,
+            com.repwise.app.engine.ExerciseCatalog.gear(name, ex.equipType))
+        val base = com.repwise.app.engine.RestRules.seconds(name, ex?.isCompound == true, entry?.pattern, repsOnly,
+            set.targetReps ?: set.reps, training?.restOverride(name))
+        val slots = activeSets.value.map {
+            com.repwise.app.engine.RestRules.Slot(it.exerciseOrder, it.setIndex, it.supersetGroup, it.dropSet, it.completed || it.id == set.id)
+        }
+        val done = com.repwise.app.engine.RestRules.Slot(set.exerciseOrder, set.setIndex, set.supersetGroup, set.dropSet, true)
+        return com.repwise.app.engine.RestRules.restAfter(done, slots, base) * 1000L
+    }
+
+    fun supersetWithNext(order: Int) = viewModelScope.launch { activeWorkout.value?.let { repo.supersetWithNext(it.id, order) } }
+    fun leaveSuperset(order: Int) = viewModelScope.launch { activeWorkout.value?.let { repo.leaveSuperset(it.id, order) } }
+    fun addDrop(set: SetEntity) = viewModelScope.launch {
+        repo.addDrop(set, exercises.value.firstOrNull { it.id == set.exerciseId }?.incrementKg ?: 2.5)
+    }
+
+    /** Whether "Add drop" fits this exercise (isolation, cable or machine moves). */
+    fun dropAllowed(exerciseId: Long): Boolean {
+        val ex = exercises.value.firstOrNull { it.id == exerciseId } ?: return false
+        val gear = com.repwise.app.engine.ExerciseCatalog.gear(ex.name, ex.equipType)
+        val machine = gear == com.repwise.app.model.Gear.MACHINE || gear == com.repwise.app.model.Gear.CABLE
+        return com.repwise.app.engine.RestRules.dropAllowed(ex.name, ex.isCompound, machine) && ex.equipType != com.repwise.app.model.EquipType.BODYWEIGHT
     }
 
     fun skipRest() { _restEndsAt.value = null }

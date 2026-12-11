@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FeedbackEntity::class,
         BodyLogEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class RepWiseDatabase : RoomDatabase() {
@@ -97,9 +97,16 @@ abstract class RepWiseDatabase : RoomDatabase() {
             }
         }
 
+        /** v1.3: drop sets. */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `sets` ADD COLUMN `dropSet` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun create(context: Context): RepWiseDatabase =
             Room.databaseBuilder(context, RepWiseDatabase::class.java, "ironcue.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build()
     }
 }

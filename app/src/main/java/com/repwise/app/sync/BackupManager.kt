@@ -204,7 +204,7 @@ class BackupManager(
                 w.startedAt, w.finishedAt, w.title,
                 dao.setsOnce(w.id).mapNotNull { s ->
                     val ex = nameOf[s.exerciseId] ?: return@mapNotNull null
-                    BSet(ex, s.exerciseOrder, s.setIndex, s.weightKg, s.reps, s.rir, s.completed, s.targetWeightKg, s.targetReps, s.targetRir, s.supersetGroup)
+                    BSet(ex, s.exerciseOrder, s.setIndex, s.weightKg, s.reps, s.rir, s.completed, s.targetWeightKg, s.targetReps, s.targetRir, s.supersetGroup, s.dropSet)
                 },
                 dao.notesOnce(w.id).mapNotNull { n -> nameOf[n.exerciseId]?.let { BNote(it, n.text) } },
             )
@@ -263,7 +263,7 @@ class BackupManager(
                     SetEntity(
                         workoutId = 0, exerciseId = id, exerciseOrder = s.order, setIndex = s.index, weightKg = s.weightKg,
                         reps = s.reps, rir = s.rir, completed = s.completed, targetWeightKg = s.targetWeightKg,
-                        targetReps = s.targetReps, targetRir = s.targetRir, supersetGroup = s.superset,
+                        targetReps = s.targetReps, targetRir = s.targetRir, supersetGroup = s.superset, dropSet = s.drop,
                     )
                 }
                 if (sets.isEmpty()) continue

@@ -374,6 +374,14 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                         tr("Next: {0}{1} × {2}", name, load, n.targetReps ?: n.reps)
                     },
                     onSwap = { swapRef = focused },
+                    supersetLabel = com.repwise.app.engine.RestRules.labels(
+                        sets.groupBy { it.exerciseOrder }.map { (o, b) -> o to b.first().supersetGroup },
+                    )[focused.exerciseOrder],
+                    onSuperset = if (focused.supersetGroup == null && sets.any { it.exerciseOrder > focused.exerciseOrder }) {
+                        { vm.supersetWithNext(focused.exerciseOrder) }
+                    } else null,
+                    onLeaveSuperset = if (focused.supersetGroup != null) { { vm.leaveSuperset(focused.exerciseOrder) } } else null,
+                    onAddDrop = if (vm.dropAllowed(focused.exerciseId)) { { vm.addDrop(focused) } } else null,
                     onLog = { logged ->
                         if (focused.completed) {
                             vm.updateSet(logged)
@@ -621,8 +629,13 @@ private fun CompactRest(leftMs: Long, onAdd: () -> Unit, onSkip: () -> Unit) {
 /** Next set to do: alternate within a superset, otherwise finish the current exercise first. */
 private fun nextSetAfter(sets: List<SetEntity>, current: SetEntity): SetEntity? {
     val remaining = sets.filter { !it.completed && it.id != current.id }
+    // A drop comes straight after its set.
+    remaining.filter { it.exerciseOrder == current.exerciseOrder && it.setIndex > current.setIndex }.minByOrNull { it.setIndex }
+        ?.takeIf { it.dropSet }?.let { return it }
     current.supersetGroup?.let { g ->
-        remaining.firstOrNull { it.supersetGroup == g && it.exerciseId != current.exerciseId }?.let { return it }
+        val inGroup = remaining.filter { it.supersetGroup == g && it.exerciseOrder != current.exerciseOrder && !it.dropSet }
+            .sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
+        (inGroup.firstOrNull { it.exerciseOrder > current.exerciseOrder } ?: inGroup.firstOrNull())?.let { return it }
     }
     return remaining.firstOrNull { it.exerciseOrder == current.exerciseOrder } ?: remaining.firstOrNull()
 }
@@ -689,6 +702,11 @@ private fun FocusCard(
     onHowTo: () -> Unit = {},
     onPlates: (Double) -> Unit = {},
     onTooHeavy: (() -> Unit)? = null,
+    /** "A1", "A2"… when this exercise is in a superset. */
+    supersetLabel: String? = null,
+    onSuperset: (() -> Unit)? = null,
+    onLeaveSuperset: (() -> Unit)? = null,
+    onAddDrop: (() -> Unit)? = null,
 ) {
     val step = exercise?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val perHand = exercise?.equipType == EquipType.DUMBBELL
@@ -727,7 +745,13 @@ private fun FocusCard(
                             }
                         }
                     }
-                    Text(exercise?.name ?: tr("Exercise"), color = Focus.Text, style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        listOfNotNull(supersetLabel, exercise?.name ?: tr("Exercise")).joinToString(" · "),
+                        color = Focus.Text, style = MaterialTheme.typography.headlineSmall,
+                    )
+                    if (set.dropSet) {
+                        Text(tr("Drop set: lighter, no rest before it."), color = Focus.Accent, style = MaterialTheme.typography.bodySmall)
+                    }
                     if (partner != null) {
                         Text(tr("Back to back with {0}. Rest after both.", partner), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
                     }
@@ -769,6 +793,9 @@ private fun FocusCard(
                 if (note != null) {
                     DarkChip(if (showWhy) tr("Hide why") else tr("Why this weight?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
                 }
+                if (onAddDrop != null && weight > 0) DarkChip(tr("Add drop"), Icons.Filled.ArrowDownward, onAddDrop)
+                if (onSuperset != null) DarkChip(tr("Superset with next"), Icons.Filled.SwapHoriz, onSuperset)
+                if (onLeaveSuperset != null) DarkChip(tr("Leave superset"), Icons.Filled.SwapHoriz, onLeaveSuperset)
             }
             if (note != null && showWhy) {
                 Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)

@@ -91,6 +91,8 @@ data class SetEntity(
     val targetRir: Int? = null,
     /** Sets of exercises sharing a group number are done as a superset. (added in DB v2) */
     val supersetGroup: Int? = null,
+    /** A drop set: done right after the set before it, lighter, with no rest. Counted with it, not on its own. (DB v9) */
+    @ColumnInfo(defaultValue = "0") val dropSet: Boolean = false,
 )
 
 @Entity(

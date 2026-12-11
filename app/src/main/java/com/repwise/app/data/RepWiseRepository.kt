@@ -278,8 +278,8 @@ class RepWiseRepository(
 
     suspend fun addSet(workoutId: Long, order: Int) {
         val block = dao.setsForBlock(workoutId, order)
-        val last = block.lastOrNull() ?: return
-        dao.insertSet(last.copy(id = 0, setIndex = block.size, completed = false, rir = null))
+        val last = block.lastOrNull { !it.dropSet } ?: block.lastOrNull() ?: return
+        dao.insertSet(last.copy(id = 0, setIndex = block.size, completed = false, rir = null, dropSet = false))
     }
 
     suspend fun removeLastSet(workoutId: Long, order: Int) {
@@ -288,6 +288,43 @@ class RepWiseRepository(
     }
 
     suspend fun removeExercise(workoutId: Long, order: Int) = dao.deleteBlock(workoutId, order)
+
+    /**
+     * Supersets the exercise at [order] with the next one in the workout (joining its group if it has one).
+     * Returns false when there's no next exercise.
+     */
+    suspend fun supersetWithNext(workoutId: Long, order: Int): Boolean {
+        val all = dao.setsOfWorkout(workoutId)
+        val orders = all.map { it.exerciseOrder }.distinct().sorted()
+        val next = orders.firstOrNull { it > order } ?: return false
+        val mine = all.filter { it.exerciseOrder == order }
+        val theirs = all.filter { it.exerciseOrder == next }
+        val group = mine.firstOrNull()?.supersetGroup ?: theirs.firstOrNull()?.supersetGroup ?: ((all.mapNotNull { it.supersetGroup }.maxOrNull() ?: 0) + 1)
+        (mine + theirs).filter { it.supersetGroup != group }.forEach { dao.updateSet(it.copy(supersetGroup = group)) }
+        return true
+    }
+
+    /** Takes the exercise out of its superset; a pair left with one exercise becomes normal again. */
+    suspend fun leaveSuperset(workoutId: Long, order: Int) {
+        val all = dao.setsOfWorkout(workoutId)
+        val g = all.firstOrNull { it.exerciseOrder == order }?.supersetGroup ?: return
+        all.filter { it.exerciseOrder == order }.forEach { dao.updateSet(it.copy(supersetGroup = null)) }
+        val left = all.filter { it.supersetGroup == g && it.exerciseOrder != order }
+        if (left.map { it.exerciseOrder }.distinct().size < 2) left.forEach { dao.updateSet(it.copy(supersetGroup = null)) }
+    }
+
+    /** Adds a drop right after [after] (or after the last drop of its chain): about 20 % lighter, same reps. */
+    suspend fun addDrop(after: SetEntity, increment: Double) {
+        val block = dao.setsForBlock(after.workoutId, after.exerciseOrder)
+        var at = block.indexOfFirst { it.id == after.id }
+        if (at < 0) return
+        while (at + 1 < block.size && block[at + 1].dropSet) at++
+        val base = block[at]
+        val weight = com.repwise.app.engine.RestRules.dropWeight(base.weightKg, increment)
+        block.drop(at + 1).forEach { dao.updateSet(it.copy(setIndex = it.setIndex + 1)) }
+        dao.insertSet(base.copy(id = 0, setIndex = base.setIndex + 1, weightKg = weight, completed = false, rir = null,
+            targetWeightKg = weight, targetReps = base.reps, targetRir = 0, dropSet = true))
+    }
 
     suspend fun updateSet(set: SetEntity) = dao.updateSet(set)
 

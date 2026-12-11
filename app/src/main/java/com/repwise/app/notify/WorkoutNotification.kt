@@ -90,7 +90,7 @@ object WorkoutNotification {
         } else {
             b.setShowWhen(false)
         }
-        if (n.canLog) b.addAction(0, tr("Done"), action(Action.DONE))
+        if (n.canLog) b.addAction(0, tr("Log set"), action(Action.DONE))
         runCatching { NotificationManagerCompat.from(ctx).notify(ID, b.build()) }
     }
 

@@ -421,29 +421,96 @@ private fun Legend(color: Color, label: String) {
 @Composable
 fun ProgressRecordsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenWorkout: (Long) -> Unit, onOpenBadges: () -> Unit) {
     val records by vm.recordHistory.collectAsStateWithLifecycle()
-    var filter by rememberSaveable { mutableStateOf(0) }
-    val kinds = listOf<Set<PrKind>?>(null, setOf(PrKind.ESTIMATED_MAX, PrKind.HEAVIEST), setOf(PrKind.MOST_REPS), setOf(PrKind.LONGEST_HOLD))
-    val shown = records.filter { r -> kinds[filter]?.contains(r.record.kind) ?: true }
+    val best by vm.bestLifts.collectAsStateWithLifecycle()
+    val logged by vm.loggedSets.collectAsStateWithLifecycle()
+    // Lifts with weight first (heaviest estimated max first), then bodyweight ones.
+    val lifts = remember(best) { best.sortedWith(compareBy<com.repwise.app.engine.BestLift> { it.bodyweightOnly }.thenByDescending { it.bestMaxKg }) }
+    var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+    val pick = lifts.firstOrNull { it.exerciseId == selected } ?: lifts.firstOrNull()
+    val now = System.currentTimeMillis()
+    val story = remember(logged, pick?.exerciseId) { pick?.let { com.repwise.app.engine.LiftStories.of(logged, it.exerciseId, now) } }
+    val newIds = remember(records) { records.filter { now - it.at in 0..7 * 86_400_000L }.map { it.record.exerciseId }.toSet() }
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        ProgressBar(tr("Records"), onBack)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                val monthStart = java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text(tr("{0} this month", records.count { it.at >= monthStart }), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text(tr("{0} records since you started", records.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        ProgressBar(tr("Records wall"), onBack)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (lifts.isEmpty()) {
+                item { Text(tr("Your records show up here."), color = Brand.Muted) }
+            } else {
+                item(key = "sub") { Text(tr("Pick a lift to see how far you've come"), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted) }
+                item(key = "chips") {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        lifts.take(12).forEach { l -> PillChip(l.name, pick?.exerciseId == l.exerciseId) { selected = l.exerciseId } }
+                    }
+                }
+                if (pick != null && story != null) item(key = "story") { LiftStoryCard(pick, story) }
+                item(key = "all-head") {
+                    Text(tr("ALL LIFTS"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                }
+                // Plaques, two per row: tap one to see its story above.
+                items(lifts.chunked(2), key = { row -> "p" + row.first().exerciseId }) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { l -> Plaque(l, isNew = l.exerciseId in newIds, selected = l.exerciseId == pick?.exerciseId, modifier = Modifier.weight(1f)) { selected = l.exerciseId } }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
             }
-            item {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(tr("All"), tr("Heaviest"), tr("Most reps"), tr("Longest hold")).forEachIndexed { i, l -> PillChip(l, filter == i) { filter = i } }
-                }
-            }
-            if (shown.isEmpty()) item { Text(tr("Your records show up here."), color = Brand.Muted) }
-            items(shown.take(200), key = { "${it.workoutId}-${it.record.exerciseId}-${it.record.kind}" }) { r -> RecordLine(r) { onOpenWorkout(r.workoutId) } }
             item { TextButton(onClick = onOpenBadges) { Text(tr("Best lifts and badges")) } }
+        }
+    }
+}
+
+@Composable
+private fun LiftStoryCard(lift: com.repwise.app.engine.BestLift, st: com.repwise.app.engine.LiftStory) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("BEST EVER"), style = MaterialTheme.typography.labelMedium, color = Color(0xFFF5B83D), fontWeight = FontWeight.ExtraBold)
+            if (st.bestWeightKg != null && st.bestReps != null) {
+                Text("${Units.w(st.bestWeightKg)} × ${st.bestReps}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                Text(listOfNotNull(st.bestAt?.let { dayText(it) }, tr("estimated max {0}", Units.w(st.bestMaxKg))).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                val top = st.monthly.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+                Row(Modifier.fillMaxWidth().height(64.dp).padding(top = 6.dp).semantics { contentDescription = tr("Best estimated max each month, last 8 months") },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+                    st.monthly.forEachIndexed { i, v ->
+                        Box(Modifier.weight(1f).fillMaxHeight((v / top).toFloat().coerceIn(0.05f, 1f)).clip(RoundedCornerShape(4.dp))
+                            .background(if (v <= 0) Brand.Line else if (i == st.monthly.lastIndex) Color(0xFFF5B83D) else Brand.Blue))
+                    }
+                }
+                Text(tr("Best each month, last 8 months"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+            } else {
+                Text(tr("{0} reps", st.mostReps), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                st.mostRepsAt?.let { Text(dayText(it), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
+            }
+            HorizontalDivider(color = Brand.Divider)
+            StoryRow(tr("Most reps"), if (st.mostRepsWeightKg > 0) "${Units.w(st.mostRepsWeightKg)} × ${st.mostReps}" else tr("{0} reps", st.mostReps), st.mostRepsAt)
+            if (st.bestMaxKg > 0) StoryRow(tr("Best estimated max"), Units.w(st.bestMaxKg), st.bestAt)
+            if (st.bestWorkoutKg > 0) StoryRow(tr("Most in one workout"), Units.short(st.bestWorkoutKg) + " " + Units.label, st.bestWorkoutAt)
+        }
+    }
+}
+
+@Composable
+private fun StoryRow(label: String, value: String, at: Long?) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            at?.let { Text(dayText(it), style = MaterialTheme.typography.labelSmall, color = Brand.Muted) }
+        }
+    }
+}
+
+@Composable
+private fun Plaque(l: com.repwise.app.engine.BestLift, isNew: Boolean, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val gold = Color(0xFFF5B83D)
+    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = if (selected) Brand.BlueSoft else Brand.Card,
+        border = BorderStroke(if (isNew || selected) 1.5.dp else 1.dp, when { selected -> Brand.Blue; isNew -> gold; else -> Brand.Line }),
+        modifier = modifier.heightIn(min = 96.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(if (isNew) tr("NEW THIS WEEK") else dayText(l.at).uppercase(), style = MaterialTheme.typography.labelSmall, color = if (isNew) gold else Brand.Muted, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(l.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f, fill = false))
+            Text(if (l.bodyweightOnly || l.weightKg <= 0) tr("{0} reps", l.reps) else Units.w(l.weightKg) + " × ${l.reps}",
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }

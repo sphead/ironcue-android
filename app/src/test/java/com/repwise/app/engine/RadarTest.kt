@@ -43,4 +43,10 @@ class RadarTest {
         assertTrue(Radar.compareLine(now, before).contains("4"))
         assertEquals("Same shape as last week.", Radar.compareLine(before, before))
     }
+
+    @Test fun radarOnlyForThreeOrMoreGroups() {
+        assertTrue(!Radar.worthShowing(listOf(0, 0, 0, 0, 13, 2)))
+        assertTrue(Radar.worthShowing(listOf(4, 0, 3, 2, 0, 0)))
+        assertTrue(!Radar.worthShowing(emptyList()))
+    }
 }

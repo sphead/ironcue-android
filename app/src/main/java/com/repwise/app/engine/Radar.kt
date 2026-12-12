@@ -8,6 +8,9 @@ import com.repwise.app.model.Pattern
  * Used for muscle balance (this week against a target and last week), programs and exercises.
  */
 object Radar {
+    /** A radar only says something when the workout hit 3 or more of the 6 groups. */
+    fun worthShowing(setsPerGroup: List<Int>): Boolean = setsPerGroup.count { it > 0 } >= 3
+
     val axes: List<MuscleGroup> = listOf(MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS, MuscleGroup.ARMS, MuscleGroup.LEGS, MuscleGroup.CORE)
 
     /** Hard sets a week per group that most people do well on, at 4 days a week. */

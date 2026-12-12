@@ -711,17 +711,18 @@ private fun GoldTag(text: String) {
 /** Muscle spider chart beside the top 3 lifts. */
 @Composable
 private fun PostRadarAndLifts(w: IroncueApi.FeedItem) {
-    val values = remember(w.muscles) {
+    val raw = remember(w.muscles) {
         val by = w.muscles.toMap()
         fun g(vararg keys: String) = keys.sumOf { by[it] ?: 0 }
-        val raw = listOf(g("chest"), g("back"), g("shoulders"), g("biceps", "triceps", "arms"), g("quads", "hamstrings", "glutes", "calves", "legs"), g("core"))
-        val top = (raw.maxOrNull() ?: 0).coerceAtLeast(1)
-        raw.map { (it.toFloat() / top).coerceIn(0.06f, 1f) }
+        listOf(g("chest"), g("back"), g("shoulders"), g("biceps", "triceps", "arms"), g("quads", "hamstrings", "glutes", "calves", "legs"), g("core"))
     }
+    val values = remember(raw) { val top = (raw.maxOrNull() ?: 0).coerceAtLeast(1); raw.map { (it.toFloat() / top).coerceIn(0.06f, 1f) } }
+    // A focused day (legs only) makes a thin line, not a shape: the muscle bar above already says it.
+    val showRadar = com.repwise.app.engine.Radar.worthShowing(raw)
     val lifts = w.exercises.filter { it.best.isNotBlank() }.take(3)
-    if (w.muscles.isEmpty() && lifts.isEmpty()) return
+    if (!showRadar && lifts.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (w.muscles.isNotEmpty()) RadarChart(
+        if (showRadar) RadarChart(
             listOf(RadarSeries(values, Brand.Blue)), size = 112.dp,
             description = w.muscles.joinToString { (k, n) -> "${muscleLabel(k)} $n" },
         )

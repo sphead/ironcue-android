@@ -868,6 +868,40 @@ class MainViewModel(
         if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked }
     }
     fun setSocialProfile(p: com.repwise.app.auth.IroncueApi.Profile?) { _socialProfile.value = p }
+
+    /** "Restore from my posts": your own workout posts whose workout isn't in your history, or a message to show. */
+    suspend fun postsMissingFromHistory(): Pair<List<com.repwise.app.engine.PostRestore.PostWorkout>, String?> {
+        val none = emptyList<com.repwise.app.engine.PostRestore.PostWorkout>()
+        if (_socialProfile.value == null) {
+            val r = withAccount { com.repwise.app.auth.IroncueApi.socialMe(it) }
+            if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked }
+        }
+        val me = _socialProfile.value
+        if (me == null || !me.public) return none to tr("You need a public profile with posts to restore from them.")
+        val page = when (val r = withAccount { com.repwise.app.auth.IroncueApi.userPage(it, me.username) }) {
+            is com.repwise.app.auth.IroncueApi.Result.Ok -> r.value
+            com.repwise.app.auth.IroncueApi.Result.Offline -> return none to tr("No connection. Try again when you're online.")
+            is com.repwise.app.auth.IroncueApi.Result.Rejected -> return none to
+                (if (r.code == 401) tr("Sign in again to keep backing up.") else tr("Something went wrong. Try again."))
+        }
+        val posts = page.posts.filter { it.mine && it.kind == "workout" && !it.workout.cardio }.map { p ->
+            com.repwise.app.engine.PostRestore.PostWorkout(
+                p.workout.startedAt, p.workout.minutes, p.workout.title,
+                p.workout.exercises.map { e -> com.repwise.app.engine.PostRestore.PostExercise(e.name, e.sets, e.reps.takeIf { it > 0 }, e.best) },
+            )
+        }
+        val starts = backup?.workoutStarts() ?: emptySet()
+        return com.repwise.app.engine.PostRestore.missing(posts, starts) to null
+    }
+
+    /** Adds them to your history (never doubles a workout you already have), then backs up. */
+    fun restoreFromPosts(posts: List<com.repwise.app.engine.PostRestore.PostWorkout>, onDone: (Int) -> Unit) = viewModelScope.launch {
+        val parsed = com.repwise.app.engine.PostRestore.toImport(posts)
+        val b = com.repwise.app.engine.CsvImport.toBackup(parsed, com.repwise.app.engine.PostRestore.mapping(parsed), false, System.currentTimeMillis())
+        val n = backup?.import(b) ?: 0
+        refreshPlan()
+        onDone(n)
+    }
     fun setBlocked(list: List<String>) { _blocked.value = list }
 
     /** Shares a routine as a link (ironcue.app/r/…). [onDone] gets the link, or null when it failed. */

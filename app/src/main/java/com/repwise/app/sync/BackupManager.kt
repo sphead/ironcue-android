@@ -243,6 +243,9 @@ class BackupManager(
 
     /** Applies a backup to this phone. Returns how many workouts were added. */
     /** Brings in workouts from a CSV import (same merge as a backup: nothing is overwritten, duplicates are skipped). */
+    /** Start times of every workout on this phone (to tell which posts' workouts are missing). */
+    suspend fun workoutStarts(): Set<Long> = snapshot(forUpload = false).workouts.mapTo(HashSet()) { it.startedAt }
+
     suspend fun import(b: Backup): Int {
         val n = merge(b)
         syncSoon()

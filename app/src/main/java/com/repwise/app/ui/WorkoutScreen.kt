@@ -48,6 +48,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
@@ -105,7 +108,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 
 @Composable
-fun WorkoutScreen(vm: MainViewModel, onFinished: () -> Unit, onGoToCoach: () -> Unit, onOpenAccount: () -> Unit = {}) {
+fun WorkoutScreen(vm: MainViewModel, onFinished: () -> Unit, onGoToCoach: () -> Unit, onOpenAccount: () -> Unit = {}, onMinimize: (() -> Unit)? = null) {
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val w = active
     if (w == null) {
@@ -115,7 +118,7 @@ fun WorkoutScreen(vm: MainViewModel, onFinished: () -> Unit, onGoToCoach: () -> 
             Box(Modifier.weight(1f)) { NoActiveWorkout(onGoToCoach = onGoToCoach, onStartEmpty = { vm.startEmptyWorkout() }) }
         }
     } else {
-        FocusWorkout(vm, w, onFinished, onOpenAccount)
+        FocusWorkout(vm, w, onFinished, onOpenAccount, onMinimize)
     }
 }
 
@@ -153,7 +156,7 @@ private fun NoActiveWorkout(onGoToCoach: () -> Unit, onStartEmpty: () -> Unit) {
 // ================================================================== focus mode
 
 @Composable
-private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: () -> Unit, onOpenAccount: () -> Unit) {
+private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: () -> Unit, onOpenAccount: () -> Unit, onMinimize: (() -> Unit)? = null) {
     val sets by vm.activeSets.collectAsStateWithLifecycle()
     val notes by vm.activeNotes.collectAsStateWithLifecycle()
     val adjustNote by vm.adjustNote.collectAsStateWithLifecycle()
@@ -208,9 +211,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = if (onMinimize != null) 4.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Minimize: the workout keeps going; a bar above the tabs brings you back.
+            if (onMinimize != null) IconButton(onClick = onMinimize) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("Minimize"), tint = Focus.Text)
+            }
             Column(Modifier.weight(1f)) {
                 val clock by vm.clockStarted.collectAsStateWithLifecycle()
                 if (clock) Text("${workout.title} · ${fmtDuration(now - workout.startedAt)}", color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
@@ -810,29 +817,38 @@ private fun FocusCard(
                         }
                     }
                 }
-                Surface(onClick = onSwap, shape = RoundedCornerShape(12.dp), color = Focus.Control, modifier = Modifier.size(48.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.SwapHoriz, contentDescription = tr("Swap exercise (machine taken)"), tint = Focus.Text)
+                // Everything you can do with this exercise, behind one ⋯ button.
+                var exMenu by remember { mutableStateOf(false) }
+                Box {
+                    Surface(onClick = { exMenu = true }, shape = RoundedCornerShape(12.dp), color = Focus.Control, modifier = Modifier.size(48.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.MoreHoriz, contentDescription = tr("Exercise options"), tint = Focus.Text)
+                        }
+                    }
+                    DropdownMenu(expanded = exMenu, onDismissRequest = { exMenu = false }) {
+                        if (exercise != null && ExerciseHowTo.forName(exercise.name) != null) {
+                            DropdownMenuItem(text = { Text(tr("How to do it")) }, leadingIcon = { Icon(Icons.Filled.Info, null) }, onClick = { exMenu = false; onHowTo() })
+                        }
+                        DropdownMenuItem(text = { Text(tr("Swap exercise")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onSwap() })
+                        if (onSuperset != null) DropdownMenuItem(text = { Text(tr("Superset with next")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onSuperset() })
+                        if (onLeaveSuperset != null) DropdownMenuItem(text = { Text(tr("Leave superset")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onLeaveSuperset() })
+                        if (onAddDrop != null && weight > 0) DropdownMenuItem(text = { Text(tr("Add drop set")) }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, onClick = { exMenu = false; onAddDrop() })
+                        if (exercise?.equipType == EquipType.BARBELL && weight > 0) {
+                            DropdownMenuItem(text = { Text(tr("Plate calculator")) }, leadingIcon = { Icon(Icons.Filled.FitnessCenter, null) }, onClick = { exMenu = false; onPlates(weight) })
+                        }
                     }
                 }
             }
 
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (exercise != null && ExerciseHowTo.forName(exercise.name) != null) {
-                    DarkChip(tr("About"), Icons.Filled.Info, onHowTo)
+            if ((onTooHeavy != null && !timed && weight > 0 && !set.completed) || note != null) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onTooHeavy != null && !timed && weight > 0 && !set.completed) {
+                        DarkChip(tr("Too heavy today"), Icons.Filled.ArrowDownward, onTooHeavy)
+                    }
+                    if (note != null) {
+                        DarkChip(if (showWhy) tr("Hide why") else tr("Why this weight?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
+                    }
                 }
-                if (exercise?.equipType == EquipType.BARBELL && weight > 0) {
-                    DarkChip(tr("Plates"), Icons.Filled.FitnessCenter) { onPlates(weight) }
-                }
-                if (onTooHeavy != null && !timed && weight > 0 && !set.completed) {
-                    DarkChip(tr("Too heavy today"), Icons.Filled.ArrowDownward, onTooHeavy)
-                }
-                if (note != null) {
-                    DarkChip(if (showWhy) tr("Hide why") else tr("Why this weight?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
-                }
-                if (onAddDrop != null && weight > 0) DarkChip(tr("Add drop"), Icons.Filled.ArrowDownward, onAddDrop)
-                if (onSuperset != null) DarkChip(tr("Superset with next"), Icons.Filled.SwapHoriz, onSuperset)
-                if (onLeaveSuperset != null) DarkChip(tr("Leave superset"), Icons.Filled.SwapHoriz, onLeaveSuperset)
             }
             if (note != null && showWhy) {
                 Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)

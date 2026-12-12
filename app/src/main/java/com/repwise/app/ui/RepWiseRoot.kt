@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.FilterChip
@@ -29,6 +31,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -66,11 +69,11 @@ import androidx.compose.material3.MaterialTheme
 import com.repwise.app.ui.theme.Focus
 
 private enum class Tab(val route: String, private val labelEn: String, val icon: ImageVector) {
-    COACH("coach", "Today", Icons.Filled.Today),
-    WORKOUT("workout", "Workout", Icons.Filled.FitnessCenter),
-    PROGRAMS("programs", "Programs", Icons.Filled.CalendarMonth),
-    TOGETHER("together", "Community", Icons.Filled.Groups),
+    HOME("home", "Home", Icons.Filled.Home),
+    TRAIN("train", "Train", Icons.Filled.FitnessCenter),
     STATS("stats", "Progress", Icons.Filled.Insights),
+    TOGETHER("together", "Community", Icons.Filled.Groups),
+    YOU("you", "You", Icons.Filled.Person),
     ;
 
     /** Read each time so it follows a language change. */
@@ -78,6 +81,15 @@ private enum class Tab(val route: String, private val labelEn: String, val icon:
 }
 
 private const val ROUTE_ACCOUNT = "account"
+/** The live workout: full screen, not a tab (Minimize goes back; a bar above the tabs returns to it). */
+private const val ROUTE_WORKOUT = "workout"
+/** Today's full plan with the coach's changes (time, tired, avoid an area, swaps). */
+private const val ROUTE_PLAN = "coach"
+private const val ROUTE_PROGRAMS = "programs"
+private const val ROUTE_ROUTINES = "routines"
+private const val ROUTE_PRIVACY = "privacy"
+private const val ROUTE_NOTIFICATIONS = "notifications"
+
 private const val ROUTE_TRAINING_SETTINGS = "training-settings"
 private const val ROUTE_PRO = "pro"
 private const val ROUTE_HEALTH_CHECK = "health-check"
@@ -172,8 +184,10 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val backupStatus by vm.backupStatus.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // The live workout uses the dark "focus mode"; everything else is light.
-    val focusMode = route == Tab.WORKOUT.route && active != null
+    val focusMode = route == ROUTE_WORKOUT && active != null
+    val goToWorkout = { nav.navigate(ROUTE_WORKOUT) { launchSingleTop = true } }
     var showInvite by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf(false) }
     val showTabs = route in Tab.entries.map { it.route }
     // An invite link was opened: go to Together, where the join prompt waits.
     val pendingJoin = vm.partnerState.collectAsStateWithLifecycle().value.pendingCode
@@ -199,7 +213,16 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     Scaffold(
         containerColor = if (focusMode) Focus.Bg else Brand.Page,
         bottomBar = {
-            if (showTabs) {
+            if (showTabs) Column {
+                // A workout is running but minimized: one tap brings it back.
+                if (active != null) {
+                    Surface(onClick = goToWorkout, color = Brand.Blue, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Workout in progress"), color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(tr("Resume"), color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                        }
+                    }
+                }
                 NavigationBar(containerColor = if (focusMode) Focus.Card else Brand.Card) {
                     Tab.entries.forEach { tab ->
                         NavigationBarItem(
@@ -230,32 +253,73 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
         },
     ) { padding ->
-        NavHost(nav, startDestination = Tab.COACH.route, modifier = Modifier.padding(padding)) {
-            composable(Tab.COACH.route) {
+        NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(padding)) {
+            composable(Tab.HOME.route) {
                 key(useLbs) {
-                    CoachScreen(
+                    HomeScreen(
                         vm = vm,
-                        onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
-                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
-                        onOpenPro = { nav.navigate(ROUTE_PRO) },
-                        onOpenPrograms = { nav.switchTab(Tab.PROGRAMS.route) },
+                        onGoToWorkout = goToWorkout,
+                        onOpenPlan = { nav.navigate(ROUTE_PLAN) },
+                        onOpenYou = { nav.switchTab(Tab.YOU.route) },
+                        onOpenCommunity = { nav.switchTab(Tab.TOGETHER.route) },
                     )
                 }
             }
-            composable(Tab.PROGRAMS.route) {
-                ProgramsScreen(vm, onBack = null, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.COACH.route) }, onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) })
+            composable(ROUTE_PLAN) {
+                key(useLbs) {
+                    CoachScreen(
+                        vm = vm,
+                        onGoToWorkout = goToWorkout,
+                        onOpenAccount = { nav.switchTab(Tab.YOU.route) },
+                        onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                    )
+                }
             }
-            composable(Tab.WORKOUT.route) {
+            composable(Tab.TRAIN.route) {
+                key(useLbs) {
+                    TrainScreen(
+                        vm,
+                        onGoToWorkout = goToWorkout,
+                        onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                        onOpenRoutines = { nav.navigate(ROUTE_ROUTINES) },
+                        onOpenPro = { nav.navigate(ROUTE_PRO) },
+                    )
+                }
+            }
+            composable(ROUTE_PROGRAMS) {
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.HOME.route) })
+            }
+            composable(ROUTE_ROUTINES) {
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = goToWorkout, startOnRoutines = true)
+            }
+            composable(ROUTE_WORKOUT) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly
                 key(useLbs) {
                     WorkoutScreen(
                         vm = vm,
                         onFinished = { nav.switchTab(Tab.STATS.route) },
-                        onGoToCoach = { nav.switchTab(Tab.COACH.route) },
+                        onGoToCoach = { nav.switchTab(Tab.HOME.route) },
                         onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                        onMinimize = { if (!nav.popBackStack()) nav.switchTab(Tab.HOME.route) },
                     )
                 }
             }
+            composable(Tab.YOU.route) {
+                YouScreen(
+                    vm,
+                    onProfile = { if (account != null) editingProfile = true else nav.navigate(ROUTE_ACCOUNT) },
+                    onTraining = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
+                    onNotifications = { nav.navigate(ROUTE_NOTIFICATIONS) },
+                    onPrivacy = { nav.navigate(ROUTE_PRIVACY) },
+                    onPro = { nav.navigate(ROUTE_PRO) },
+                    onLook = { nav.navigate(ROUTE_ACCOUNT) },
+                    onInvite = { showInvite = true },
+                    onAllSettings = { nav.navigate(ROUTE_ACCOUNT) },
+                )
+            }
+            composable(ROUTE_PRIVACY) { PrivacyScreen(vm, onBack = { nav.popBackStack() }, onSetUpProfile = { editingProfile = true }) }
+            composable(ROUTE_NOTIFICATIONS) { NotificationsScreen(onBack = { nav.popBackStack() }) }
             composable(Tab.STATS.route) {
                 key(useLbs) {
                     ProgressHome(
@@ -284,9 +348,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 CommunityTab(
                     vm,
                     onSignIn = { vm.signInWithGoogle(context) },
-                    onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) },
+                    onGoToWorkout = goToWorkout,
                     onPro = { nav.navigate(ROUTE_PRO) },
-                    onOpenPrograms = { nav.switchTab(Tab.PROGRAMS.route) },
+                    onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                     onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
                 )
             }
@@ -351,8 +415,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
+    if (editingProfile) ProfileEditor(vm) { editingProfile = false }
     val friendsOpen by vm.friendsOpen.collectAsStateWithLifecycle()
-    if (friendsOpen) FriendsScreen(vm, onDismiss = { vm.showFriends(false) }, onGoToWorkout = { nav.switchTab(Tab.WORKOUT.route) })
+    if (friendsOpen) FriendsScreen(vm, onDismiss = { vm.showFriends(false) }, onGoToWorkout = goToWorkout)
     val requestsOpen by vm.requestsOpen.collectAsStateWithLifecycle()
     if (requestsOpen) RequestsScreen(vm, onDismiss = { vm.showRequests(false) })
     val inviteOpen by vm.inviteOpen.collectAsStateWithLifecycle()
@@ -397,7 +462,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     pendingRoutine?.let { code -> SharedRoutineDialog(vm, code) { vm.setPendingRoutine(null) } }
 
     // Android back on a tab other than Coach goes to Coach first (standard bottom-nav behaviour).
-    BackHandler(enabled = showTabs && route != Tab.COACH.route) { nav.switchTab(Tab.COACH.route) }
+    BackHandler(enabled = showTabs && route != Tab.HOME.route) { nav.switchTab(Tab.HOME.route) }
 }
 
 

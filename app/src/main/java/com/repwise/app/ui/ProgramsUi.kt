@@ -215,14 +215,14 @@ private fun WeekDots(done: Int, total: Int, ink: Color) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit, onOpenAccount: (() -> Unit)? = null) {
+fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit, onOpenAccount: (() -> Unit)? = null, startOnRoutines: Boolean = false) {
     val view by vm.programView.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<ProgramPick?>(null) }
     var openGoal by remember { mutableStateOf<com.repwise.app.engine.ProgramGoal?>(null) }
     var quiz by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
-    var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startOnRoutines) }
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {

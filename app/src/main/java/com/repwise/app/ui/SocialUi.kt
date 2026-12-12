@@ -325,6 +325,8 @@ private fun CommunityHome(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "requests") { FriendRequestBanner(vm) }
         item(key = "now") { TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout) }
+        item(key = "duels") { DuelsCard(vm, onUser = onUser) }
+        item(key = "streaks") { StreakBoardCard(vm, onUser = onUser, onMore = { onSection(Section.BOARDS) }) }
         item(key = "me") {
             val p = profile
             if (p?.public == true) {
@@ -1208,11 +1210,13 @@ private fun badgeLabel(id: String): String = runCatching {
 @Composable
 private fun ChallengesSection(vm: MainViewModel) {
     val data by vm.communityChallenges.collectAsStateWithLifecycle()
+    val me by vm.socialProfile.collectAsStateWithLifecycle()
     val local = remember(data) { vm.monthProgress() }
     LaunchedEffect(Unit) { vm.loadChallenges() }
     val d = data
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "first-week") { FirstWeekCard(vm) }
+        item(key = "own") { OwnChallengesBlock(vm, canCreate = me?.public == true) }
         if (d == null) { item { CircularProgressIndicator() }; return@LazyColumn }
         val main = d.list.firstOrNull { it.kind == "workouts" }
         main?.let { c ->
@@ -1325,6 +1329,7 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
                 Toggle(tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), onBoards, enabled = public) { onBoards = it }
                 Toggle(tr("Show my program"), tr("Lets people see and start the program you follow."), showProgram, enabled = public) { showProgram = it }
                 Toggle(tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), allowCopy, enabled = public) { allowCopy = it }
+                if (current?.public == true) DuelSettingRows(vm)
                 if (current == null) Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { agreed = !agreed }) {
                     Checkbox(agreed, { agreed = it })
                     Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."), style = MaterialTheme.typography.bodySmall)
@@ -1391,6 +1396,8 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
     var reload by remember { mutableStateOf(0) }
     var reporting by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    var duelWith by remember { mutableStateOf(false) }
+    var comparing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(username, reload) {
         val r = vm.withAccount { IroncueApi.userPage(it, username) }
@@ -1451,6 +1458,12 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                                 else Button(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, true) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Follow")) }
                                 programName(p.programId)?.let { FilledTonalButton(onClick = onOpenPrograms, modifier = Modifier.weight(1f)) { Text(tr("See program"), maxLines = 1) } }
                             }
+                            if (!p.mine) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { duelWith = true }, Modifier.weight(1f).heightIn(min = 44.dp)) { Text(tr("Duel"), maxLines = 1) }
+                                OutlinedButton(onClick = { comparing = true }, Modifier.weight(1f).heightIn(min = 44.dp)) { Text(tr("Compare"), maxLines = 1) }
+                            }
+                            if (duelWith) StartDuelDialog(vm, username, p.displayName) { duelWith = false }
+                            if (comparing) CompareDialog(vm, username) { comparing = false }
                         }
                     }
                     if (p.topLifts.isNotEmpty()) item(key = "toplifts") {

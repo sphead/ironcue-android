@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -155,6 +156,14 @@ private fun Tile(title: String, onClick: () -> Unit, modifier: Modifier, content
 }
 
 @Composable
+private fun BigNumber(value: String, label: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, maxLines = 1)
+    }
+}
+
+@Composable
 private fun NavLine(title: String, sub: String?, locked: Boolean = false, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,97 +220,57 @@ fun ProgressHome(
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         ProgressBar(tr("Progress"), onBack = null, onOpenAccount = onOpenAccount)
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "week") {
-                Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        val g = goal
-                        GoalRing(g?.progress ?: 0f, 64.dp, 7.dp, track = Brand.Line, color = Brand.Up) {
-                            Text(if (g == null) "–" else "${g.workouts}/${g.target}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(tr("This week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            val left = g?.let { (it.target - it.workouts).coerceAtLeast(0) }
-                            Text(
-                                listOfNotNull(
-                                    when {
-                                        g == null -> null
-                                        left == 0 -> tr("Weekly goal reached. Anything extra is a bonus.")
-                                        left == 1 -> tr("One more workout to hit your goal.")
-                                        else -> tr("{0} more workouts to hit your goal.", left)
-                                    },
-                                    streak?.takeIf { it.weeks > 0 }?.let { tr("{0} wk streak", it.weeks) },
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                            )
-                        }
-                    }
+            item(key = "numbers") {
+                // Three numbers first: workouts, weight lifted and new records this week.
+                val now = System.currentTimeMillis()
+                val monday = remember(now / 3_600_000L) {
+                    java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 }
-            }
-            item(key = "tiles") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val first = stats.tracked.firstOrNull()
-                        val series = first?.let { stats.e1rmSeries[it.id] }.orEmpty()
-                        Tile(tr("Strength"), { onOpen(ProgressRoutes.STRENGTH) }, Modifier.weight(1f)) {
-                            if (series.size >= 2) {
-                                Sparkline(series.takeLast(12).map { it.value }, Brand.Blue, Modifier.fillMaxWidth().height(34.dp))
-                                val change = pct(series.last().value, series.takeLast(12).first().value)
-                                Text(
-                                    first!!.name + (change?.let { " · " + (if (it >= 0) "+$it%" else "$it%") } ?: ""),
-                                    style = MaterialTheme.typography.labelMedium, color = if ((change ?: 0) >= 0) Brand.Up else Brand.Muted,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            } else Text(tr("Log a weighted exercise to see your strength trend."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 3)
+                val week = history.filter { it.workout.startedAt >= monday }
+                val lifted = week.sumOf { it.volumeKg }
+                val newRecords = records.count { it.at >= monday && it.record.kind != PrKind.HEAVIEST }
+                val perWeek = remember(history, monday) { (7 downTo 0).map { w -> val from = monday - w * WEEK_MS; history.count { it.workout.startedAt >= from && it.workout.startedAt < from + WEEK_MS } } }
+                Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("This week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            goal?.let { g -> Text(tr("{0} of {1}", g.workouts, g.target) + (streak?.takeIf { it.weeks > 0 }?.let { " · " + tr("{0} wk streak", it.weeks) } ?: ""),
+                                style = MaterialTheme.typography.labelMedium, color = if (g.done) Brand.Up else Brand.Muted) }
                         }
-                        Tile(tr("Muscle balance"), { onOpen(ProgressRoutes.MUSCLES) }, Modifier.weight(1f)) {
-                            val top = stats.weeklySets.take(6)
-                            val target = stats.weeklyTarget.coerceAtLeast(1)
-                            Row(Modifier.height(36.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.Bottom) {
-                                top.forEach { (_, n) ->
-                                    val f = (n.toFloat() / target).coerceIn(0.08f, 1f)
-                                    Box(Modifier.width(12.dp).fillMaxHeight(f).clip(RoundedCornerShape(3.dp)).background(if (n < target * 0.5) Brand.Warn else Brand.Blue))
+                        Row {
+                            BigNumber("${week.size}", tr("workouts"), Modifier.weight(1f))
+                            BigNumber(Units.short(lifted), tr("{0} lifted", Units.label), Modifier.weight(1f))
+                            BigNumber("$newRecords", tr("new records"), Modifier.weight(1f))
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SectionLabel(tr("WORKOUTS PER WEEK · 8 WEEKS"))
+                            val top = (perWeek.maxOrNull() ?: 0).coerceAtLeast(goal?.target ?: 1).coerceAtLeast(1)
+                            Row(Modifier.fillMaxWidth().height(64.dp).semantics { contentDescription = tr("Workouts per week, last 8 weeks: {0}", perWeek.joinToString(", ")) },
+                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                                perWeek.forEachIndexed { i, n ->
+                                    Box(Modifier.weight(1f).fillMaxHeight((n.toFloat() / top).coerceIn(0.06f, 1f)).clip(RoundedCornerShape(5.dp))
+                                        .background(if (i == perWeek.lastIndex) Brand.Blue else Brand.BlueBorder))
                                 }
                             }
-                            val behind = stats.weeklySets.filter { it.second < target * 0.5 }.minByOrNull { it.second }?.first
-                            Text(
-                                when {
-                                    stats.weeklySets.all { it.second == 0 } -> tr("No sets this week yet")
-                                    behind != null -> tr("{0} is behind", behind.label)
-                                    else -> tr("On target")
-                                },
-                                style = MaterialTheme.typography.labelMedium, color = if (behind != null) Brand.Warn else Brand.Up, maxLines = 1,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Tile(tr("Records"), { onOpen(ProgressRoutes.RECORDS) }, Modifier.weight(1f)) {
-                            val monthStart = java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            val thisMonth = records.count { it.at >= monthStart && it.record.kind != PrKind.HEAVIEST }
-                            Text("$thisMonth", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                            Text(
-                                records.firstOrNull()?.let { tr("Latest: {0}", it.record.name) } ?: tr("Your records show up here."),
-                                style = MaterialTheme.typography.labelMedium, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Tile(tr("Body"), onOpenBody, Modifier.weight(1f)) {
-                            val latest = BodyLog.latest(body, BodyMetric.WEIGHT)
-                            if (latest == null) {
-                                Text(tr("Log your weight"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(tr("Only you see it."), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
-                            } else {
-                                Text(BodyLog.format(BodyMetric.WEIGHT, latest.value), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                                val ch = BodyLog.change(body, BodyMetric.WEIGHT, 30, System.currentTimeMillis())
-                                Text(
-                                    ch?.let { tr("{0} in 30 days", (if (it > 0) "+" else if (it < 0) "−" else "±") + BodyLog.format(BodyMetric.WEIGHT, kotlin.math.abs(it))) } ?: tr("Log again to see the trend."),
-                                    style = MaterialTheme.typography.labelMedium, color = Brand.Muted, maxLines = 1,
-                                )
-                            }
                         }
                     }
                 }
             }
-            item(key = "more") {
+            item(key = "rows") {
+                val target = stats.weeklyTarget.coerceAtLeast(1)
+                val behind = stats.weeklySets.filter { it.second < target * 0.5 }.minByOrNull { it.second }?.first
+                val latestWeight = BodyLog.latest(body, BodyMetric.WEIGHT)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavLine(tr("Records wall"), records.firstOrNull()?.let { tr("{0} records · newest {1}", records.count { it.record.kind != PrKind.HEAVIEST }, it.record.name) } ?: tr("Your records show up here.")) { onOpen(ProgressRoutes.RECORDS) }
+                    NavLine(tr("Muscle balance"), when {
+                        stats.weeklySets.all { it.second == 0 } -> tr("No sets this week yet")
+                        behind != null -> tr("{0} is behind this week", behind.label)
+                        else -> tr("On target")
+                    }) { onOpen(ProgressRoutes.MUSCLES) }
+                    NavLine(tr("Strength"), stats.tracked.firstOrNull()?.let { tr("Estimated max for {0} and more", it.name) } ?: tr("Log a weighted exercise to see your strength trend.")) { onOpen(ProgressRoutes.STRENGTH) }
+                    NavLine(tr("History"), tr("{0} workouts", history.size)) { onOpen(ProgressRoutes.HISTORY) }
+                    NavLine(tr("Body"), latestWeight?.let { BodyLog.format(BodyMetric.WEIGHT, it.value) } ?: tr("Weight and measurements · only you see it"), onClick = onOpenBody)
                     NavLine(tr("Goals and monthly recap"), if (pro) tr("Your strength goals and your month in numbers") else tr("Part of Pro"), locked = !pro) { onOpen(ProgressRoutes.GOALS) }
                     NavLine(tr("Best lifts and badges"), if (xp.total > 0) tr("Level {0}", xp.level) else null) { onOpen(ProgressRoutes.BADGES) }
                 }

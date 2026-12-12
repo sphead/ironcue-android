@@ -48,6 +48,18 @@ object Units {
         return "$grouped $label"
     }
 
+    /** A big total as a short number, no unit: "840", "8.4k", "12k", "1.2M" (current unit). */
+    fun short(kg: Double): String {
+        val v = kotlin.math.abs(if (lbs) kg * LB_PER_KG else kg)
+        val t = when {
+            v < 1_000 -> Math.round(v).toString()
+            v < 10_000 -> String.format(Locale.US, "%.1fk", Math.floor(v / 100) / 10).replace(".0k", "k")
+            v < 1_000_000 -> "${(v / 1_000).toLong()}k"
+            else -> String.format(Locale.US, "%.1fM", Math.floor(v / 100_000) / 10).replace(".0M", "M")
+        }
+        return if (I18n.decimalComma) t.replace('.', ',') else t
+    }
+
     /** "62.5 kg" / "135 lb". */
     fun w(kg: Double): String = "${num(kg)} $label"
 

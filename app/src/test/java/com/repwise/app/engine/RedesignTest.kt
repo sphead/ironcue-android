@@ -84,4 +84,24 @@ class RedesignTest {
         assertEquals("body_glute_back", BodyPictures.of("glute_focus").side(back = true))
         assertEquals("body_ppl_front", BodyPictures.of("upper_lower_12").front)
     }
+
+    @Test fun everyProgramShowsOnceOnTheProgramsScreen() {
+        val now = at(2026, 12, 12)
+        val shown = ProgramShelf.sections(ProgramFilter.ALL, now).flatMap { (_, l) -> l.map { it.id } }
+        assertEquals(shown.size, shown.toSet().size)
+        assertEquals(ProgramCatalog.all.map { it.id }.toSet(), shown.toSet())
+        assertEquals(ProgramCatalog.all.size, ProgramShelf.total())
+        // Filters
+        assertTrue("free", ProgramShelf.sections(ProgramFilter.FREE, now).all { (_, l) -> l.all { it.free } })
+        assertTrue("home", ProgramShelf.sections(ProgramFilter.HOME, now).flatMap { it.second }.none { it.needs == com.repwise.app.model.Equipment.FULL_GYM })
+        assertTrue("short", ProgramShelf.sections(ProgramFilter.SHORT, now).flatMap { it.second }.all { p -> p.dayOptions.any { it <= 3 } })
+        assertEquals(10, ProgramShelf.sections(ProgramFilter.NEW, now).sumOf { it.second.size })
+        // "New" stops after March 2027.
+        assertTrue("new label ends", ProgramShelf.sections(ProgramFilter.NEW, at(2027, 3, 2)).isEmpty())
+        assertTrue("new ids exist", ProgramShelf.NEW_IDS.all { ProgramCatalog.byId(it) != null })
+        // New programs get their own pictures; full-body ones share the push-pull-legs pair.
+        assertEquals("body_runner_back", BodyPictures.of("runner_strength").back)
+        assertEquals("body_ppl_front", BodyPictures.of("five_day_split").front)
+        assertEquals("3 or 6 days", ProgramShelf.daysText(ProgramCatalog.byId("push_pull_legs")!!))
+    }
 }

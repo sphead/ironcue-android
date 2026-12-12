@@ -91,7 +91,20 @@ data class TrainingProgram(
  * The program you're following. [together] = following your crew's program (same exercises, each at
  * your own level; stronger partners get a bonus block).
  */
-data class ActiveProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int = 0, val together: Boolean = false)
+data class ActiveProgram(
+    val id: String, val daysPerWeek: Int, val startedAt: Long, val completed: Int = 0, val together: Boolean = false,
+    /** "Do a different day": this week's day order (positions 0 until daysPerWeek), for week index [swapWeek] only. */
+    val swapWeek: Int = -1,
+    val swapOrder: List<Int> = emptyList(),
+)
+
+/** One program day of this week, for "Do a different day". [position] is 0-based within the week. */
+data class WeekDayEntry(val position: Int, val day: ProgramDay, val state: State) {
+    enum class State { DONE, TODAY, LATER }
+}
+
+/** The coach's reason to swap: today's [group] already had [sets] hard sets in the last 48 hours. */
+data class SwapSuggestion<G>(val position: Int, val group: G, val sets: Int)
 
 /** A free 7-day try of one Pro program (one per person). */
 /** The free trial of one Pro program: its first [ProgramCatalog.TRIAL_WORKOUTS] workouts. */
@@ -787,14 +800,67 @@ object ProgramCatalog {
     fun start(program: TrainingProgram, daysPerWeek: Int, now: Long): ActiveProgram =
         ActiveProgram(program.id, daysPerWeek.takeIf { it in program.dayOptions } ?: program.dayOptions.first(), now, 0)
 
-    fun progress(program: TrainingProgram, active: ActiveProgram): ProgramProgress {
+    /** This week's day order: the swap if it's for this week and valid, else 0, 1, 2… */
+    private fun weekOrder(active: ActiveProgram, perWeek: Int, weekIndex: Int): List<Int> {
+        val o = active.swapOrder
+        val valid = active.swapWeek == weekIndex && o.size == perWeek && o.sorted() == (0 until perWeek).toList()
+        return if (valid) o else (0 until perWeek).toList()
+    }
+
+    /** The program day at [position] of the week that [done] workouts falls in. */
+    private fun dayAt(program: TrainingProgram, active: ActiveProgram, done: Int, position: Int): ProgramDay {
         val perWeek = active.daysPerWeek.coerceAtLeast(1)
         val rotation = program.rotation(perWeek).ifEmpty { program.days.indices.toList() }
+        val weekStart = done - done % perWeek
+        val k = weekOrder(active, perWeek, done / perWeek)[position.coerceIn(0, perWeek - 1)]
+        return program.days[rotation[(weekStart + k) % rotation.size]]
+    }
+
+    /** Every day of the current week: done, today, or later. Empty when the program is finished. */
+    fun weekDays(program: TrainingProgram, active: ActiveProgram): List<WeekDayEntry> {
+        val perWeek = active.daysPerWeek.coerceAtLeast(1)
+        val done = active.completed.coerceAtLeast(0)
+        if (program.weeks != null && done / perWeek + 1 > program.weeks) return emptyList()
+        val today = done % perWeek
+        return (0 until perWeek).map { p ->
+            WeekDayEntry(p, dayAt(program, active, done, p), when { p < today -> WeekDayEntry.State.DONE; p == today -> WeekDayEntry.State.TODAY; else -> WeekDayEntry.State.LATER })
+        }
+    }
+
+    /**
+     * Do the day at [position] (later this week) today; today's day takes its place, so nothing is skipped.
+     * Swapping back undoes it. Null when [position] isn't a later day of this week.
+     */
+    fun swapToday(program: TrainingProgram, active: ActiveProgram, position: Int): ActiveProgram? {
+        val perWeek = active.daysPerWeek.coerceAtLeast(1)
+        val done = active.completed.coerceAtLeast(0)
+        if (program.weeks != null && done / perWeek + 1 > program.weeks) return null
+        val today = done % perWeek
+        if (position <= today || position >= perWeek) return null
+        val order = weekOrder(active, perWeek, done / perWeek).toMutableList()
+        val t = order[today]; order[today] = order[position]; order[position] = t
+        return active.copy(swapWeek = done / perWeek, swapOrder = order)
+    }
+
+    /**
+     * Suggest doing another day when today's main muscles had a lot of hard sets in the last 48 hours
+     * ([recent] = sets per group). Picks the later day whose muscles are freshest. Null when today is fine.
+     */
+    fun <G> suggestSwap(today: Set<G>, later: List<Pair<Int, Set<G>>>, recent: Map<G, Int>, tooMany: Int = 10): SwapSuggestion<G>? {
+        val (group, sets) = today.map { it to (recent[it] ?: 0) }.maxByOrNull { it.second } ?: return null
+        if (sets < tooMany) return null
+        val best = later.filter { (_, gs) -> gs.isNotEmpty() && gs.none { (recent[it] ?: 0) >= tooMany / 2 } }
+            .minByOrNull { (_, gs) -> gs.sumOf { recent[it] ?: 0 } } ?: return null
+        return SwapSuggestion(best.first, group, sets)
+    }
+
+    fun progress(program: TrainingProgram, active: ActiveProgram): ProgramProgress {
+        val perWeek = active.daysPerWeek.coerceAtLeast(1)
         val done = active.completed.coerceAtLeast(0)
         val week = done / perWeek + 1
         val finished = program.weeks != null && week > program.weeks
         val shownWeek = if (finished) program.weeks!! else week
-        val day = program.days[rotation[done % rotation.size]]
+        val day = dayAt(program, active, done, done % perWeek)
         val phase = program.phases.lastOrNull { it.fromWeek <= shownWeek }
         val fraction = program.weeks?.let { (done.toDouble() / (it * perWeek)).coerceIn(0.0, 1.0) } ?: 0.0
         return ProgramProgress(shownWeek, program.weeks, done % perWeek + 1, perWeek, day, phase,

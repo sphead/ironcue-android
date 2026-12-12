@@ -275,6 +275,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
                         onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                        onBack = { nav.popBackStack() },
                     )
                 }
             }

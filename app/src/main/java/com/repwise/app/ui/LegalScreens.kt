@@ -43,67 +43,75 @@ import androidx.compose.ui.unit.dp
 import com.repwise.app.legal.LegalText
 import com.repwise.app.ui.theme.Brand
 
-/** Step 0 on first launch (and again whenever the terms change): health & safety notice + terms + age. */
+/** The health and safety notice, the Terms and the Privacy Policy in one small box that scrolls on its own. */
 @Composable
-fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
-    var readSafety by remember { mutableStateOf(false) }
-    var agreeTerms by remember { mutableStateOf(false) }
-    var adult by remember { mutableStateOf(false) }
-    var showDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    BackHandler(enabled = onBack != null) { onBack?.invoke() }
-
-    Column(modifier.fillMaxSize().background(Brand.Page)) {
+fun LegalScrollBox(modifier: Modifier = Modifier, showSafety: Boolean = true) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier) {
         Column(
-            Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            StepHeader(step = 1, title = tr("Health and safety"))
-            Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium)
-            Text(tr("Please read this health and safety notice. It matters."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-            LegalText.healthSafetySummary.forEach { (title, body) ->
-                Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(title, style = MaterialTheme.typography.titleSmall)
+            if (showSafety) {
+                Text(tr("Health and safety"), style = MaterialTheme.typography.titleSmall)
+                LegalText.healthSafetySummary.forEach { (title, body) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(title, style = MaterialTheme.typography.labelLarge)
                         Text(body, style = MaterialTheme.typography.bodySmall, color = Brand.Ink)
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { showDoc = tr("Terms of Use") to LegalText.terms }) {
-                    Text(tr("Read the Terms of Use"), textDecoration = TextDecoration.Underline)
-                }
-                TextButton(onClick = { showDoc = tr("Privacy Policy") to LegalText.privacy }) {
-                    Text(tr("Privacy Policy"), textDecoration = TextDecoration.Underline)
-                }
-            }
-        }
-
-        Surface(color = Brand.Card) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                CheckRow(readSafety, { readSafety = it; error = null }, tr("I've read the health and safety notice and understand that exercise carries risk."))
-                CheckRow(agreeTerms, { agreeTerms = it; error = null }, tr("I agree to the Terms of Use and Privacy Policy."))
-                CheckRow(adult, { adult = it; error = null }, tr("I am {0} or older.", LegalText.MIN_AGE))
-                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp)) }
-                Button(
-                    onClick = {
-                        if (readSafety && agreeTerms && adult) onAccept()
-                        else error = tr("Please tick all three boxes to continue.")
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 4.dp),
-                ) { Text(tr("Agree and continue"), style = MaterialTheme.typography.titleMedium) }
-                if (onBack != null) {
-                    TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Back to sign-in")) }
-                }
-            }
+            Text(tr("Terms of Use"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+            Text(LegalText.terms, style = MaterialTheme.typography.bodySmall, color = Brand.Ink)
+            Text(tr("Privacy Policy"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
+            Text(LegalText.privacy, style = MaterialTheme.typography.bodySmall, color = Brand.Ink)
         }
     }
+}
 
-    showDoc?.let { (title, body) -> LegalDocDialog(title, body) { showDoc = null } }
+/** First launch: one short screen. Everything to read is in one scrolling box; one tick and one button. */
+@Composable
+fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
+    var agree by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+
+    Column(modifier.fillMaxSize().background(Brand.Page).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium)
+        Text(tr("Exercise carries risk. Please read the safety notice and the terms below."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+        LegalScrollBox(Modifier.fillMaxWidth().weight(1f))
+        CheckRow(agree, { agree = it; error = null },
+            tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.MIN_AGE))
+        error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp)) }
+        Button(
+            onClick = { if (agree) onAccept() else error = tr("Please tick the box to continue.") },
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) { Text(tr("Agree and continue"), style = MaterialTheme.typography.titleMedium) }
+        if (onBack != null) {
+            TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Back to sign-in")) }
+        }
+    }
+}
+
+/** The terms changed after you accepted an earlier version: accept here, on the main screen. */
+@Composable
+fun TermsUpdateDialog(onAccept: () -> Unit, onManageData: () -> Unit) {
+    var agree by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        title = { Text(tr("We updated our terms")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(tr("Please read the new Terms of Use and Privacy Policy. Your workouts and settings stay as they are."),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                LegalScrollBox(Modifier.fillMaxWidth().heightIn(max = 300.dp), showSafety = false)
+                CheckRow(agree, { agree = it }, tr("I agree to the updated Terms of Use and Privacy Policy."))
+            }
+        },
+        confirmButton = { Button(onClick = onAccept, enabled = agree) { Text(tr("Accept")) } },
+        dismissButton = { TextButton(onClick = onManageData) { Text(tr("Export or delete my data")) } },
+    )
 }
 
 /** Step 2 of onboarding: a one-question pre-exercise health check. Only the outcome is stored, never the answer.

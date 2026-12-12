@@ -115,6 +115,7 @@ fun RepWiseRoot(vm: MainViewModel) {
     val signingIn by vm.signingIn.collectAsStateWithLifecycle()
     val loginSkipped by vm.loginSkipped.collectAsStateWithLifecycle()
     val termsAccepted by vm.termsAccepted.collectAsStateWithLifecycle()
+    val termsBefore by vm.termsAcceptedBefore.collectAsStateWithLifecycle()
     val healthDone by vm.healthCheckDone.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val safeArea = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
@@ -127,6 +128,7 @@ fun RepWiseRoot(vm: MainViewModel) {
         termsAccepted = termsAccepted,
         healthDone = healthDone,
         hasProfile = profile != null,
+        acceptedBefore = termsBefore,
     )
 
     when (stage) {
@@ -416,6 +418,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
     if (editingProfile) ProfileEditor(vm) { editingProfile = false }
+    // New terms for someone who accepted before: ask here, not by restarting setup.
+    // Hidden only while they're in settings to export or delete their data instead.
+    val termsOk by vm.termsAccepted.collectAsStateWithLifecycle()
+    if (!termsOk && route != ROUTE_ACCOUNT) {
+        TermsUpdateDialog(onAccept = { vm.acceptTerms() }, onManageData = { nav.navigate(ROUTE_ACCOUNT) })
+    }
     val friendsOpen by vm.friendsOpen.collectAsStateWithLifecycle()
     if (friendsOpen) FriendsScreen(vm, onDismiss = { vm.showFriends(false) }, onGoToWorkout = goToWorkout)
     val requestsOpen by vm.requestsOpen.collectAsStateWithLifecycle()

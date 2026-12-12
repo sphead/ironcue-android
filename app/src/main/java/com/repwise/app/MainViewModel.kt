@@ -425,6 +425,7 @@ class MainViewModel(
     // ---------------------------------------------------------------- legal & safety
 
     val termsAccepted: StateFlow<Boolean> = legal?.accepted ?: MutableStateFlow(true)
+    val termsAcceptedBefore: StateFlow<Boolean> = legal?.acceptedBefore ?: MutableStateFlow(true)
     val healthCheckDone: StateFlow<Boolean> = legal?.healthCheckDone ?: MutableStateFlow(true)
     val clearanceAdvised: StateFlow<Boolean> = legal?.clearanceAdvised ?: MutableStateFlow(false)
 
@@ -511,7 +512,9 @@ class MainViewModel(
                         accounts?.sessionToken = api.value.token
                         accounts?.userId = api.value.userId.takeIf { it.isNotBlank() }
                         accounts?.save(r.account)
-                        if (api.value.termsVersion == com.repwise.app.legal.LegalText.VERSION) legal?.acceptedOnAccount() else syncTerms()
+                        val v = api.value.termsVersion
+                        if (v == com.repwise.app.legal.LegalText.VERSION) legal?.acceptedOnAccount()
+                        else { if (v != null) legal?.markAcceptedBefore(); syncTerms() }
                         backup?.reset()
                         backup?.syncSoon(0)   // restores a previous backup on a new phone
                         partner?.refresh()

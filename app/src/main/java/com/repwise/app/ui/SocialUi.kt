@@ -1295,7 +1295,7 @@ private fun ChallengesSection(vm: MainViewModel) {
 // ---------------------------------------------------------------- profile and privacy
 
 @Composable
-fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
+fun ProfileEditor(vm: MainViewModel, asPage: Boolean = false, onDismiss: () -> Unit) {
     val current by vm.socialProfile.collectAsStateWithLifecycle()
     val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
@@ -1317,11 +1317,22 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
         PickToFollowDialog(vm, onDone = { pickToFollow = false; onDismiss() })
         return
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Your public profile")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
+    val save: () -> Unit = save@{
+                if (!IroncueApi.USERNAME.matches(username)) { error = tr("Usernames are 3–20 letters, numbers, dots or underscores."); return@save }
+                busy = true; error = null
+                scope.launch {
+                    val p = IroncueApi.Profile(username, name.trim(), public, discoverable, onBoards, showProgram, gym.trim().ifBlank { null }, allowCopy)
+                    val r = vm.withAccount { IroncueApi.setProfile(it, p) }
+                    busy = false
+                    if (r is Result.Ok) {
+                        val firstTime = current == null && r.value.public
+                        vm.setSocialProfile(r.value); vm.syncCommunity(force = true)
+                        if (firstTime && vm.shouldShowPickToFollow()) pickToFollow = true else onDismiss()
+                    } else error = r.problem()
+                }
+}
+    val form: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = if (asPage) Modifier else Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(username, { username = it.lowercase().filter { c -> c in 'a'..'z' || c in '0'..'9' || c == '_' || c == '.' }.take(20) },
                     label = { Text(tr("Username")) }, prefix = { Text("@") }, singleLine = true, enabled = current?.official != true)
                 OutlinedTextField(name, { name = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Display name")) }, singleLine = true)
@@ -1349,23 +1360,25 @@ fun ProfileEditor(vm: MainViewModel, onDismiss: () -> Unit) {
                 }
                 if (current != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete my profile and posts"), color = Brand.Down) }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = !busy && agreed, onClick = {
-                if (!IroncueApi.USERNAME.matches(username)) { error = tr("Usernames are 3–20 letters, numbers, dots or underscores."); return@TextButton }
-                busy = true; error = null
-                scope.launch {
-                    val p = IroncueApi.Profile(username, name.trim(), public, discoverable, onBoards, showProgram, gym.trim().ifBlank { null }, allowCopy)
-                    val r = vm.withAccount { IroncueApi.setProfile(it, p) }
-                    busy = false
-                    if (r is Result.Ok) {
-                        val firstTime = current == null && r.value.public
-                        vm.setSocialProfile(r.value); vm.syncCommunity(force = true)
-                        if (firstTime && vm.shouldShowPickToFollow()) pickToFollow = true else onDismiss()
-                    } else error = r.problem()
-                }
-            }) { Text(tr("Save")) }
-        },
+    }
+    if (asPage) {
+        // Full page from You → Profile: big avatar, then the same fields.
+        Column(Modifier.fillMaxSize().background(Brand.Page)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
+                Text(tr("Profile"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(enabled = !busy && agreed, onClick = save) { Text(tr("Save"), fontWeight = FontWeight.ExtraBold) }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { PersonAvatar(name.ifBlank { username.ifBlank { "?" } }, 84) }
+                form()
+            }
+        }
+    } else AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr("Your public profile")) },
+        text = { form() },
+        confirmButton = { TextButton(enabled = !busy && agreed, onClick = save) { Text(tr("Save")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
     if (confirmDelete) AlertDialog(

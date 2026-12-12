@@ -94,7 +94,9 @@ fun AccountScreen(
     onRemoveSampleWorkouts: () -> Unit = {},
     pro: Boolean = false,
     onSetPro: (Boolean) -> Unit = {},
+    section: AccountSection = AccountSection.ALL,
 ) {
+    val all = section == AccountSection.ALL
     val context = LocalContext.current
     var exportMessage by remember { mutableStateOf<String?>(null) }
     val saveCsv = androidx.activity.compose.rememberLauncherForActivityResult(
@@ -121,7 +123,7 @@ fun AccountScreen(
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
-            title = { Text(tr("Account")) },
+            title = { Text(section.title()) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
@@ -133,7 +135,7 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---- identity
-            Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            if (all || section == AccountSection.ACCOUNT) Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
                         Text(name.first().uppercase(), color = Color.White, style = MaterialTheme.typography.headlineSmall)
@@ -159,7 +161,10 @@ fun AccountScreen(
             }
             authMessage?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
 
-            Group(tr("Training")) {
+            if (section == AccountSection.PRO) Group(tr("Your plan")) {
+                NavRow(if (pro) tr("Ironcue Pro is on") else tr("Ironcue Pro"), tr("Plans, what's included, manage or restore"), onOpenPro)
+            }
+            if (all) Group(tr("Training")) {
                 NavRow(tr("Training settings"), tr("Goal, experience, days, equipment, about you"), onTrainingSettings)
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Plate calculator"), tr("Your bar and plates"), onPlateCalculator)
@@ -170,7 +175,7 @@ fun AccountScreen(
                     founderSpotsLeft?.let { tr("Founding members: {0} of {1} spots left", it, 100) } ?: tr("Earn Pro when friends train with Ironcue; they get 2 weeks"), if (account != null) onInvite else onSignIn)
             }
 
-            Group(tr("App")) {
+            if (all || section == AccountSection.LOOK) Group(if (all) tr("App") else tr("Look and units")) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -262,16 +267,19 @@ fun AccountScreen(
                         }
                     }
                 }
-                HorizontalDivider(color = Brand.Divider)
-                NotificationSettingsContent()
-                HorizontalDivider(color = Brand.Divider)
+                if (all) {
+                    HorizontalDivider(color = Brand.Divider)
+                    NotificationSettingsContent()
+                }
+            }
+            if (all || section == AccountSection.DATA) Group(tr("Health and sharing")) {
                 HealthConnectRows()
                 cardio?.invoke()
                 HorizontalDivider(color = Brand.Divider)
                 ShareUsageRow()
             }
 
-            Group(tr("Your data")) {
+            if (all || section == AccountSection.PRO) Group(tr("Backup")) {
                 if (account == null) {
                     NavRow(tr("Sign in to back up"), tr("Keep your workouts safe if you lose or change your phone"), onSignIn)
                 } else {
@@ -309,20 +317,24 @@ fun AccountScreen(
                         )
                     }
                 }
-                HorizontalDivider(color = Brand.Divider)
+            }
+            if (all || section == AccountSection.DATA) Group(tr("Export and import")) {
                 NavRow(tr("Export my workouts (CSV)"), tr("Every set you've logged, for Sheets or Excel"), {
                     saveCsv.launch("ironcue-workouts-${java.time.LocalDate.now()}.csv")
                 })
                 exportMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Up, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
                 HorizontalDivider(color = Brand.Divider)
                 NavRow(tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export"), onImportCsv)
-                if (account != null) {
-                    HorizontalDivider(color = Brand.Divider)
-                    NavRow(tr("Sign out"), tr("Your workouts stay on this phone"), { confirmSignOut = true })
-                }
+            }
+            if (section == AccountSection.DATA) Group(tr("Health check")) {
+                NavRow(tr("Retake health check"), tr("Update your answers if your health has changed"), onRetakeHealthCheck)
+            }
+            if (all || section == AccountSection.ACCOUNT) Group(tr("Session")) {
+                if (account != null) NavRow(tr("Sign out"), tr("Your workouts stay on this phone"), { confirmSignOut = true })
+                else NavRow(tr("Sign in"), tr("Back up your workouts and use Community"), onSignIn)
             }
 
-            Group(tr("Help, safety and legal")) {
+            if (all || section == AccountSection.HELP) Group(tr("Help, safety and legal")) {
                 val ctx = LocalContext.current
                 NavRow(tr("Help and FAQ"), "ironcue.app/support", {
                     runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://ironcue.app/support/"))) }
@@ -344,7 +356,7 @@ fun AccountScreen(
                 NavRow(tr("Privacy Policy"), null, { legalDoc = tr("Privacy Policy") to LegalText.privacy })
             }
 
-            if (testTools) {
+            if (testTools && (all || section == AccountSection.ACCOUNT)) {
                 Group(tr("Testing")) {
                     NavRow(
                         if (hasSampleWorkouts) tr("Replace sample workouts") else tr("Add sample workouts"),
@@ -371,7 +383,7 @@ fun AccountScreen(
                 }
             }
 
-            Group(tr("Danger zone")) {
+            if (all || section == AccountSection.ACCOUNT) Group(tr("Danger zone")) {
                 NavRow(
                     tr("Delete account and all data"),
                     tr("Permanently erases everything Ironcue stores and signs you out"),
@@ -380,14 +392,14 @@ fun AccountScreen(
                 )
             }
 
-            Text(
+            if (all || section == AccountSection.HELP) Text(
                 tr("Ironcue {0} · Not medical advice", version),
                 style = MaterialTheme.typography.labelSmall,
                 color = Brand.Muted,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
             // Required by the RepDB Free Tier License: a visible link in the app's credits.
-            TextButton(
+            if (all || section == AccountSection.HELP) TextButton(
                 onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://repdb.co"))) } },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             ) { Text(tr("Exercise data by RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Link) }
@@ -465,4 +477,14 @@ private fun NavRow(title: String, subtitle: String?, onClick: () -> Unit, danger
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
     }
+}
+
+
+/** Which part of settings a page shows (each row on You opens one); ALL is the old single page. */
+enum class AccountSection { ALL, LOOK, PRO, DATA, HELP, ACCOUNT;
+    fun title(): String = when (this) {
+        ALL -> tr("Settings"); LOOK -> tr("Look and units"); PRO -> tr("Pro and backup"); DATA -> tr("Your data")
+        HELP -> tr("Help and legal"); ACCOUNT -> tr("Account")
+    }
+    companion object { fun of(s: String?): AccountSection = entries.firstOrNull { it.name.equals(s, ignoreCase = true) } ?: ALL }
 }

@@ -89,6 +89,7 @@ private const val ROUTE_PROGRAMS = "programs"
 private const val ROUTE_ROUTINES = "routines"
 private const val ROUTE_PRIVACY = "privacy"
 private const val ROUTE_NOTIFICATIONS = "notifications"
+private const val ROUTE_PROFILE = "profile"
 
 private const val ROUTE_TRAINING_SETTINGS = "training-settings"
 private const val ROUTE_PRO = "pro"
@@ -321,16 +322,20 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(Tab.YOU.route) {
                 YouScreen(
                     vm,
-                    onProfile = { if (account != null) editingProfile = true else nav.navigate(ROUTE_ACCOUNT) },
+                    onProfile = { if (account != null) nav.navigate(ROUTE_PROFILE) else nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onTraining = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onNotifications = { nav.navigate(ROUTE_NOTIFICATIONS) },
                     onPrivacy = { nav.navigate(ROUTE_PRIVACY) },
-                    onPro = { nav.navigate(ROUTE_PRO) },
-                    onLook = { nav.navigate(ROUTE_ACCOUNT) },
+                    onPro = { nav.navigate("$ROUTE_ACCOUNT?s=pro") },
+                    onLook = { nav.navigate("$ROUTE_ACCOUNT?s=look") },
                     onInvite = { showInvite = true },
-                    onAllSettings = { nav.navigate(ROUTE_ACCOUNT) },
+                    onData = { nav.navigate("$ROUTE_ACCOUNT?s=data") },
+                    onHelp = { nav.navigate("$ROUTE_ACCOUNT?s=help") },
+                    onAccount = { nav.navigate("$ROUTE_ACCOUNT?s=account") },
+                    onPlates = { nav.navigate(ROUTE_PLATES) },
                 )
             }
+            composable(ROUTE_PROFILE) { ProfileEditor(vm, asPage = true) { nav.popBackStack() } }
             composable(ROUTE_PRIVACY) { PrivacyScreen(vm, onBack = { nav.popBackStack() }, onSetUpProfile = { editingProfile = true }) }
             composable(ROUTE_NOTIFICATIONS) { NotificationsScreen(onBack = { nav.popBackStack() }) }
             composable(Tab.STATS.route) {
@@ -379,7 +384,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: -1L
                 key(useLbs) { WorkoutDetailScreen(vm, id, onBack = { nav.popBackStack() }) }
             }
-            composable(ROUTE_ACCOUNT) {
+            composable("$ROUTE_ACCOUNT?s={s}", arguments = listOf(androidx.navigation.navArgument("s") { defaultValue = "all" })) { e ->
                 val hasSamples by vm.hasSampleWorkouts.collectAsStateWithLifecycle()
                 val isPro by vm.testPro.collectAsStateWithLifecycle()
                 val inviteInfo by vm.invite.collectAsStateWithLifecycle()
@@ -411,6 +416,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
+                    section = AccountSection.of(e.arguments?.getString("s")),
                 )
             }
             composable(ROUTE_TRAINING_SETTINGS) {
@@ -432,7 +438,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // New terms for someone who accepted before: ask here, not by restarting setup.
     // Hidden only while they're in settings to export or delete their data instead.
     val termsOk by vm.termsAccepted.collectAsStateWithLifecycle()
-    if (!termsOk && route != ROUTE_ACCOUNT) {
+    if (!termsOk && route?.startsWith(ROUTE_ACCOUNT) != true) {
         TermsUpdateDialog(onAccept = { vm.acceptTerms() }, onManageData = { nav.navigate(ROUTE_ACCOUNT) })
     }
     val friendsOpen by vm.friendsOpen.collectAsStateWithLifecycle()

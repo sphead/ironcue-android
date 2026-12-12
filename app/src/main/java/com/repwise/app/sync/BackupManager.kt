@@ -98,7 +98,9 @@ class BackupManager(
         pending?.cancel()
         pending = scope.launch {
             if (delayMs > 0) delay(delayMs)
-            sync()
+            // Its own job: a later change cancels only the wait, never an upload half-way through
+            // (the lock makes the next sync wait for this one).
+            scope.launch { sync() }
         }
     }
 

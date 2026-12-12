@@ -390,7 +390,7 @@ private fun greeting(p: WorkoutPlan, minutes: Int?): String {
 
 /** Monday to Sunday: a green dot for each day you trained, today in blue. */
 @Composable
-private fun WeekStripRow(days: List<com.repwise.app.engine.StripDay>, goal: com.repwise.app.engine.WeekGoal?) {
+internal fun WeekStripRow(days: List<com.repwise.app.engine.StripDay>, goal: com.repwise.app.engine.WeekGoal?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (goal != null) {
             Text(

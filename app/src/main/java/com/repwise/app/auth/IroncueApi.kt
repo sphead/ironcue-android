@@ -372,6 +372,9 @@ object IroncueApi {
         if (!POST_ID.matches(postId)) Result.Rejected(404) else call("PUT", "/v1/social/posts/$postId/settings", token, JSONObject().put("comments", mode)) { }
     suspend fun mute(token: String, username: String, on: Boolean): Result<Unit> =
         call("POST", if (on) "/v1/social/mute" else "/v1/social/unmute", token, JSONObject().put("username", username)) { }
+    suspend fun mutedList(token: String): Result<List<String>> = call("GET", "/v1/social/muted", token, null) { o ->
+        o.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { USERNAME.matches(it) } } ?: emptyList()
+    }
     suspend fun reportComment(token: String, commentId: String, reason: String): Result<Unit> =
         call("POST", "/v1/social/report", token, JSONObject().put("reason", reason).put("commentId", commentId)) { }
     suspend fun deletePost(token: String, id: String): Result<Unit> =

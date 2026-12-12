@@ -94,6 +94,7 @@ class TrainingStore(context: Context) {
         if (p == null) e.remove("program_id").remove("program_days").remove("program_start").remove("program_done").remove("program_workout").remove("program_together")
         else e.putString("program_id", p.id).putInt("program_days", p.daysPerWeek).putLong("program_start", p.startedAt).putInt("program_done", p.completed)
             .putBoolean("program_together", p.together)
+            .putInt("program_swap_week", p.swapWeek).putString("program_swap_order", p.swapOrder.joinToString(","))
         e.apply()
         _program.value = p
     }
@@ -105,8 +106,9 @@ class TrainingStore(context: Context) {
 
     private fun readProgram(): com.repwise.app.engine.ActiveProgram? {
         val id = prefs.getString("program_id", null) ?: return null
+        val order = prefs.getString("program_swap_order", "").orEmpty().split(',').mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..13 } }.take(14)
         return com.repwise.app.engine.ActiveProgram(id, prefs.getInt("program_days", 3), prefs.getLong("program_start", 0), prefs.getInt("program_done", 0),
-            prefs.getBoolean("program_together", false))
+            prefs.getBoolean("program_together", false), prefs.getInt("program_swap_week", -1), order)
     }
 
     private val _trial = MutableStateFlow(

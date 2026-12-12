@@ -755,6 +755,48 @@ class MainViewModel(
             trialWorkoutsLeft = if (inTrial) com.repwise.app.engine.ProgramCatalog.trialWorkoutsLeft(trial) else null)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** This week's program days (done, today, later), for "Do a different day". Empty without a usable program. */
+    val programWeek: StateFlow<List<com.repwise.app.engine.WeekDayEntry>> = programView.map { v ->
+        if (v == null || v.locked || v.progress.finished) emptyList() else com.repwise.app.engine.ProgramCatalog.weekDays(v.program, v.active)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Do the program day at [position] today; today's day moves to that slot. Doing it again swaps back. */
+    fun swapProgramDay(position: Int) {
+        if (activeWorkout.value != null) return
+        val v = programView.value ?: return
+        if (v.locked) return
+        val swapped = com.repwise.app.engine.ProgramCatalog.swapToday(v.program, v.active, position) ?: return
+        training?.setProgram(swapped)   // the plan rebuilds when the program changes
+        _swapDismissed.value = null
+    }
+
+    private val _swapDismissed = MutableStateFlow<Int?>(null)
+    /** "Keep X": hide the coach's swap card for this workout. */
+    fun keepTodaysDay() { _swapDismissed.value = activeProgram.value?.completed }
+
+    /**
+     * The coach's swap card: today's main muscles already had many hard sets in the last 48 hours and a
+     * fresher day is later this week. Not after a swap this week, not when dismissed, not mid-workout.
+     */
+    val swapSuggestion: StateFlow<Pair<com.repwise.app.engine.SwapSuggestion<com.repwise.app.model.Muscle>, com.repwise.app.engine.WeekDayEntry>?> =
+        combine(programView, programWeek, completedRows, exercises, _swapDismissed) { v, week, rows, exs, dismissed ->
+            if (v == null || v.locked || week.isEmpty()) return@combine null
+            val a = v.active
+            val perWeek = a.daysPerWeek.coerceAtLeast(1)
+            if (a.swapWeek == a.completed / perWeek || dismissed == a.completed) return@combine null
+            val byId = exs.associateBy { it.id }
+            val byName = exs.associateBy { it.name.lowercase() }
+            fun musclesOf(day: com.repwise.app.engine.ProgramDay) = day.slots.filter { it.primary }.ifEmpty { day.slots }.mapNotNull { s ->
+                s.names.firstNotNullOfOrNull { n -> byName[n.lowercase()] ?: byName[com.repwise.app.engine.I18n.english(n).lowercase()] }?.muscle
+            }.toSet()
+            val since = System.currentTimeMillis() - 48 * 3_600_000L
+            val recent = rows.filter { it.startedAt >= since && it.set.reps > 0 }.mapNotNull { byId[it.set.exerciseId]?.muscle }.groupingBy { it }.eachCount()
+            val today = week.firstOrNull { it.state == com.repwise.app.engine.WeekDayEntry.State.TODAY } ?: return@combine null
+            val later = week.filter { it.state == com.repwise.app.engine.WeekDayEntry.State.LATER && it.day.title != today.day.title }
+            val s = com.repwise.app.engine.ProgramCatalog.suggestSwap(musclesOf(today.day), later.map { it.position to musclesOf(it.day) }, recent) ?: return@combine null
+            later.firstOrNull { it.position == s.position }?.let { s to it }
+        }.combine(activeWorkout) { s, w -> if (w != null) null else s }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     /** Following this crew's program together, in a crew whose owner has Pro: Pro programs are included. */
     private fun crewUnlocked(programId: String, active: com.repwise.app.engine.ActiveProgram?): Boolean {
         val crew = partner?.state?.value?.crew ?: return false
@@ -1157,6 +1199,21 @@ class MainViewModel(
     // ---------------------------------------------------------------- profile & session options
 
     fun saveProfile(p: ProfileEntity) = viewModelScope.launch { repo.saveProfile(p) }
+
+    private val _quickAnswers = MutableStateFlow<com.repwise.app.ui.QuickAnswers?>(null)
+    /** The three setup answers, held until the backup check is done (a restored profile wins). */
+    val quickAnswers: StateFlow<com.repwise.app.ui.QuickAnswers?> = _quickAnswers.asStateFlow()
+    fun setQuickAnswers(a: com.repwise.app.ui.QuickAnswers) { _quickAnswers.value = a }
+
+    /** Profile from the three answers. Name from the account; pounds in the US, Liberia and Myanmar. Rest stays empty until asked. */
+    fun saveQuickProfile(a: com.repwise.app.ui.QuickAnswers, accountName: String?) = viewModelScope.launch {
+        val country = java.util.Locale.getDefault().country
+        val name = accountName?.trim()?.take(40)?.filter { !it.isISOControl() }?.takeIf { it.isNotBlank() }
+        repo.saveProfile(ProfileEntity(goal = a.goal, experience = a.experience, daysPerWeek = a.daysPerWeek.coerceIn(2, 6), equipment = a.equipment,
+            bodyweightKg = null, sessionMinutes = null, useLbs = country in setOf("US", "LR", "MM"), sex = null, age = null,
+            displayName = name, createdAt = System.currentTimeMillis()))
+        _quickAnswers.value = null
+    }
 
     fun setSessionMinutes(minutes: Int?) = viewModelScope.launch {
         currentProfile?.let { repo.saveProfile(it.copy(sessionMinutes = minutes)) }

@@ -99,6 +99,7 @@ fun HomeScreen(
     val clearanceAdvised by vm.clearanceAdvised.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
+    val shareChoice by com.repwise.app.telemetry.Telemetry.choice.collectAsStateWithLifecycle()
     val first = profile?.displayName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
     val hello = when (LocalTime.now().hour) { in 0..11 -> tr("Good morning"); in 12..17 -> tr("Good afternoon"); else -> tr("Good evening") }
 
@@ -184,6 +185,7 @@ fun HomeScreen(
                 }
             }
             if (askReminders && active == null) item(key = "reminders") { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
+            else if (shareChoice == null && active == null) item(key = "share-usage") { ShareUsageCard() }
         }
     }
 }

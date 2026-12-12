@@ -1,5 +1,16 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Tune
 import com.repwise.app.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
@@ -97,7 +108,7 @@ private val CoachBubbleShape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp)
 private val UserBubbleShape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp)
 
 @Composable
-fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () -> Unit, onOpenPro: () -> Unit = {}, onOpenPrograms: () -> Unit = {}) {
+fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () -> Unit, onOpenPro: () -> Unit = {}, onOpenPrograms: () -> Unit = {}, onBack: (() -> Unit)? = null) {
     val programView by vm.programView.collectAsStateWithLifecycle()
     val plan by vm.plan.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
@@ -122,15 +133,17 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     val allExercises by vm.exercises.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     var aboutId by remember { mutableStateOf<Long?>(null) }
+    var adjustOpen by remember { mutableStateOf(false) }
+    val suggestion by vm.swapSuggestion.collectAsStateWithLifecycle()
     aboutId?.let { id -> allExercises.firstOrNull { it.id == id }?.let { ExercisePage(vm, it) { aboutId = null } } }
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        TodayHeader(
-            name = profile?.displayName,
+        PlanHeader(
+            plan = plan,
             program = programView,
-            onProgram = onOpenPrograms,
+            onBack = onBack,
             onAsk = { if (pro) askOpen = true else onOpenPro() },
-            onOpenAccount = onOpenAccount,
+            onPrograms = onOpenPrograms,
         )
 
         val p = plan
@@ -175,44 +188,22 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             weekPlan?.takeIf { active == null }?.let { wp ->
                 item(key = "week-plan") { WeekPlanCard(wp, onClose = vm::dismissWeekPlan) }
             }
-            if (askReminders && active == null) {
-                item { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
-            }
-            else if (shareChoice == null && active == null) {
-                item { ShareUsageCard() }
-            }
-            item(key = "first-week") { FirstWeekCard(vm) }
-            item(key = "week-strip") {
-                val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
-                // While the first-week challenge shows, its card already says how many workouts this week.
-                val fw by vm.firstWeek.collectAsStateWithLifecycle()
-                WeekStripRow(strip, if (fw?.phase == com.repwise.app.engine.FirstWeek.Phase.ACTIVE) null else weekGoal)
-            }
-            item {
-                TodayCard(
-                    plan = p,
-                    program = programView,
-                    note = greeting(p, minutes).trim(),
-                    inProgress = active != null,
-                ) {
-                    if (editable) {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AdjustChip(Icons.Filled.Timer, if (minutes == null) tr("Time") else tr("{0} min", minutes), selected = minutes != null) { timeDialog = true }
-                            AdjustChip(Icons.Filled.Bedtime, tr("Feeling tired"), selected = choices.feelingOff) { vm.setFeelingOff(!choices.feelingOff) }
-                            AdjustChip(
-                                Icons.Filled.Block,
-                                if (choices.avoid.isEmpty()) tr("Avoid an area")
-                                else tr("Avoiding: {0}", choices.avoid.joinToString(", ") { it.label.lowercase() }),
-                                selected = choices.avoid.isNotEmpty(),
-                            ) { avoidDialog = true }
-                        }
-                    }
+            // The coach's swap card: today's muscles are still tired and a fresher day is later this week.
+            suggestion?.let { (sug, day) ->
+                item(key = "swap-suggestion") {
+                    val todayTitle = programView?.progress?.day?.title ?: p.title
+                    SwapSuggestionCard(
+                        title = tr("{0} still tired?", sug.group.label),
+                        body = tr("Your {0} had {1} hard sets in the last 2 days. Doing {2} today lets them recover. {3} moves later this week.",
+                            sug.group.label.lowercase(), sug.sets, day.day.title, todayTitle),
+                        doLabel = tr("Do {0} today", day.day.title),
+                        keepLabel = tr("Keep {0}", todayTitle),
+                        onDo = { vm.swapProgramDay(day.position) },
+                        onKeep = vm::keepTodaysDay,
+                    )
                 }
             }
             warnings.forEach { w -> item { NoteCard(warning = true) { Text(w) } } }
-            if (p.items.isNotEmpty()) item {
-                Text(tr("THE PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(top = 4.dp))
-            }
             item {
                 PlanCard(
                     items = p.items,
@@ -222,6 +213,12 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                     onSwap = { swapFor = it },
                     onAbout = { aboutId = it },
                 )
+            }
+            if (editable && p.items.isNotEmpty()) item(key = "adjust") {
+                OutlinedButton(onClick = { adjustOpen = true }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(tr("Adjust today") + adjustSummary(minutes, choices.feelingOff, choices.avoid.size), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold)
+                }
             }
             // The rest of the coach's notes, behind "More".
             if (others.isNotEmpty() || p.items.isNotEmpty()) item {
@@ -291,6 +288,14 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
         )
     }
     if (askOpen) AskCoachSheet(vm) { askOpen = false }
+    if (adjustOpen) AdjustTodaySheet(
+        vm = vm,
+        minutes = minutes,
+        feelingOff = choices.feelingOff,
+        avoidCount = choices.avoid.size,
+        onAvoid = { adjustOpen = false; avoidDialog = true },
+        onDismiss = { adjustOpen = false },
+    )
     swapFor?.let { item ->
         SwapDialog(
             title = tr("Swap {0}", item.exercise.name),
@@ -989,3 +994,151 @@ internal fun RoutineEditorDialog(
     }
 }
 
+
+// ------------------------------------------------------------------ See the plan: header, swap card, Adjust today
+
+/** Back to Home, the program and week, the day's name and one line about it; Ask the coach and Programs behind ⋯. */
+@Composable
+private fun PlanHeader(plan: WorkoutPlan?, program: com.repwise.app.ProgramView?, onBack: (() -> Unit)?, onAsk: () -> Unit, onPrograms: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().background(Brand.Page)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                TextButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(tr("Home"), Modifier.padding(start = 4.dp))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreHoriz, contentDescription = tr("More options"), tint = Brand.Ink) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(tr("Ask the coach")) }, leadingIcon = { Icon(Icons.Filled.ChatBubbleOutline, null) }, onClick = { menu = false; onAsk() })
+                    DropdownMenuItem(text = { Text(tr("Programs")) }, leadingIcon = { Icon(Icons.Filled.CalendarMonth, null) }, onClick = { menu = false; onPrograms() })
+                }
+            }
+        }
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp)) {
+            val label = when {
+                program == null || program.locked -> tr("PICKED BY THE COACH")
+                program.progress.weeks != null -> tr("{0} · WEEK {1} OF {2}", program.program.name.uppercase(), program.progress.week, program.progress.weeks!!)
+                else -> program.program.name.uppercase()
+            }
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Blue, fontWeight = FontWeight.ExtraBold)
+            if (plan != null) {
+                Text(if (plan.items.isEmpty()) tr("Rest day") else (plan.program?.day?.title ?: plan.title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                if (plan.items.isNotEmpty()) {
+                    val muscles = plan.day.muscles.take(2).joinToString(tr(" and ")) { it.label.lowercase() }
+                    Text(listOf(if (plan.items.size == 1) tr("1 exercise") else tr("{0} exercises", plan.items.size), tr("about {0} min", plan.estimatedMinutes), muscles)
+                        .filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwapSuggestionCard(title: String, body: String, doLabel: String, keepLabel: String, onDo: () -> Unit, onKeep: () -> Unit) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Blue)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(body, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onDo, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 44.dp)) { Text(doLabel, maxLines = 1) }
+                OutlinedButton(onClick = onKeep, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f).heightIn(min = 44.dp)) { Text(keepLabel, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/** " · 45 min, tired" after "Adjust today", so changes stay visible. */
+private fun adjustSummary(minutes: Int?, tired: Boolean, avoid: Int): String {
+    val parts = listOfNotNull(minutes?.let { tr("{0} min", it) }, if (tired) tr("tired") else null, if (avoid > 0) tr("avoiding {0}", avoid) else null)
+    return if (parts.isEmpty()) "" else " · " + parts.joinToString(", ")
+}
+
+/** Everything that changes today's workout, in one sheet: time, feeling tired, avoid an area, do a different day. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AdjustTodaySheet(vm: MainViewModel, minutes: Int?, feelingOff: Boolean, avoidCount: Int, onAvoid: () -> Unit, onDismiss: () -> Unit) {
+    val week by vm.programWeek.collectAsStateWithLifecycle()
+    var pickingDay by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<Int?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Brand.Card) {
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!pickingDay) {
+                Text(tr("Adjust today"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text(tr("TIME YOU HAVE"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf<Int?>(30, 45, null).forEach { m ->
+                        FilterChip(selected = minutes == m, onClick = { vm.setSessionMinutes(m) },
+                            label = { Text(if (m == null) tr("Full") else tr("{0} min", m)) })
+                    }
+                }
+                AdjustRow(tr("Feeling tired"), tr("Lighter weights, fewer sets today"), selected = feelingOff) { vm.setFeelingOff(!feelingOff) }
+                AdjustRow(tr("Avoid an area"), if (avoidCount > 0) tr("Avoiding {0} areas · tap to change", avoidCount) else tr("Skip exercises that load a sore spot"), selected = avoidCount > 0, onClick = onAvoid)
+                if (week.count { it.state == com.repwise.app.engine.WeekDayEntry.State.LATER } > 0) {
+                    AdjustRow(tr("Do a different day"), tr("Pick another day from this week"), selected = false, chevron = true) { pickingDay = true }
+                }
+                Button(onClick = onDismiss, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Done"), fontWeight = FontWeight.ExtraBold) }
+            } else {
+                TextButton(onClick = { pickingDay = false; picked = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(tr("Adjust today"), Modifier.padding(start = 4.dp))
+                }
+                Text(tr("Do a different day"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text(tr("The day you skip moves later this week, so you still do every day."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                val today = week.firstOrNull { it.state == com.repwise.app.engine.WeekDayEntry.State.TODAY }
+                week.forEach { d ->
+                    val done = d.state == com.repwise.app.engine.WeekDayEntry.State.DONE
+                    val isToday = d.state == com.repwise.app.engine.WeekDayEntry.State.TODAY
+                    val sub = when {
+                        done -> tr("Done this week")
+                        isToday -> tr("Today")
+                        else -> tr("Workout {0} of {1} this week", d.position + 1, week.size)
+                    }
+                    Surface(
+                        onClick = { if (!done && !isToday) picked = d.position },
+                        enabled = !done && !isToday,
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (picked == d.position) Brand.BlueSoft else Brand.Page,
+                        border = BorderStroke(1.dp, if (picked == d.position) Brand.Blue else Brand.Line),
+                        modifier = Modifier.fillMaxWidth().alpha(if (done) 0.5f else 1f),
+                    ) {
+                        Row(Modifier.padding(14.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(d.day.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            }
+                            if (!done && !isToday) RadioButton(selected = picked == d.position, onClick = null)
+                        }
+                    }
+                }
+                val pick = week.firstOrNull { it.position == picked }
+                if (pick != null && today != null) {
+                    Text(tr("{0} moves to workout {1} of {2} this week.", today.day.title, pick.position + 1, week.size), color = Brand.Up, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = { pick?.let { vm.swapProgramDay(it.position); onDismiss() } },
+                    enabled = pick != null,
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp),
+                ) { Text(pick?.let { tr("Do {0} today", it.day.title) } ?: tr("Pick a day"), fontWeight = FontWeight.ExtraBold) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdjustRow(title: String, sub: String, selected: Boolean, chevron: Boolean = false, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = if (selected) Brand.BlueSoft else Brand.Page,
+        border = BorderStroke(1.dp, if (selected) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            }
+            if (chevron) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
+            else if (selected) Icon(Icons.Filled.Check, contentDescription = tr("On"), tint = Brand.Blue)
+        }
+    }
+}

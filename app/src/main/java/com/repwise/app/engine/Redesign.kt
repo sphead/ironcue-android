@@ -179,15 +179,70 @@ object BodyPictures {
         "body_glute_front", "body_glute_back", "body_strength_front", "body_strength_back",
         "body_ppl_front", "body_ppl_back", "body_arms_front", "body_arms_back",
         "body_lean_front", "body_busy_front", "body_allfront", "body_allback",
+        "body_power_front", "body_power_back", "body_upper_front", "body_upper_back",
+        "body_posture_front", "body_posture_back", "body_runner_front", "body_runner_back",
     )
 
     fun of(programId: String): Views = when (programId) {
         "glute_focus" -> Views("body_glute_front", "body_glute_back")
         "strength_foundations" -> Views("body_strength_front", "body_strength_back")
-        "push_pull_legs", "upper_lower_12" -> Views("body_ppl_front", "body_ppl_back")
+        "push_pull_legs", "upper_lower_12", "full_body_plus", "five_day_split", "athletic_base" -> Views("body_ppl_front", "body_ppl_back")
+        "power_base" -> Views("body_power_front", "body_power_back")
+        "upper_body_builder" -> Views("body_upper_front", "body_upper_back")
+        "back_posture" -> Views("body_posture_front", "body_posture_back")
+        "runner_strength" -> Views("body_runner_front", "body_runner_back")
         "arms_shoulders" -> Views("body_arms_front", "body_arms_back")
         "lean_strong" -> Views("body_lean_front", "body_allback")
         "busy_week" -> Views("body_busy_front", "body_allback")
         else -> Views("body_allfront", "body_allback")
+    }
+}
+
+/** Quick filters above the program list. */
+enum class ProgramFilter { ALL, FREE, GYM, HOME, SHORT, NEW }
+
+/**
+ * Every program on the Programs screen, grouped by goal. A program that fits two goals shows once, under the first.
+ */
+object ProgramShelf {
+    /** The programs added in December 2026; they carry a "New" label until [NEW_UNTIL]. */
+    val NEW_IDS = setOf(
+        "no_equipment", "machine_start", "power_base", "full_body_plus", "five_day_split",
+        "upper_body_builder", "back_posture", "easy_joints", "athletic_base", "runner_strength",
+    )
+    const val NEW_UNTIL = 1_803_859_200_000L // 2027-03-01 UTC
+
+    fun isNew(id: String, now: Long): Boolean = id in NEW_IDS && now < NEW_UNTIL
+
+    fun matches(p: TrainingProgram, f: ProgramFilter, now: Long): Boolean = when (f) {
+        ProgramFilter.ALL -> true
+        ProgramFilter.FREE -> p.free
+        ProgramFilter.GYM -> p.needs == com.repwise.app.model.Equipment.FULL_GYM
+        ProgramFilter.HOME -> p.needs != com.repwise.app.model.Equipment.FULL_GYM
+        ProgramFilter.SHORT -> p.dayOptions.any { it <= 3 }
+        ProgramFilter.NEW -> isNew(p.id, now)
+    }
+
+    fun sections(filter: ProgramFilter, now: Long): List<Pair<ProgramGoal, List<TrainingProgram>>> {
+        val seen = mutableSetOf<String>()
+        return BodyMap.goals.mapNotNull { g ->
+            val list = g.programIds.filter { seen.add(it) }.mapNotNull { ProgramCatalog.byId(it) }.filter { matches(it, filter, now) }
+            if (list.isEmpty()) null else g to list
+        }
+    }
+
+    /** Programs reachable from the screen: every one in the catalog must appear in some goal. */
+    fun total(): Int = BodyMap.goals.flatMap { it.programIds }.toSet().size
+
+    /** "3 days" or "3 or 6 days". */
+    fun daysText(p: TrainingProgram): String = when (p.dayOptions.size) {
+        1 -> tr("{0} days", p.dayOptions[0])
+        else -> tr("{0} or {1} days", p.dayOptions.dropLast(1).joinToString(", "), p.dayOptions.last())
+    }
+
+    fun gearText(p: TrainingProgram): String = when (p.needs) {
+        com.repwise.app.model.Equipment.FULL_GYM -> tr("Gym")
+        com.repwise.app.model.Equipment.DUMBBELLS -> tr("Dumbbells")
+        com.repwise.app.model.Equipment.BODYWEIGHT -> tr("No gear")
     }
 }

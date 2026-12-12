@@ -106,9 +106,21 @@ fun ProgramThumb(program: TrainingProgram, active: Boolean, pro: Boolean, modifi
 
 // ------------------------------------------------------------------ goal card (Programs home)
 
-/** One goal as a tile: a man and a woman with the worked muscles coloured, the goal, and the program behind it. */
+/** Each goal's colour: the dot by its heading and the tint behind its programs' pictures. */
+private fun goalColor(id: String): Color = when (id) {
+    "strong" -> Color(0xFF3B82F6)
+    "muscle" -> Color(0xFF6366F1)
+    "glutes" -> Color(0xFFEC4899)
+    "arms" -> Color(0xFF14B8A6)
+    "lean" -> Color(0xFFF59E0B)
+    "home" -> Color(0xFF22C55E)
+    "start" -> Color(0xFF38BDF8)
+    else -> Color(0xFFA78BFA)
+}
+
+/** One program as a card: the body with the worked muscles coloured, its name, what it's for, days and gear. */
 @Composable
-private fun GoalTile(goal: com.repwise.app.engine.ProgramGoal, program: TrainingProgram, active: Boolean, pro: Boolean, onClick: () -> Unit) {
+private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, pro: Boolean, isNew: Boolean, onClick: () -> Unit) {
     val levels = com.repwise.app.engine.BodyMap.levels(program.id)
     val badge = when {
         active -> tr("Active")
@@ -117,24 +129,28 @@ private fun GoalTile(goal: com.repwise.app.engine.ProgramGoal, program: Training
         else -> tr("Pro")
     }
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
+        onClick = onClick, shape = RoundedCornerShape(18.dp), color = Brand.Card,
         border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.22f), Color.Transparent)))
+                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             Box(Modifier.fillMaxWidth()) {
                 BodyPicture(
                     program.id, back = com.repwise.app.engine.BodyMap.backFirst(levels),
-                    modifier = Modifier.fillMaxWidth().height(150.dp).padding(top = 4.dp),
+                    modifier = Modifier.fillMaxWidth().height(118.dp).padding(top = 4.dp),
                 )
                 badge?.let { Box(Modifier.align(Alignment.TopEnd)) { Tag(it) } }
             }
-            Text(goal.title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, minLines = 2)
+            if (isNew) Text(tr("NEW"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF5B83D), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+            Text(program.name, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(program.line, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, minLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(
-                com.repwise.app.engine.BodyMap.mainText(levels)?.let { tr("Works {0}", it.lowercase()) } ?: tr("Works your whole body"),
-                style = MaterialTheme.typography.labelMedium, color = Brand.Blue, minLines = 2,
+                com.repwise.app.engine.ProgramShelf.daysText(program) + " · " + com.repwise.app.engine.ProgramShelf.gearText(program),
+                style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 1,
             )
-            Text(program.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(program.line, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -222,6 +238,8 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
     var openGoal by remember { mutableStateOf<com.repwise.app.engine.ProgramGoal?>(null) }
     var quiz by remember { mutableStateOf(false) }
     var confirmStop by remember { mutableStateOf(false) }
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(com.repwise.app.engine.ProgramFilter.ALL) }
+    val now = remember { System.currentTimeMillis() }
     var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startOnRoutines) }
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
 
@@ -261,17 +279,45 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
                 }
             } else {
             item(span = { GridItemSpan(2) }) {
-                Text(tr("What do you want from your training?"), style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(tr("{0} plans · tap one to see the full plan", com.repwise.app.engine.ProgramShelf.total()), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.repwise.app.engine.ProgramFilter.entries.forEach { f ->
+                            FilterChip(
+                                selected = filter == f, onClick = { filter = f },
+                                label = {
+                                    Text(when (f) {
+                                        com.repwise.app.engine.ProgramFilter.ALL -> tr("All {0}", com.repwise.app.engine.ProgramShelf.total())
+                                        com.repwise.app.engine.ProgramFilter.FREE -> tr("Free")
+                                        com.repwise.app.engine.ProgramFilter.GYM -> tr("Gym")
+                                        com.repwise.app.engine.ProgramFilter.HOME -> tr("At home")
+                                        com.repwise.app.engine.ProgramFilter.SHORT -> tr("2–3 days")
+                                        com.repwise.app.engine.ProgramFilter.NEW -> tr("New")
+                                    })
+                                },
+                            )
+                        }
+                    }
+                }
             }
-            // Your program shows on one tile only: the first goal that includes it. Other goals show their own program.
             val activeId = view?.program?.id
-            val activeGoal = com.repwise.app.engine.BodyMap.goals.firstOrNull { activeId != null && activeId in it.programIds }?.id
-            items(com.repwise.app.engine.BodyMap.goals, key = { it.id }) { g ->
-                val shownId = if (g.id == activeGoal) activeId!! else g.programIds.firstOrNull { it != activeId } ?: g.programIds.first()
-                val first = ProgramCatalog.byId(shownId) ?: return@items
-                GoalTile(g, first, active = first.id == activeId, pro = pro) {
-                    openGoal = g
-                    open = ProgramPick(first, if (view?.program?.id == first.id) view!!.active.daysPerWeek else first.dayOptions.first())
+            val sections = com.repwise.app.engine.ProgramShelf.sections(filter, now)
+            if (sections.isEmpty()) {
+                item(span = { GridItemSpan(2) }) { Text(tr("Nothing matches."), color = Brand.Muted, modifier = Modifier.padding(vertical = 12.dp)) }
+            }
+            sections.forEach { (g, list) ->
+                item(span = { GridItemSpan(2) }, key = "goal-" + g.id) {
+                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(goalColor(g.id)))
+                        Text(g.title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Text(list.size.toString(), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
+                    }
+                }
+                items(list, key = { g.id + "/" + it.id }) { p ->
+                    ProgramCube(p, goalColor(g.id), active = p.id == activeId, pro = pro, isNew = com.repwise.app.engine.ProgramShelf.isNew(p.id, now)) {
+                        openGoal = g
+                        open = ProgramPick(p, if (activeId == p.id) view!!.active.daysPerWeek else p.dayOptions.first())
+                    }
                 }
             }
             item(span = { GridItemSpan(2) }) {

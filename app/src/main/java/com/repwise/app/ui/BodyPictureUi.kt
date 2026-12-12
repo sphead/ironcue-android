@@ -23,6 +23,14 @@ private fun drawableFor(name: String): Int = when (name) {
     "body_lean_front" -> R.drawable.body_lean_front
     "body_busy_front" -> R.drawable.body_busy_front
     "body_allback" -> R.drawable.body_allback
+    "body_power_front" -> R.drawable.body_power_front
+    "body_power_back" -> R.drawable.body_power_back
+    "body_upper_front" -> R.drawable.body_upper_front
+    "body_upper_back" -> R.drawable.body_upper_back
+    "body_posture_front" -> R.drawable.body_posture_front
+    "body_posture_back" -> R.drawable.body_posture_back
+    "body_runner_front" -> R.drawable.body_runner_front
+    "body_runner_back" -> R.drawable.body_runner_back
     else -> R.drawable.body_allfront
 }
 

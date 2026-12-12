@@ -74,6 +74,10 @@ data class CrewProgress(
     val monthTarget: Int,
     /** Days this week when at least two members trained. */
     val sharedDays: Int,
+    /** Monday to Sunday this week: who trained each day (member ids, in member order). */
+    val days: List<List<String>> = emptyList(),
+    /** 0 = Monday … 6 = Sunday. */
+    val todayIndex: Int = 0,
 ) {
     val total: Int get() = perMember.values.sum()
     val weekDone: Boolean get() = total >= weeklyGoal
@@ -108,6 +112,12 @@ object CrewGoals {
             monthTotal = ours.count { !day(it.startedAt).isBefore(monthStart) },
             monthTarget = kotlin.math.ceil(goal * today.lengthOfMonth() / 7.0).toInt(),
             sharedDays = week.groupBy { day(it.startedAt) }.count { (_, s) -> s.map { it.userId }.toSet().size >= 2 },
+            days = (0L until 7L).map { i ->
+                val d = thisWeek.plusDays(i)
+                val who = week.filter { day(it.startedAt) == d }.map { it.userId }.toSet()
+                members.filter { it in who }
+            },
+            todayIndex = (today.dayOfWeek.value - 1).coerceIn(0, 6),
         )
     }
 }

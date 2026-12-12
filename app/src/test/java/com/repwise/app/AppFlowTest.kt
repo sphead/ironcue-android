@@ -13,7 +13,8 @@ class AppFlowTest {
         terms: Boolean = false,
         health: Boolean = false,
         profile: Boolean = false,
-    ) = stageOf(loading, signedIn, skipped, terms, health, profile)
+        before: Boolean = false,
+    ) = stageOf(loading, signedIn, skipped, terms, health, profile, before)
 
     @Test fun freshInstall_startsAtSignIn() = assertEquals(AppStage.SIGN_IN, stage())
 
@@ -36,6 +37,12 @@ class AppFlowTest {
 
     @Test fun newTermsVersion_asksAgain_beforeMain() =
         assertEquals(AppStage.SAFETY, stage(signedIn = true, terms = false, health = true, profile = true))
+
+    @Test fun newTermsVersion_afterAcceptingBefore_goesToMain_withPrompt() =
+        assertEquals(AppStage.MAIN, stage(signedIn = true, terms = false, health = true, profile = true, before = true))
+
+    @Test fun neverAccepted_stillSeesSafety_evenIfFlagged() =
+        assertEquals(AppStage.SAFETY, stage(signedIn = true, terms = false, before = false))
 
     @Test fun retakeHealthCheck_thenBackToMain() {
         assertEquals(AppStage.HEALTH_CHECK, stage(signedIn = true, terms = true, health = false, profile = true))

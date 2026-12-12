@@ -24,6 +24,16 @@ class LegalStore(context: Context) {
     /** Health check recommended seeing a doctor (user acknowledged it). */
     val clearanceAdvised: StateFlow<Boolean> = _clearanceAdvised.asStateFlow()
 
+    private val _before = MutableStateFlow(prefs.getString("version", null) != null || prefs.getBoolean("accepted_before", false))
+    /** Accepted SOME version before (here or on the account). A newer version is then asked in the app, not at setup. */
+    val acceptedBefore: StateFlow<Boolean> = _before.asStateFlow()
+
+    /** The account accepted an older version on another install. */
+    fun markAcceptedBefore() {
+        prefs.edit().putBoolean("accepted_before", true).apply()
+        _before.value = true
+    }
+
     val acceptedAt: Long get() = prefs.getLong("accepted_at", 0L)
 
     fun accept() {
@@ -31,8 +41,10 @@ class LegalStore(context: Context) {
             .putString("version", LegalText.VERSION)
             .putLong("accepted_at", System.currentTimeMillis())
             .putBoolean("age_confirmed", true)
+            .putBoolean("accepted_before", true)
             .apply()
         _accepted.value = true
+        _before.value = true
     }
 
     /** This account already accepted the current terms (on another install): no need to ask again. */
@@ -65,6 +77,7 @@ class LegalStore(context: Context) {
     fun clear() {
         prefs.edit().clear().apply()
         _accepted.value = false
+        _before.value = false
         _healthDone.value = false
         _clearanceAdvised.value = false
     }

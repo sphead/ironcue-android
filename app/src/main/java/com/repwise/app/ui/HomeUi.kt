@@ -23,6 +23,9 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -329,7 +332,10 @@ fun YouScreen(
     onPro: () -> Unit,
     onLook: () -> Unit,
     onInvite: () -> Unit,
-    onAllSettings: () -> Unit,
+    onData: () -> Unit,
+    onHelp: () -> Unit,
+    onAccount: () -> Unit,
+    onPlates: () -> Unit,
 ) {
     val load by vm.profile.collectAsStateWithLifecycle()
     val profile = (load as? ProfileLoad.Ready)?.profile
@@ -345,12 +351,15 @@ fun YouScreen(
     val rows = listOf(
         YouRow(Icons.Filled.Person, tr("Profile"), tr("Name, username, gym"), "name username gym photo profile", onProfile),
         YouRow(Icons.Filled.Tune, tr("Training"), tr("Goal, days, experience, equipment"), "goal days experience equipment training rest", onTraining),
+        YouRow(Icons.Filled.FitnessCenter, tr("Plate calculator"), tr("Your bar and plates"), "plates plate calculator bar barbell", onPlates),
         YouRow(Icons.Filled.Notifications, tr("Notifications"), tr("Reminders, Sunday recap, friends"), "notifications reminders recap push", onNotifications),
         YouRow(Icons.Filled.Lock, tr("Privacy and safety"), privacyLine, "privacy safety public boards block mute duel comment", onPrivacy),
-        YouRow(Icons.Filled.Star, tr("Pro and backup"), if (pro) tr("Pro is on") else tr("Free · see what Pro adds"), "pro subscription backup restore", onPro),
+        YouRow(Icons.Filled.Star, tr("Pro and backup"), if (pro) tr("Pro is on") else tr("Free · see what Pro adds"), "pro subscription backup restore purchases", onPro),
         YouRow(Icons.Filled.Brush, tr("Look and units"), tr("Light or dark, colour, app icon, kg or lb"), "theme dark light colour color icon units kg lb", onLook),
         YouRow(Icons.Filled.PersonAdd, tr("Invite friends"), tr("Get Pro days for each friend"), "invite friends referral", onInvite),
-        YouRow(Icons.Filled.Settings, tr("All settings"), tr("Backup, export, help, legal, sign out"), "settings export import csv help support legal terms privacy sign out delete health check plate", onAllSettings),
+        YouRow(Icons.Filled.Download, tr("Your data"), tr("Export, import, Health app, health check"), "export import csv health connect data health check share usage", onData),
+        YouRow(Icons.Filled.Info, tr("Help and legal"), tr("Help, contact, terms, privacy"), "help support faq contact email legal terms privacy safety licence version", onHelp),
+        YouRow(Icons.Filled.Settings, tr("Account"), account?.email?.let { maskEmail(it) } ?: tr("Not signed in"), "account email sign in sign out delete account", onAccount),
     )
     val q = query.trim().lowercase()
     val shown = if (q.isEmpty()) rows else rows.filter { (it.title + " " + it.sub + " " + it.keywords).lowercase().contains(q) }
@@ -376,7 +385,7 @@ fun YouScreen(
                     }
                 }
             }
-            if (shown.isEmpty()) item { Text(tr("Nothing matches. Try All settings."), color = Brand.Muted) }
+            if (shown.isEmpty()) item { Text(tr("Nothing matches."), color = Brand.Muted) }
             shown.forEach { r -> item(key = r.title) { TrainRow(r.icon, r.title, r.sub, onClick = r.onClick) } }
         }
     }
@@ -502,4 +511,12 @@ fun NotificationsScreen(onBack: () -> Unit) {
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { NotificationSettingsContent() }
     }
+}
+
+
+/** "s•••••@gmail.com": enough to recognise, not enough to read over a shoulder. */
+internal fun maskEmail(email: String): String {
+    val at = email.indexOf('@')
+    if (at <= 0) return "•••"
+    return email.first() + "•••••" + email.substring(at)
 }

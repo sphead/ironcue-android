@@ -61,17 +61,8 @@ fun WelcomeScreen(
     modifier: Modifier = Modifier,
     signingIn: Boolean = false,
 ) {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("onboarding", Context.MODE_PRIVATE) }
-    var introDone by rememberSaveable { mutableStateOf(prefs.getBoolean("introSeen", false)) }
-    if (!introDone) {
-        IntroSlides(modifier) {
-            prefs.edit().putBoolean("introSeen", true).apply()
-            introDone = true
-        }
-    } else {
-        SignInPanel(message, onGoogle, onSkip, signingIn, modifier)
-    }
+    // One screen: the message and sign-in together (no slides to swipe through).
+    SignInPanel(message, onGoogle, onSkip, signingIn, modifier)
 }
 
 private data class Slide(val icon: ImageVector, val title: String, val body: String)
@@ -135,10 +126,21 @@ private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Un
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(painterResource(R.drawable.ic_mark), contentDescription = null, modifier = Modifier.size(88.dp))
-            Text(tr("Ironcue"), style = MaterialTheme.typography.headlineLarge, color = Brand.Ink)
+            // Rising bars: getting stronger, one workout at a time.
+            Row(Modifier.height(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                listOf(40 to 0xFF1E3A8A, 58 to 0xFF1E40AF, 72 to 0xFF2563EB, 96 to 0xFF3B82F6, 124 to 0xFF6EA8FF).forEach { (h, c) ->
+                    Box(Modifier.width(22.dp).height(h.dp).clip(RoundedCornerShape(6.dp)).background(Color(c)))
+                }
+            }
             Text(
-                tr("Your AI coach for the gym."),
+                tr("A coach that picks your weights"),
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                color = Brand.Ink,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                tr("Log your sets. Ironcue tells you what to lift next time, so you keep getting stronger."),
                 style = MaterialTheme.typography.bodyLarge,
                 color = Brand.Muted,
                 textAlign = TextAlign.Center,

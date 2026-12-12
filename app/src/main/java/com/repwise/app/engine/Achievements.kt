@@ -194,3 +194,41 @@ object PostBadges {
     fun earnedIn(earned: List<EarnedBadge>, startedAt: Long, finishedAt: Long): List<BadgeDef> =
         earned.filter { it.earnedAt in startedAt..(finishedAt + 60_000L) }.sortedByDescending { it.def.tier }.map { it.def }.take(5)
 }
+
+/** One lift's story for the Records wall: best set, most reps, biggest workout, best each month. */
+data class LiftStory(
+    val exerciseId: Long,
+    /** The set with the best estimated max (weight × reps), or null if no weighted sets. */
+    val bestWeightKg: Double?, val bestReps: Int?, val bestAt: Long?, val bestMaxKg: Double,
+    val mostReps: Int, val mostRepsWeightKg: Double, val mostRepsAt: Long?,
+    /** Most weight moved in one workout (sum of weight × reps). */
+    val bestWorkoutKg: Double, val bestWorkoutAt: Long?,
+    /** Best estimated max per calendar month, oldest first; 0 for months with no sets. */
+    val monthly: List<Double>,
+)
+
+object LiftStories {
+    /** [months] calendar months ending with the one containing [now], in [zone]. Logged sets with reps > 0 only. */
+    fun of(sets: List<LoggedSet>, exerciseId: Long, now: Long, months: Int = 8, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): LiftStory? {
+        val mine = sets.filter { it.exerciseId == exerciseId && it.reps > 0 && it.startedAt <= now }
+        if (mine.isEmpty()) return null
+        val best = mine.filter { it.weightKg > 0 }.maxByOrNull { ProgressionEngine.e1rm(it.weightKg, it.reps, null) }
+        val mostReps = mine.maxWith(compareBy<LoggedSet> { it.reps }.thenBy { it.weightKg })
+        val byWorkout = mine.groupBy { it.workoutId }.mapValues { (_, s) -> s.sumOf { it.weightKg * it.reps } }
+        val topWorkout = byWorkout.maxByOrNull { it.value }
+        val thisMonth = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().withDayOfMonth(1)
+        val monthly = (months - 1 downTo 0).map { back ->
+            val m = thisMonth.minusMonths(back.toLong())
+            val from = m.atStartOfDay(zone).toInstant().toEpochMilli()
+            val to = m.plusMonths(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            mine.filter { it.startedAt in from until to && it.weightKg > 0 }.maxOfOrNull { ProgressionEngine.e1rm(it.weightKg, it.reps, null) } ?: 0.0
+        }
+        return LiftStory(
+            exerciseId,
+            best?.weightKg, best?.reps, best?.startedAt, best?.let { ProgressionEngine.e1rm(it.weightKg, it.reps, null) } ?: 0.0,
+            mostReps.reps, mostReps.weightKg, mostReps.startedAt,
+            topWorkout?.value ?: 0.0, topWorkout?.key?.let { id -> mine.first { it.workoutId == id }.startedAt },
+            monthly,
+        )
+    }
+}

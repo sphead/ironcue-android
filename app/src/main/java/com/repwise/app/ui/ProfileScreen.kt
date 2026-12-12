@@ -101,29 +101,20 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            Section(tr("Your name")) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= 40) name = it; error = null },
-                    placeholder = { Text(tr("Alex")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            if (onboarding) Section(tr("Your name")) { NameField(name) { name = it; error = null } }
+            // Same cards as setup, so it looks familiar.
             Section(tr("Main goal")) {
-                Goal.entries.forEach { g -> ChoiceRow(goal == g, g.label, g.blurb) { goal = g } }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Goal.STRENGTH to (tr("Stronger") to tr("Heavy, low reps")), Goal.HYPERTROPHY to (tr("Muscle") to tr("Moderate weights")),
+                        Goal.ENDURANCE to (tr("Fit") to tr("Lighter, more reps"))).forEach { (g, t) ->
+                        MiniCard(t.first, t.second, goal == g, Modifier.weight(1f)) { goal = g }
+                    }
+                }
             }
-            Section(tr("Experience")) {
-                Experience.entries.forEach { e -> ChoiceRow(experience == e, e.label, e.blurb) { experience = e } }
-            }
-            Section(tr("Training days per week: {0}", days)) {
-                Slider(
-                    value = days.toFloat(),
-                    onValueChange = { days = it.roundToInt() },
-                    valueRange = 2f..6f,
-                    steps = 3,
-                )
+            Section(tr("Days a week")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (2..6).forEach { d -> MiniCard("$d", null, days == d, Modifier.weight(1f)) { days = d } }
+                }
                 Text(
                     when {
                         days <= 3 -> tr("Full-body sessions")
@@ -133,8 +124,16 @@ fun ProfileScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            Section(tr("Equipment")) {
-                Equipment.entries.forEach { e -> ChoiceRow(equipment == e, e.label, e.blurb) { equipment = e } }
+            Section(tr("Where you train")) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Equipment.FULL_GYM to (tr("Gym") to tr("Full equipment")), Equipment.DUMBBELLS to (tr("Home") to tr("Dumbbells")),
+                        Equipment.BODYWEIGHT to (tr("No gear") to tr("Bodyweight"))).forEach { (e, t) ->
+                        MiniCard(t.first, t.second, equipment == e, Modifier.weight(1f)) { equipment = e }
+                    }
+                }
+            }
+            Section(tr("Experience")) {
+                Experience.entries.forEach { e -> ChoiceRow(experience == e, e.label, e.blurb) { experience = e } }
             }
             Section(tr("Weight units")) {
                 UnitSwitch(useLbs = lbs, onToggle = {
@@ -142,6 +141,7 @@ fun ProfileScreen(
                     lbs = !lbs
                 }, dark = false)
             }
+            if (!onboarding) Section(tr("Your name")) { NameField(name) { name = it; error = null } }
             Section(tr("About you (optional)")) {
                 Text(
                     tr("Lets the coach suggest your first weights instead of asking you to guess. Stays on this phone."),
@@ -233,6 +233,36 @@ private fun ChoiceRow(selected: Boolean, title: String, subtitle: String, onClic
                 Text(title, style = MaterialTheme.typography.bodyLarge)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+
+@Composable
+private fun NameField(name: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = name,
+        onValueChange = { if (it.length <= 40) onChange(it.filter { c -> !c.isISOControl() }) },
+        placeholder = { Text(tr("Alex")) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** A small selectable card (training settings): title, optional line, blue when picked. */
+@Composable
+private fun MiniCard(title: String, sub: String?, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) com.repwise.app.ui.theme.Brand.BlueSoft else com.repwise.app.ui.theme.Brand.Card,
+        border = androidx.compose.foundation.BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) com.repwise.app.ui.theme.Brand.Blue else com.repwise.app.ui.theme.Brand.Line),
+        modifier = modifier.heightIn(min = if (sub == null) 48.dp else 64.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 10.dp), horizontalAlignment = if (sub == null) androidx.compose.ui.Alignment.CenterHorizontally else androidx.compose.ui.Alignment.Start) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
+            sub?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = com.repwise.app.ui.theme.Brand.Muted, maxLines = 2) }
         }
     }
 }

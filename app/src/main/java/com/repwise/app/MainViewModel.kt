@@ -1200,6 +1200,21 @@ class MainViewModel(
 
     fun saveProfile(p: ProfileEntity) = viewModelScope.launch { repo.saveProfile(p) }
 
+    private val _quickAnswers = MutableStateFlow<com.repwise.app.ui.QuickAnswers?>(null)
+    /** The three setup answers, held until the backup check is done (a restored profile wins). */
+    val quickAnswers: StateFlow<com.repwise.app.ui.QuickAnswers?> = _quickAnswers.asStateFlow()
+    fun setQuickAnswers(a: com.repwise.app.ui.QuickAnswers) { _quickAnswers.value = a }
+
+    /** Profile from the three answers. Name from the account; pounds in the US, Liberia and Myanmar. Rest stays empty until asked. */
+    fun saveQuickProfile(a: com.repwise.app.ui.QuickAnswers, accountName: String?) = viewModelScope.launch {
+        val country = java.util.Locale.getDefault().country
+        val name = accountName?.trim()?.take(40)?.filter { !it.isISOControl() }?.takeIf { it.isNotBlank() }
+        repo.saveProfile(ProfileEntity(goal = a.goal, experience = a.experience, daysPerWeek = a.daysPerWeek.coerceIn(2, 6), equipment = a.equipment,
+            bodyweightKg = null, sessionMinutes = null, useLbs = country in setOf("US", "LR", "MM"), sex = null, age = null,
+            displayName = name, createdAt = System.currentTimeMillis()))
+        _quickAnswers.value = null
+    }
+
     fun setSessionMinutes(minutes: Int?) = viewModelScope.launch {
         currentProfile?.let { repo.saveProfile(it.copy(sessionMinutes = minutes)) }
     }

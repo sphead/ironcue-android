@@ -143,18 +143,28 @@ fun RepWiseRoot(vm: MainViewModel) {
         AppStage.SAFETY -> SetupFrame(1, tr("Terms and safety"), safeArea) { m ->
             ConsentScreen(onAccept = { vm.acceptTerms() }, onBack = { vm.backToSignIn(context) }, modifier = m)
         }
-        AppStage.HEALTH_CHECK -> SetupFrame(2, tr("Health check"), safeArea) { m -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = m) }
+        // New user: the three questions (the health check is the last one). Retaking it later: the old screen.
+        AppStage.HEALTH_CHECK -> if (profile == null) {
+            QuickSetup(onDone = { answers, clearance -> vm.setQuickAnswers(answers); vm.completeHealthCheck(clearance) }, modifier = safeArea)
+        } else {
+            SetupFrame(2, tr("Health check"), safeArea) { m -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = m) }
+        }
         AppStage.DETAILS -> {
             // Returning on a new or reinstalled phone: restore setup answers from the backup instead of asking again.
             val looking by vm.lookingForBackup.collectAsStateWithLifecycle()
             var gaveUp by remember { mutableStateOf(false) }
             var importOffered by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+            val quick by vm.quickAnswers.collectAsStateWithLifecycle()
             LaunchedEffect(looking) { if (looking) { kotlinx.coroutines.delay(12_000); gaveUp = true } }
             if (looking && !gaveUp) {
                 Column(safeArea.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     Text(tr("Looking for your backup…"), Modifier.padding(top = 16.dp), color = Brand.Muted)
                 }
+            } else if (quick != null) {
+                // Answered the three questions: save with sensible defaults (all editable in You → Training).
+                LaunchedEffect(quick) { vm.saveQuickProfile(quick!!, account?.name) }
+                Box(safeArea.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (!importOffered) {
                 SetupFrame(3, tr("Your history"), safeArea) { m -> ImportOffer(vm, onContinue = { importOffered = true }, modifier = m) }
             } else {

@@ -148,7 +148,7 @@ private fun <T> Result<T>.problem(): String? = when (this) {
 
 // ---------------------------------------------------------------- the Community tab (Feed · Boards · Challenges · Crew)
 
-private enum class Section(val labelEn: String) { HOME("Community"), FEED("Feed"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew") }
+private enum class Section(val labelEn: String) { HUB("Community"), HOME("Friends"), FEED("All posts"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew") }
 
 private val AVATAR_COLORS = listOf(
     Color(0xFF0F766E), Color(0xFF9333EA), Color(0xFFC2410C), Color(0xFFBE185D), Color(0xFFB45309), Color(0xFF2563EB), Color(0xFF4D7C0F),
@@ -204,7 +204,8 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     val account by vm.account.collectAsStateWithLifecycle()
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
     val ps by vm.partnerState.collectAsStateWithLifecycle()
-    var section by rememberSaveable { mutableStateOf(Section.FEED) }
+    var section by rememberSaveable { mutableStateOf(Section.HUB) }
+    var invite by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
     var editProfile by remember { mutableStateOf(false) }
     var openUser by remember { mutableStateOf<String?>(null) }
@@ -215,19 +216,19 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     LaunchedEffect(openRequest) { if (openRequest > 0 && account != null) inbox = true }
     val openSearch by vm.openSearch.collectAsStateWithLifecycle()
     var searchSeen by rememberSaveable { mutableStateOf(openSearch) }
-    LaunchedEffect(openSearch) { if (openSearch > searchSeen && account != null) { section = Section.HOME; search = true }; searchSeen = openSearch }
+    LaunchedEffect(openSearch) { if (openSearch > searchSeen && account != null) { section = Section.HUB; search = true }; searchSeen = openSearch }
     LaunchedEffect(account) {
         if (account != null) { vm.loadSocial(); vm.loadChallenges(); vm.syncCommunity(); vm.loadActivity() }
     }
 
-    val tabs = listOf(Section.FEED, Section.HOME, Section.BOARDS, Section.CHALLENGES)
-    androidx.activity.compose.BackHandler(enabled = section == Section.CREW) { section = Section.HOME }
+    // One page (the hub); everything else opens from it and comes back with Back.
+    androidx.activity.compose.BackHandler(enabled = section != Section.HUB) { section = Section.HUB }
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        Row(Modifier.padding(start = if (section != Section.CREW) 16.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (section == Section.CREW) {
-                IconButton(onClick = { section = Section.HOME }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
+        Row(Modifier.padding(start = if (section == Section.HUB) 16.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (section != Section.HUB) {
+                IconButton(onClick = { section = Section.HUB }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
             }
-            Text(if (section == Section.CREW) tr(section.labelEn) else tr("Community"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text(tr(section.labelEn), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (account != null) {
                 IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
                 IconButton(onClick = { inbox = true }) {
@@ -238,20 +239,21 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             }
             AccountButton(onOpenAccount)
         }
-        // Feed · Friends · Boards · Challenges
-        if (account != null && section != Section.CREW) {
-            TabRow(selectedTabIndex = tabs.indexOf(section).coerceAtLeast(0), containerColor = Brand.Page) {
-                tabs.forEach { t ->
-                    Tab(selected = section == t, onClick = { section = t }, text = {
-                        Text(if (t == Section.HOME) tr("Friends") else tr(t.labelEn), fontWeight = if (section == t) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1)
-                    })
-                }
-            }
-        }
         Box(Modifier.weight(1f)) {
             when {
                 section == Section.CREW -> TogetherScreen(vm, onSignIn, onGoToWorkout, onPro, onOpenPrograms, embedded = true)
                 account == null -> SignedOut(onSignIn)
+                section == Section.HUB -> CommunityHub(
+                    vm,
+                    onUser = { openUser = it },
+                    onSearch = { search = true },
+                    onInvite = { invite = true },
+                    onCrew = { section = Section.CREW },
+                    onPosts = { section = Section.FEED },
+                    onBoards = { section = Section.BOARDS },
+                    onChallenges = { section = Section.CHALLENGES },
+                    onGoToWorkout = onGoToWorkout,
+                )
                 section == Section.HOME -> CommunityHome(
                     vm,
                     onSection = { section = it },
@@ -269,6 +271,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     if (inbox) ActivityInbox(vm, onUser = { openUser = it }, onChallenges = { inbox = false; section = Section.CHALLENGES }, onDismiss = { inbox = false })
     if (search) SearchDialog(vm, onUser = { openUser = it }, onOpenPrograms = { search = false; onOpenPrograms() }, onDismiss = { search = false })
     if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false })
+    if (invite) InviteDialog(vm, onDismiss = { invite = false })
     openUser?.let { u -> UserPageDialog(vm, u, onOpenPrograms = { openUser = null; onOpenPrograms() }, onGoToWorkout = { openUser = null; onGoToWorkout() }, onDismiss = { openUser = null }) }
 }
 

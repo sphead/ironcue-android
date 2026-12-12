@@ -778,7 +778,7 @@ class MainViewModel(
      * The coach's swap card: today's main muscles already had many hard sets in the last 48 hours and a
      * fresher day is later this week. Not after a swap this week, not when dismissed, not mid-workout.
      */
-    val swapSuggestion: StateFlow<Pair<com.repwise.app.engine.SwapSuggestion<com.repwise.app.data.Muscle>, com.repwise.app.engine.WeekDayEntry>?> =
+    val swapSuggestion: StateFlow<Pair<com.repwise.app.engine.SwapSuggestion<com.repwise.app.model.Muscle>, com.repwise.app.engine.WeekDayEntry>?> =
         combine(programView, programWeek, completedRows, exercises, _swapDismissed) { v, week, rows, exs, dismissed ->
             if (v == null || v.locked || week.isEmpty()) return@combine null
             val a = v.active

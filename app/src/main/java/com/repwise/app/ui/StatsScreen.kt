@@ -166,7 +166,7 @@ fun StatsScreen(vm: MainViewModel, onOpenPro: () -> Unit = {}, onOpenBody: () ->
 
                 }
                 2 -> {
-                    item { MuscleBalanceCard(loggedForBalance, muscleOf, pro, onOpenPro) }
+                    item { BodyBalanceCard(vm, onOpenPro) }
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

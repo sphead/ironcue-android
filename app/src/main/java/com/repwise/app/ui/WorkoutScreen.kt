@@ -1,5 +1,9 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.foundation.layout.offset
 import com.repwise.app.engine.tr
 
 import com.repwise.app.engine.Units
@@ -73,6 +77,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -157,10 +162,31 @@ private fun NoActiveWorkout(onGoToCoach: () -> Unit, onStartEmpty: () -> Unit) {
 
 @Composable
 private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: () -> Unit, onOpenAccount: () -> Unit, onMinimize: (() -> Unit)? = null) {
+    // Status bar icons readable on the workout background (it can be dark while the rest of the app is light).
+    val view = androidx.compose.ui.platform.LocalView.current
+    val workoutDark = Focus.isDark
+    if (!view.isInEditMode) {
+        DisposableEffect(workoutDark) {
+            val window = (view.context as? android.app.Activity)?.window
+            val ctl = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+            val before = ctl?.isAppearanceLightStatusBars
+            AccountInitial.workoutOwnsBars = true
+            ctl?.isAppearanceLightStatusBars = !workoutDark
+            onDispose {
+                AccountInitial.workoutOwnsBars = false
+                if (before != null) ctl.isAppearanceLightStatusBars = before
+            }
+        }
+    }
     val sets by vm.activeSets.collectAsStateWithLifecycle()
     val notes by vm.activeNotes.collectAsStateWithLifecycle()
     val adjustNote by vm.adjustNote.collectAsStateWithLifecycle()
     val exercises by vm.exercises.collectAsStateWithLifecycle()
+    val howToCounts by vm.howToExerciseCounts.collectAsStateWithLifecycle()
+    val profileLoad by vm.profile.collectAsStateWithLifecycle()
+    val experience = (profileLoad as? com.repwise.app.ProfileLoad.Ready)?.profile?.experience
+    fun showsHowTo(exerciseId: Long) = com.repwise.app.ui.theme.WorkoutPrefs.howToCards &&
+        com.repwise.app.engine.HowToCard.show(experience, howToCounts[exerciseId] ?: 0)
     val restEndsAt by vm.restEndsAt.collectAsStateWithLifecycle()
     val restTotal by vm.restTotalMs.collectAsStateWithLifecycle()
     val useLbs by vm.useLbs.collectAsStateWithLifecycle()
@@ -185,6 +211,9 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     var focusMode by remember { mutableStateOf(WorkoutViewPrefs.focus(context)) }
     val tips = remember { WorkoutViewPrefs.showTips(context) }
     var menuOpen by remember { mutableStateOf(false) }
+    var inviting by remember { mutableStateOf(false) }
+    val signedIn = vm.account.collectAsStateWithLifecycle().value != null
+    if (inviting) TrainTogetherScreen(vm, onDismiss = { inviting = false }, onStarted = {})
     var bar by remember { mutableStateOf<UndoBar?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(bar?.key) { if (bar != null) { delay(if (bar?.logged == true) 3000 else 5000); bar = null } }
@@ -283,6 +312,11 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreVert, contentDescription = tr("More"), tint = Focus.Text) }
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (signedIn) DropdownMenuItem(
+                        text = { Text(tr("Invite to train together")) },
+                        leadingIcon = { Icon(Icons.Filled.Group, contentDescription = null) },
+                        onClick = { menuOpen = false; inviting = true },
+                    )
                     DropdownMenuItem(
                         text = { Text(tr("When to stop: safety info")) },
                         leadingIcon = { Icon(Icons.Filled.HealthAndSafety, contentDescription = null) },
@@ -329,6 +363,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 ChecklistBody(
                     vm = vm, sets = sets, blocks = blocks, byId = byId, notes = notes,
                     onSwap = { swapRef = it }, onHowTo = { howTo = it }, onPlates = { platesFor = it }, onBar = { bar = it; if (it.logged) lastLogged = it.message },
+                    showsHowTo = { showsHowTo(it) },
+                    onHideHowTo = { com.repwise.app.ui.theme.WorkoutPrefs.setHowToCards(context, false) },
                 )
             } else {
             if (waitingForNext && focused != null) {
@@ -396,6 +432,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     onAddDrop = if (vm.dropAllowed(focused.exerciseId)) { { vm.addDrop(focused) } } else null,
                     lastSet = remember(focused.exerciseId) { vm.lastSetOf(focused.exerciseId) },
                     bestKg = remember(focused.exerciseId) { vm.exerciseStats(focused.exerciseId).heaviest?.weightKg },
+                    showHowTo = showsHowTo(focused.exerciseId),
+                    onHideHowTo = { com.repwise.app.ui.theme.WorkoutPrefs.setHowToCards(context, false) },
                     onLog = { logged ->
                         if (focused.completed) {
                             vm.updateSet(logged)
@@ -625,6 +663,11 @@ private fun RestBar(leftMs: Long, totalMs: Long, logged: String? = null, next: S
                     .semantics { contentDescription = tr("Rest, {0} left", fmtDuration(leftMs)) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Rest ring: drains as the rest runs out.
+                val ring by androidx.compose.animation.core.animateFloatAsState(fraction, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "rest")
+                androidx.compose.material3.CircularProgressIndicator(progress = { ring }, modifier = Modifier.size(28.dp).padding(end = 0.dp),
+                    color = Focus.Accent, trackColor = Focus.Track, strokeWidth = 4.dp)
+                Spacer(Modifier.width(10.dp))
                 Text(tr("Rest"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
                 Text(fmtDuration(leftMs), Modifier.weight(1f).padding(start = 12.dp), color = Focus.Accent, style = numberStyle(30))
                 TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("+30 s", color = Focus.Text) }
@@ -751,6 +794,9 @@ private fun FocusCard(
     /** Last time on this exercise (weight kg, reps) and the heaviest ever, for the typo check. */
     lastSet: Pair<Double, Int>? = null,
     bestKg: Double? = null,
+    /** Beginners and first-timers: start/end pictures and the key tip right on the card. */
+    showHowTo: Boolean = false,
+    onHideHowTo: () -> Unit = {},
 ) {
     val step = exercise?.let { ProgressionEngine.stepOf(it.toInfo()) } ?: 2.5
     val perHand = exercise?.equipType == EquipType.DUMBBELL
@@ -768,9 +814,18 @@ private fun FocusCard(
     var typing by remember { mutableStateOf<String?>(null) } // "kg" or "reps"
     var showWhy by remember(set.exerciseId) { mutableStateOf(false) }
 
+    var showSpotter by remember(set.exerciseId) { mutableStateOf(false) }
+
     Surface(shape = RoundedCornerShape(22.dp), color = Focus.Card) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
+                // The exercise's picture: tap for the full how-to.
+                if (exercise != null) {
+                    Surface(
+                        onClick = onHowTo, shape = RoundedCornerShape(14.dp), color = Color.White,
+                        modifier = Modifier.padding(end = 12.dp).semantics { contentDescription = tr("How to do {0}", exercise.name) },
+                    ) { ExerciseThumb(exercise.name, 60.dp) }
+                }
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -789,10 +844,18 @@ private fun FocusCard(
                             }
                         }
                     }
-                    Text(
-                        listOfNotNull(supersetLabel, exercise?.name ?: tr("Exercise")).joinToString(" · "),
-                        color = Focus.Text, style = MaterialTheme.typography.headlineSmall,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            listOfNotNull(supersetLabel, exercise?.name ?: tr("Exercise")).joinToString(" · "),
+                            color = Focus.Text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (exercise != null && needsSpotter(exercise)) {
+                            // Safety note behind a small ⚠ so the card stays calm; tap to read it.
+                            IconButton(onClick = { showSpotter = !showSpotter }, modifier = Modifier.size(44.dp)) {
+                                Icon(Icons.Filled.Warning, contentDescription = tr("Safety note"), tint = Focus.Warn, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                     if (set.dropSet) {
                         Text(tr("Drop set: lighter, no rest before it."), color = Focus.Accent, style = MaterialTheme.typography.bodySmall)
                     }
@@ -805,16 +868,8 @@ private fun FocusCard(
                             color = Focus.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                    if (exercise != null && needsSpotter(exercise)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(16.dp))
-                            Text(
-                                LegalText.SPOTTER,
-                                color = Color(0xFFFDE68A),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
+                    if (exercise != null && needsSpotter(exercise) && showSpotter) {
+                        Text(LegalText.SPOTTER, color = Focus.Warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 // Everything you can do with this exercise, behind one ⋯ button.
@@ -830,6 +885,9 @@ private fun FocusCard(
                             DropdownMenuItem(text = { Text(tr("How to do it")) }, leadingIcon = { Icon(Icons.Filled.Info, null) }, onClick = { exMenu = false; onHowTo() })
                         }
                         DropdownMenuItem(text = { Text(tr("Swap exercise")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onSwap() })
+                        if (onTooHeavy != null && !timed && weight > 0 && !set.completed) {
+                            DropdownMenuItem(text = { Text(tr("Too heavy today")) }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, onClick = { exMenu = false; onTooHeavy() })
+                        }
                         if (onSuperset != null) DropdownMenuItem(text = { Text(tr("Superset with next")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onSuperset() })
                         if (onLeaveSuperset != null) DropdownMenuItem(text = { Text(tr("Leave superset")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onLeaveSuperset() })
                         if (onAddDrop != null && weight > 0) DropdownMenuItem(text = { Text(tr("Add drop set")) }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, onClick = { exMenu = false; onAddDrop() })
@@ -840,20 +898,9 @@ private fun FocusCard(
                 }
             }
 
-            if ((onTooHeavy != null && !timed && weight > 0 && !set.completed) || note != null) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (onTooHeavy != null && !timed && weight > 0 && !set.completed) {
-                        DarkChip(tr("Too heavy today"), Icons.Filled.ArrowDownward, onTooHeavy)
-                    }
-                    if (note != null) {
-                        DarkChip(if (showWhy) tr("Hide why") else tr("Why this weight?"), Icons.Filled.Lightbulb) { showWhy = !showWhy }
-                    }
-                }
-            }
-            if (note != null && showWhy) {
-                Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
-            }
-            if (warmups.isNotEmpty()) WarmupStrip(warmups, set.id)
+            if (showHowTo && exercise != null) HowToStrip(exercise.name, onFull = onHowTo, onHide = onHideHowTo)
+            if (warmups.isNotEmpty()) WarmupToggle(warmups, set.id)
+
 
             if (timed) {
                 Stepper(
@@ -905,7 +952,7 @@ private fun FocusCard(
             }
 
             if (!timed) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(tr("How many more reps could you have done?"), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
+                Text(tr("Reps left in the tank?"), color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0 to "0", 1 to "1", 2 to "2", 3 to "3+").forEach { (v, label) ->
                         val selected = left == v || (v == 3 && (left ?: 0) >= 3)
@@ -922,9 +969,21 @@ private fun FocusCard(
                         }
                     }
                 }
-                set.targetRir?.let {
-                    Text(tr("Coach's target: stop with about {0} left.", it), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            // One quiet line: the coach's target and, when there is one, "Why this weight?".
+            val target = if (!timed) set.targetRir else null
+            if (target != null || note != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (target != null) Text(tr("Coach: stop with about {0} left", target), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+                    if (target != null && note != null) Text(" · ", color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
+                    if (note != null) Text(
+                        if (showWhy) tr("Hide why") else tr("Why this weight?"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { showWhy = !showWhy }.padding(vertical = 12.dp, horizontal = 4.dp),
+                    )
                 }
+            }
+            if (note != null && showWhy) {
+                Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
             }
 
             // Typo check: an extra zero, a missing digit or kg/lb mixed up. Hard limits can't be saved.
@@ -936,11 +995,11 @@ private fun FocusCard(
             val odd = (check as? com.repwise.app.engine.TypoCheck.Result.Suspicious)?.takeIf { keepOdd != weight }
             val blocked = check as? com.repwise.app.engine.TypoCheck.Result.Blocked
             if (odd != null || blocked != null) {
-                Surface(shape = RoundedCornerShape(12.dp), color = Color(0xFF3A2A12), border = BorderStroke(1.dp, Color(0xFF8A6A1E))) {
+                Surface(shape = RoundedCornerShape(12.dp), color = if (Focus.isDark) Color(0xFF3A2912) else Color(0xFFFEF3C7), border = BorderStroke(1.dp, if (Focus.isDark) Color(0xFF8A6A1E) else Color(0xFFF59E0B))) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             blocked?.reason ?: (Units.w(weight) + "? " + (lastSet?.let { (kg, r) -> tr("Last time: {0} × {1}.", Units.w(kg), r) } ?: "")),
-                            color = Color(0xFFFDE68A), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                            color = Focus.Warn, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val fix = odd?.suggestion ?: blocked?.suggestion
@@ -965,7 +1024,10 @@ private fun FocusCard(
                 colors = ButtonDefaults.buttonColors(containerColor = Focus.Accent, contentColor = Focus.OnAccent),
                 modifier = Modifier.fillMaxWidth().height(58.dp),
             ) {
-                Icon(Icons.Filled.Check, contentDescription = null)
+                // Set done: the check pops when the set is logged.
+                val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+                androidx.compose.runtime.LaunchedEffect(set.completed) { if (set.completed) { pop.snapTo(1.5f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) } }
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
                 Text(
                     if (set.completed) tr("SAVE CHANGES") else tr("LOG SET"),
                     style = numberStyle(24),
@@ -1020,8 +1082,14 @@ internal fun Stepper(
         Text(label, color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RoundButton("−", minusLabel, onMinus)
+            // Weight changed: the old number rolls to the new one.
+            androidx.compose.animation.AnimatedContent(value, transitionSpec = {
+                val up = (targetState.replace(',', '.').toDoubleOrNull() ?: 0.0) >= (initialState.replace(',', '.').toDoubleOrNull() ?: 0.0)
+                (androidx.compose.animation.slideInVertically { if (up) it else -it } + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutVertically { if (up) -it else it } + androidx.compose.animation.fadeOut())
+            }, label = "roll") { shownValue ->
             Text(
-                value,
+                shownValue,
                 color = Focus.Text,
                 style = numberStyle(38),
                 modifier = Modifier
@@ -1030,6 +1098,7 @@ internal fun Stepper(
                     .padding(horizontal = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            }
             RoundButton("+", plusLabel, onPlus)
         }
     }
@@ -1075,9 +1144,15 @@ private fun OverviewBlock(
     if (state != BlockState.CURRENT) {
         Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card.copy(alpha = if (state == BlockState.DONE) 0.6f else 1f)) {
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state == BlockState.DONE) {
-                    Icon(Icons.Filled.Check, contentDescription = tr("Done"), tint = Focus.Done, modifier = Modifier.size(18.dp).padding(end = 2.dp))
-                    Spacer(Modifier.width(8.dp))
+                // The exercise's picture, with a green tick once it's done.
+                Box(Modifier.padding(end = 10.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 40.dp) }
+                    if (state == BlockState.DONE) {
+                        Box(
+                            Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(18.dp).clip(CircleShape).background(Focus.Done),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Check, contentDescription = tr("Done"), tint = if (Focus.isDark) Focus.Bg else Color.White, modifier = Modifier.size(12.dp)) }
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(name, color = if (state == BlockState.DONE) Focus.Muted else Focus.Text, style = MaterialTheme.typography.titleSmall)
@@ -1093,8 +1168,11 @@ private fun OverviewBlock(
                         Text(tr("Edit"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
-                    TextButton(onClick = { onPick(sets.firstOrNull { !it.completed } ?: sets.first()) }, modifier = Modifier.heightIn(min = 44.dp)) {
-                        Text(tr("Do this next"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
+                    TextButton(
+                        onClick = { onPick(sets.firstOrNull { !it.completed } ?: sets.first()) },
+                        modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = tr("Do {0} next", name) },
+                    ) {
+                        Text(tr("Next"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -1104,6 +1182,7 @@ private fun OverviewBlock(
     Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card, border = BorderStroke(2.dp, Focus.Accent)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.padding(end = 10.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 40.dp) }
                 Column(Modifier.weight(1f)) {
                     Text(
                         sets.first().supersetGroup?.let { tr("NOW · BACK TO BACK · PAIR {0}", 'A' + (it - 1)) } ?: tr("NOW · {0} OF {1} SETS", done, sets.size),

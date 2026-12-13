@@ -41,6 +41,8 @@ data class StatsState(
     val workoutsThisWeek: Int = 0,
     val volumeThisWeekKg: Double = 0.0,
     val weeklySets: List<Pair<Muscle, Int>> = emptyList(),
+    /** Sets per muscle in the week before this one (the 3D bodies' "Last week"). */
+    val lastWeekSets: List<Pair<Muscle, Int>> = emptyList(),
     val weeklyTarget: Int = 12,
     val e1rmSeries: Map<Long, List<E1rmPoint>> = emptyMap(),
     val tracked: List<ExerciseEntity> = emptyList(),
@@ -65,6 +67,8 @@ object StatsCalculator {
         val target = ProgressionEngine.weeklyTarget(profile?.goal)
 
         val weekly = Muscle.entries.map { m -> m to recent.count { byId[it.set.exerciseId]?.muscle == m } }
+        val before = sets.filter { it.startedAt >= weekAgo - WEEK_MS && it.startedAt < weekAgo }
+        val lastWeek = Muscle.entries.map { m -> m to before.count { byId[it.set.exerciseId]?.muscle == m } }
         val series = sets.groupBy { it.set.exerciseId }
             .mapValues { (_, rows) ->
                 rows.groupBy { it.set.workoutId }
@@ -85,6 +89,7 @@ object StatsCalculator {
             workoutsThisWeek = workouts.count { it.startedAt >= weekAgo },
             volumeThisWeekKg = recent.sumOf { it.set.weightKg * it.set.reps },
             weeklySets = weekly,
+            lastWeekSets = lastWeek,
             weeklyTarget = target,
             e1rmSeries = series,
             tracked = exercises.filter { it.id in series.keys }.sortedByDescending { series[it.id]?.size ?: 0 },

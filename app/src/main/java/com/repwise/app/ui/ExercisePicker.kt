@@ -358,7 +358,8 @@ private fun ExerciseCard(
         },
     ) {
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(tabColor(t)))
+            Box(Modifier.width(4.dp).height(28.dp).clip(RoundedCornerShape(2.dp)).background(tabColor(t)))
+            Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(e.name, 48.dp) }
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Text(e.name + if (e.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {

@@ -231,7 +231,11 @@ private fun WeekDots(done: Int, total: Int, ink: Color) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit, onOpenAccount: (() -> Unit)? = null, startOnRoutines: Boolean = false) {
+fun ProgramsScreen(
+    vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Unit, onStarted: () -> Unit, onOpenAccount: (() -> Unit)? = null, startOnRoutines: Boolean = false,
+    /** Opened from Train's Programs or My routines tile: that page only, no switcher. */
+    single: Boolean = false,
+) {
     val view by vm.programView.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<ProgramPick?>(null) }
@@ -245,7 +249,7 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
 
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
-            title = { Text(tr("Programs")) },
+            title = { Text(if (single && mine) tr("My routines") else tr("Programs")) },
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             actions = { onOpenAccount?.let { AccountButton(it) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -258,11 +262,11 @@ fun ProgramsScreen(vm: MainViewModel, onBack: (() -> Unit)?, onOpenPro: () -> Un
         ) {
             item(span = { GridItemSpan(2) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    view?.let { v ->
+                    if (!(single && mine)) view?.let { v ->
                         ProgramCoachCard(v) { open = ProgramPick(v.program, v.active.daysPerWeek) }
                         TextButton(onClick = { confirmStop = true }) { Text(tr("Stop program, let the coach pick each day")) }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!single) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !mine, onClick = { mine = false }, label = { Text(tr("Ironcue programs")) })
                         FilterChip(selected = mine, onClick = { mine = true }, label = { Text(tr("My routines")) })
                     }

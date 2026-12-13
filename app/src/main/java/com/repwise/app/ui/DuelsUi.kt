@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -162,9 +164,11 @@ fun CompareDialog(vm: MainViewModel, username: String, onDismiss: () -> Unit) {
                 else -> {
                     fun groups(m: Map<String, Int>) = Radar.axes.associateWith { m[it.name.lowercase()] ?: 0 }
                     val you = groups(d.you); val them = groups(d.them)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (you.values.sum() + them.values.sum() == 0) Text(tr("No sets logged by either of you this week yet."), color = Brand.Muted)
                         else {
+                            // Both of you on the 3D bodies (3D-6).
+                            CrewBodies(vm, d.you, d.them, d.displayName)
                             val (y, t) = Radar.scaled(you, them)
                             RadarChart(listOf(RadarSeries(t, Color(0xFFF472B6), filled = false), RadarSeries(y, Brand.Blue)), size = 220.dp,
                                 description = Radar.axes.joinToString { "${it.label}: ${you[it]} / ${them[it]}" })
@@ -199,7 +203,7 @@ fun DuelSettingRows(vm: MainViewModel) {
 
 /** Challenges friends made: join, see the top 10, and make your own. */
 @Composable
-fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean) {
+fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean, showEmpty: Boolean = true) {
     val list by vm.ownChallenges.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadOwnChallenges() }
     var creating by remember { mutableStateOf(false) }
@@ -210,7 +214,7 @@ fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean) {
             if (canCreate) TextButton(onClick = { creating = true }) { Text(tr("Make one")) }
         }
         val l = list.orEmpty()
-        if (l.isEmpty()) Text(tr("Make a challenge for you and your friends. People who follow you can join."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        if (l.isEmpty() && showEmpty) Text(tr("Make a challenge for you and your friends. People who follow you can join."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         l.forEach { c ->
             Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

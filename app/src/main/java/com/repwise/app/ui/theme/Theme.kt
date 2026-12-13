@@ -38,7 +38,7 @@ val Condensed = FontFamily(
     Font(R.font.barlow_condensed_800, FontWeight.ExtraBold),
 )
 
-/** The app's appearance setting: follow the phone, or always light / dark. The live workout is always dark. */
+/** The app's appearance setting: follow the phone, or always light / dark. */
 enum class AppTheme { SYSTEM, LIGHT, DARK }
 
 object ThemePrefs {
@@ -123,9 +123,9 @@ object Brand {
     val BlueBorder get() = Color(if (d) a.borderD else a.borderL)
     val BlueInk get() = Color(if (d) a.inkD else a.inkL)
     val Link get() = Color(if (d) a.linkD else a.linkL)
-    val Page get() = if (d) Color(0xFF101216) else Color(0xFFF4F6FA)
+    val Page get() = if (d) Color(0xFF101216) else Color(0xFFF2F3F7)
     val Card get() = if (d) Color(0xFF1A1D23) else Color(0xFFFFFFFF)
-    val Line get() = if (d) Color(0xFF2D3139) else Color(0xFFE5E8EF)
+    val Line get() = if (d) Color(0xFF2D3139) else Color(0xFFE9EBF0)
     val Divider get() = if (d) Color(0xFF252830) else Color(0xFFEEF0F4)
     val Ink get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111827)
     val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF4B5563)
@@ -137,18 +137,51 @@ object Brand {
     val PainInk get() = if (d) Color(0xFFFCA5A5) else Color(0xFF7F1D1D)
 }
 
-/** Dark "instrument panel" palette for the live workout. */
+/**
+ * Workout screen options (Look and units): follow the app's light or dark look, or always dark (easier to read
+ * under bright gym lights); and whether beginners and first-timers see how-to pictures on the card.
+ */
+object WorkoutPrefs {
+    private const val DARK = "workoutAlwaysDark"
+    private const val HOWTO = "howToCards"
+    var alwaysDark by mutableStateOf(false)
+        private set
+    var howToCards by mutableStateOf(true)
+        private set
+
+    fun load(context: Context) {
+        val p = context.getSharedPreferences("display", Context.MODE_PRIVATE)
+        alwaysDark = p.getBoolean(DARK, false)
+        howToCards = p.getBoolean(HOWTO, true)
+    }
+
+    fun setAlwaysDark(context: Context, on: Boolean) {
+        context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putBoolean(DARK, on).apply()
+        alwaysDark = on
+    }
+
+    fun setHowToCards(context: Context, on: Boolean) {
+        context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putBoolean(HOWTO, on).apply()
+        howToCards = on
+    }
+}
+
+/** The live workout's palette: light or dark like the rest of the app, or always dark (WorkoutPrefs). */
 object Focus {
-    val Bg = Color(0xFF0E0F11)
-    val Card = Color(0xFF17191C)
-    val Control = Color(0xFF24272C)
-    val Track = Color(0xFF2A2D33)
-    val Border = Color(0xFF33363D)
-    val Text = Color(0xFFF2F3F5)
-    val Muted = Color(0xFFA3A7AF)
-    val Accent get() = Color(AccentPrefs.current.focus)
-    val OnAccent = Color(0xFF0E0F11)
-    val Done = Color(0xFF4ADE80)
+    private val d get() = WorkoutPrefs.alwaysDark || ThemePrefs.isDark
+    val isDark get() = d
+    val Bg get() = if (d) Color(0xFF0E0F11) else Color(0xFFF6F7F9)
+    val Card get() = if (d) Color(0xFF17191C) else Color(0xFFFFFFFF)
+    val Control get() = if (d) Color(0xFF24272C) else Color(0xFFEEF0F3)
+    val Track get() = if (d) Color(0xFF2A2D33) else Color(0xFFE2E5EA)
+    val Border get() = if (d) Color(0xFF33363D) else Color(0xFFD7DAE0)
+    val Text get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111318)
+    val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF5B616B)
+    /** Dark: the accent's bright workout shade with dark text on it. Light: the main accent with white text. */
+    val Accent get() = Color(if (d) AccentPrefs.current.focus else AccentPrefs.current.main)
+    val OnAccent get() = if (d) Color(0xFF0E0F11) else Color(0xFFFFFFFF)
+    val Done get() = if (d) Color(0xFF4ADE80) else Color(0xFF16A34A)
+    val Warn get() = if (d) Color(0xFFFDE68A) else Color(0xFFB45309)
 }
 
 private fun scheme(dark: Boolean): ColorScheme {

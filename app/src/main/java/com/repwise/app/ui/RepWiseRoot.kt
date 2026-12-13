@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.repwise.app.engine.tr
 
 import android.app.Activity
@@ -42,6 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +74,7 @@ import com.repwise.app.ui.theme.Focus
 
 private enum class Tab(val route: String, private val labelEn: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Filled.Home),
-    TRAIN("train", "Train", Icons.Filled.FitnessCenter),
+    TRAIN("train", "Train", LifterIcon),
     STATS("stats", "Progress", Icons.Filled.Insights),
     TOGETHER("together", "Community", Icons.Filled.Groups),
     YOU("you", "You", Icons.Filled.Person),
@@ -106,11 +110,19 @@ fun RepWiseRoot(vm: MainViewModel) {
     if (!rootView.isInEditMode) {
         SideEffect {
             val window = (rootView.context as Activity).window
-            WindowCompat.getInsetsController(window, rootView).isAppearanceLightStatusBars = !rootDark
-            WindowCompat.getInsetsController(window, rootView).isAppearanceLightNavigationBars = !rootDark
+            // The live workout sets its own (it can be dark while the app is light).
+            if (!AccountInitial.workoutOwnsBars) {
+                WindowCompat.getInsetsController(window, rootView).isAppearanceLightStatusBars = !rootDark
+                WindowCompat.getInsetsController(window, rootView).isAppearanceLightNavigationBars = !rootDark
+            }
         }
     }
     val load by vm.profile.collectAsStateWithLifecycle()
+    val social by vm.socialProfile.collectAsStateWithLifecycle()
+    // The initial on every screen's top-right button, same as Home.
+    val initial = ((social?.displayName ?: (load as? com.repwise.app.ProfileLoad.Ready)?.profile?.displayName)
+        ?.trim()?.firstOrNull()?.uppercaseChar()?.toString()) ?: "?"
+    SideEffect { AccountInitial.letter = initial }
     val account by vm.account.collectAsStateWithLifecycle()
     val authMessage by vm.authMessage.collectAsStateWithLifecycle()
     val signingIn by vm.signingIn.collectAsStateWithLifecycle()
@@ -241,7 +253,21 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { nav.switchTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
+                            icon = {
+                                // You: your initial in a ring (tab bar option A).
+                                if (tab == Tab.YOU) {
+                                    val c = androidx.compose.material3.LocalContentColor.current
+                                    Box(Modifier.size(24.dp).border(2.dp, c, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                                        Text(AccountInitial.letter, color = c, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1)
+                                    }
+                                } else {
+                                    // Tab switch: the icon gives a small bounce when chosen.
+                                    val sel = route == tab.route
+                                    val b = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+                                    androidx.compose.runtime.LaunchedEffect(sel) { if (sel) { b.snapTo(0.8f); b.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 600f)) } }
+                                    Icon(tab.icon, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = b.value; scaleY = b.value; translationY = (1 - b.value) * 20f })
+                                }
+                            },
                             label = { Text(tab.label) },
                             colors = if (focusMode) {
                                 NavigationBarItemDefaults.colors(
@@ -298,14 +324,15 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                         onOpenRoutines = { nav.navigate(ROUTE_ROUTINES) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenWorkout = { nav.navigate("workout/$it") },
                     )
                 }
             }
             composable(ROUTE_PROGRAMS) {
-                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.HOME.route) })
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.HOME.route) }, single = true)
             }
             composable(ROUTE_ROUTINES) {
-                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = goToWorkout, startOnRoutines = true)
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = goToWorkout, startOnRoutines = true, single = true)
             }
             composable(ROUTE_WORKOUT) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly
@@ -314,7 +341,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         vm = vm,
                         onFinished = { nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.HOME.route) },
-                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                        onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                         onMinimize = { if (!nav.popBackStack()) nav.switchTab(Tab.HOME.route) },
                     )
                 }
@@ -345,7 +372,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpen = { nav.navigate(it) },
                         onOpenBody = { nav.navigate(ROUTE_BODY) },
                         onOpenWorkout = { nav.navigate("workout/$it") },
-                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                        onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                     )
                 }
             }
@@ -357,6 +384,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 }
             }
             composable(ProgressRoutes.GOALS) { key(useLbs) { ProgressGoalsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
+            composable(ProgressRoutes.EXPLORE, arguments = listOf(androidx.navigation.navArgument("g") { type = androidx.navigation.NavType.StringType; defaultValue = "" })) { e ->
+                MusclesExplorerScreen(vm, e.arguments?.getString("g")?.takeIf { it in com.repwise.app.engine.BodyMaps.groups }, onBack = { nav.popBackStack() })
+            }
+            composable(ProgressRoutes.RECOVERY) { RecoveryScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onOpenMuscle = { nav.navigate(ProgressRoutes.explore(it)) }) }
+            composable(ProgressRoutes.MONTH) { MonthHeatScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) }
+            composable(ProgressRoutes.SHARE_WEEK) { key(useLbs) { ShareWeekScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ProgressRoutes.BADGES) { key(useLbs) { ProgressBadgesScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ProgressRoutes.HISTORY) { key(useLbs) { ProgressHistoryScreen(vm, onBack = { nav.popBackStack() }, onOpenWorkout = { nav.navigate("workout/$it") }) } }
             composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
@@ -369,7 +402,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onGoToWorkout = goToWorkout,
                     onPro = { nav.navigate(ROUTE_PRO) },
                     onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
-                    onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                    onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                 )
             }
             composable(ROUTE_HEALTH_CHECK) {
@@ -475,7 +508,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
-        }) { vm.dismissCelebration() }
+        }, vm = vm) { vm.dismissCelebration() }
     }
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->

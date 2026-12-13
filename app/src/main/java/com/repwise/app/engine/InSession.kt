@@ -37,12 +37,25 @@ object InSession {
         // "3+ left" on a find-your-weight set: it was clearly light, but we don't know how light. Go up 20%.
         if (finding && rir >= 3 && loggedReps >= targetReps) next = maxOf(next, plannedKg * 1.2)
         val up = if (finding) MAX_UP_FINDING else MAX_UP
-        next = next.coerceIn(plannedKg * (1 - MAX_DOWN), plannedKg * (1 + up))
+        // Limits are from what you actually lifted, not from the coach's number: if you went heavier than
+        // suggested, that's the weight you proved.
+        next = next.coerceIn(loggedKg * (1 - MAX_DOWN), loggedKg * (1 + up))
+        // You chose more than suggested and it went at least as planned: the next sets never drop below it.
+        if (loggedKg > plannedKg && loggedReps >= targetReps && rir >= targetRir) next = maxOf(next, loggedKg)
         next = roundDown(next, step)
-        // Only change for at least one full step (no fiddly 1 kg changes), and never above what was just lifted
-        // by more than the allowed jump.
+        // The remaining sets are still at the coach's weight: change them only for at least one full step.
         if (kotlin.math.abs(next - plannedKg) < step - 1e-6) return null
         return next
+    }
+
+    enum class Why { LOWER, SAME_AS_YOURS, HIGHER, FOUND }
+
+    /** What to tell you about the new weight, measured against what you just lifted. */
+    fun why(nextKg: Double, loggedKg: Double, finding: Boolean): Why = when {
+        finding -> Why.FOUND
+        nextKg < loggedKg - 1e-6 -> Why.LOWER
+        nextKg > loggedKg + 1e-6 -> Why.HIGHER
+        else -> Why.SAME_AS_YOURS
     }
 
     private fun roundDown(kg: Double, step: Double): Double = (floor(kg / step + 1e-6) * step * 100).roundToLong() / 100.0

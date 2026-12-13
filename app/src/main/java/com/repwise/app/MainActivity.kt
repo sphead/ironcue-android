@@ -9,6 +9,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -25,7 +27,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Splash: brand-blue screen with the Ironcue mark, held until the profile has loaded
+        // Splash: plain Midnight, held until the profile has loaded
         // so the app opens straight onto the right screen (no flicker).
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -41,18 +43,11 @@ class MainActivity : ComponentActivity() {
         }
         vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
-        // Hand-off: the mark lifts and fades while the blue backdrop dissolves into the app (~0.4 s).
-        splash.setOnExitAnimationListener { provider ->
-            runCatching {
-                val ease = android.view.animation.DecelerateInterpolator()
-                provider.iconView.animate().scaleX(1.18f).scaleY(1.18f).translationY(-36f).alpha(0f)
-                    .setDuration(320).setInterpolator(ease).start()
-                provider.view.animate().alpha(0f).setStartDelay(110).setDuration(280).setInterpolator(ease)
-                    .withEndAction { provider.remove() }.start()
-            }.onFailure { provider.remove() }
-        }
+        // The system splash is plain Midnight; the animated splash (SplashOverlay) takes over at once.
+        splash.setOnExitAnimationListener { provider -> provider.remove() }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
         com.repwise.app.ui.theme.AccentPrefs.load(this)
+        com.repwise.app.ui.theme.WorkoutPrefs.load(this)
         com.repwise.app.engine.Plates.setup = com.repwise.app.ui.PlatePrefs.load(this)
         com.repwise.app.ui.theme.ThemePrefs.systemDark =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -67,8 +62,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             RepWiseTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    RepWiseRoot(vm)
+                var splashDone by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        RepWiseRoot(vm)
+                    }
+                    if (!splashDone) com.repwise.app.ui.SplashOverlay { splashDone = true }
                 }
             }
         }

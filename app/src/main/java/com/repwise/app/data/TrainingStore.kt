@@ -20,6 +20,11 @@ class TrainingStore(context: Context) {
         get() = if (prefs.contains("first_week_start")) prefs.getLong("first_week_start", -1) else null
         set(v) { prefs.edit().apply { if (v == null) remove("first_week_start") else putLong("first_week_start", v) }.apply() }
 
+    /** Exercises picked for the next workout (at most 6). */
+    var upNext: List<Long>
+        get() = prefs.getString("up_next", "").orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.distinct().take(6)
+        set(v) { prefs.edit().putString("up_next", v.take(6).joinToString(",")).apply() }
+
     /** Last plan's headline, shown instantly on the next launch while the coach re-plans. */
     data class PlanPreview(val title: String, val minutes: Int, val exercises: List<String>)
 

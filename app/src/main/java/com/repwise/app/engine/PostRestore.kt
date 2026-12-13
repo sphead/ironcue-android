@@ -15,8 +15,10 @@ object PostRestore {
     /** "49.9 kg × 10", "12 reps" or "45 s" (timed: seconds are kept as reps, as when logging). */
     fun parseBest(s: String): Best? {
         val parts = s.replace("×", "x").replace(",", ".").lowercase().trim().split(" ").filter { it.isNotEmpty() }
-        if (parts.size == 4 && parts[1] == "kg" && parts[2] == "x") {
-            val kg = parts[0].toDoubleOrNull(); val r = parts[3].toIntOrNull()
+        // Newer posts are written in the poster's unit ("115 lb × 10").
+        if (parts.size == 4 && (parts[1] == "kg" || parts[1] == "lb") && parts[2] == "x") {
+            val v = parts[0].toDoubleOrNull(); val r = parts[3].toIntOrNull()
+            val kg = if (v == null || !v.isFinite()) null else if (parts[1] == "lb") v * Units.KG_PER_LB else v
             if (kg != null && r != null && kg > 0 && kg < 1000 && r in 1..100) return Best(kg, r)
         }
         if (parts.size == 2 && (parts[1] == "reps" || parts[1] == "s")) {

@@ -203,7 +203,25 @@ fun AccountScreen(
                             )
                         }
                     }
-                    Text(tr("The live workout screen is always dark."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    // ---- workout screen: follow the look above, or always dark (easier under bright gym lights)
+                    Text(tr("Workout screen"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to tr("Match phone"), true to tr("Always dark")).forEach { (dark, label) ->
+                            FilterChip(
+                                selected = com.repwise.app.ui.theme.WorkoutPrefs.alwaysDark == dark,
+                                onClick = { com.repwise.app.ui.theme.WorkoutPrefs.setAlwaysDark(context, dark) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    Text(tr("Dark can be easier to read under bright gym lights."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(tr("How-to pictures for new exercises"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(
+                            checked = com.repwise.app.ui.theme.WorkoutPrefs.howToCards,
+                            onCheckedChange = { com.repwise.app.ui.theme.WorkoutPrefs.setHowToCards(context, it) },
+                        )
+                    }
                     // ---- colour
                     Text(tr("Colour"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -410,6 +428,11 @@ fun AccountScreen(
                 onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://repdb.co"))) } },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             ) { Text(tr("Exercise data by RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Link) }
+            // Required by the BodyParts3D licence (CC BY 4.0): the 3D muscle outlines come from it.
+            if (all || section == AccountSection.HELP) TextButton(
+                onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"))) } },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            ) { Text("3D muscles: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International", style = MaterialTheme.typography.labelSmall, color = Brand.Link) }
         }
     }
 

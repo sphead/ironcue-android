@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.Lock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.ui.theme.Focus
 import androidx.compose.foundation.clickable
@@ -375,7 +376,17 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                 val recs = st.repRecords.filter { it.weightKg > 0 }
                                 val preferred = listOf(1, 5, 8, 12).mapNotNull { r -> recs.firstOrNull { it.reps == r } }
                                 val shown = (if (preferred.size >= 3) preferred else recs).take(4)
-                                if (shown.isNotEmpty()) {
+                                // Rep maxes are part of Pro: show that they exist, not the numbers.
+                                if (shown.isNotEmpty() && !pro) {
+                                    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line),
+                                        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = tr("Your best for each number of reps") + ", " + tr("Part of Pro") }) {
+                                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(androidx.compose.material.icons.Icons.Filled.Lock, contentDescription = null, tint = Brand.Muted, modifier = Modifier.size(18.dp))
+                                            Text(tr("Your best for each number of reps"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                                            Text(tr("Pro"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                                        }
+                                    }
+                                } else if (shown.isNotEmpty()) {
                                     Text(tr("Your best for each number of reps"), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         shown.forEach { r ->

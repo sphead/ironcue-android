@@ -195,7 +195,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     var next by remember { mutableStateOf<com.repwise.app.engine.PlannedExercise?>(null) }
     LaunchedEffect(exercise.id) { next = vm.coachNext(exercise.id) }
     val weighted = !st.bodyweightOnly && !info.repsOnly && !info.timed
-    var metric by rememberSaveable { mutableStateOf(if (weighted) ProgressMetric.EST_MAX else ProgressMetric.REPS) }
+    var chosenMetric by rememberSaveable { mutableStateOf(if (weighted) ProgressMetric.EST_MAX else ProgressMetric.REPS) }
     val pro by vm.pro.collectAsStateWithLifecycle()
     // Where you're heading: 8 weeks on at the trend's pace (Pro, estimated max, only when going up). A suggestion, not a promise.
     val forecast = remember(st) { com.repwise.app.engine.StatsCalculator.forecast(st.maxSeries) }
@@ -315,7 +315,9 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Caps(tr("Progress"))
                             val metrics = if (weighted) listOf(ProgressMetric.HEAVIEST, ProgressMetric.EST_MAX, ProgressMetric.VOLUME) else listOf(ProgressMetric.REPS)
-                            val days = listOf(30, 90, 365, null)[range]
+                            // Free: one line (estimated max, or reps) over 3 months. Other measures and ranges are Pro.
+                            val metric = if (pro) chosenMetric else if (weighted) ProgressMetric.EST_MAX else ProgressMetric.REPS
+                            val days = listOf(30, 90, 365, null)[if (pro) range else 1]
                             val now = System.currentTimeMillis()
                             val pts = ExerciseProgress.series(st.sessions, metric).filter { days == null || it.timestamp >= now - days * 86_400_000L }
                             fun fmt(v: Double) = when {
@@ -355,9 +357,13 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                     style = MaterialTheme.typography.bodyMedium, color = Brand.Muted,
                                 )
                             }
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!pro && st.totalSets > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(androidx.compose.material.icons.Icons.Filled.Lock, contentDescription = null, tint = Brand.Muted, modifier = Modifier.size(16.dp))
+                                Text(if (weighted) tr("Heaviest, volume and longer time ranges are part of Pro.") else tr("Longer time ranges are part of Pro."),
+                                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(start = 6.dp))
+                            } else if (pro) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (metrics.size > 1) metrics.forEach { m ->
-                                    FilterChip(selected = metric == m, onClick = { metric = m }, label = {
+                                    FilterChip(selected = chosenMetric == m, onClick = { chosenMetric = m }, label = {
                                         Text(when (m) { ProgressMetric.HEAVIEST -> tr("Heaviest"); ProgressMetric.EST_MAX -> tr("Estimated max"); ProgressMetric.VOLUME -> tr("Volume"); ProgressMetric.REPS -> tr("Reps") })
                                     })
                                 }

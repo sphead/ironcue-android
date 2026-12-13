@@ -279,6 +279,9 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: (
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
+            // New record or badge: confetti in your colour.
+            Box {
+            ConfettiBurst(if (c.records.isEmpty() && c.badges.isEmpty()) 0 else 1, Modifier.matchParentSize())
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${c.share.title} · ${c.share.subtitle}", style = MaterialTheme.typography.titleSmall)
                 // Summary count-up: the totals count up from zero.
@@ -320,6 +323,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: (
                         Text(tr("Share \"Trained together\""))
                     }
                 }
+            }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },

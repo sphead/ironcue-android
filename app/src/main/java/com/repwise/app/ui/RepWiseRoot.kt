@@ -384,6 +384,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 }
             }
             composable(ProgressRoutes.GOALS) { key(useLbs) { ProgressGoalsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
+            composable(ProgressRoutes.EXPLORE, arguments = listOf(androidx.navigation.navArgument("g") { type = androidx.navigation.NavType.StringType; defaultValue = "" })) { e ->
+                MusclesExplorerScreen(vm, e.arguments?.getString("g")?.takeIf { it in com.repwise.app.engine.BodyMaps.groups }, onBack = { nav.popBackStack() })
+            }
+            composable(ProgressRoutes.RECOVERY) { RecoveryScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onOpenMuscle = { nav.navigate(ProgressRoutes.explore(it)) }) }
+            composable(ProgressRoutes.MONTH) { MonthHeatScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) }
+            composable(ProgressRoutes.SHARE_WEEK) { key(useLbs) { ShareWeekScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ProgressRoutes.BADGES) { key(useLbs) { ProgressBadgesScreen(vm, onBack = { nav.popBackStack() }) } }
             composable(ProgressRoutes.HISTORY) { key(useLbs) { ProgressHistoryScreen(vm, onBack = { nav.popBackStack() }, onOpenWorkout = { nav.navigate("workout/$it") }) } }
             composable(ROUTE_BODY) { key(useLbs) { BodyScreen(vm, onBack = { nav.popBackStack() }) } }
@@ -502,7 +508,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
-        }) { vm.dismissCelebration() }
+        }, vm = vm) { vm.dismissCelebration() }
     }
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->

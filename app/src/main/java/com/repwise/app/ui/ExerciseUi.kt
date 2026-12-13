@@ -249,6 +249,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                     // ---- how to: first, it's what people open this page for
                     item(key = "howto") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ExerciseMusclesCard(vm, exercise.toInfo())
                             Caps(tr("How to"))
                             ExercisePoses(exercise.name)
                             if (how == null) {

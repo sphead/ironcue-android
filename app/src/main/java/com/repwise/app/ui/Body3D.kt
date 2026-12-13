@@ -3,13 +3,14 @@ package com.repwise.app.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
-import android.opengl.GLUtils
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
+import com.repwise.app.engine.BodyMaps
 import com.repwise.app.engine.tr
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -28,32 +30,46 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** One body in a [Body3D]: the man or the woman, from the front or the back, with its own colours if given. */
+data class BodySlot(val female: Boolean, val back: Boolean = false, val heat: Map<String, Double>? = null)
+
+/** Lets a screen grab a picture of the bodies (share image). */
+class Body3DCapture { internal var view: Body3DView? = null
+    fun capture(done: (Bitmap?) -> Unit) { view?.capture(done) ?: done(null) }
+}
+
 /**
- * The approved 3D muscle bodies (man and woman side by side). Drag left or right to turn them; up and down still
- * scrolls the page. Each muscle group is coloured by this week: done = your colour, started = pale, not yet = grey.
- * Bodies: MakeHuman (CC0). Muscle outlines: BodyParts3D (CC BY 4.0, credited in About). Same as iOS.
+ * The 3D muscle bodies (Meshy man and woman, faces smoothed; approved Dec 13). Drag left or right to turn them; up and
+ * down still scrolls the page. Worked muscles take your colour in three shades by sets; `fixed` colours a group outright
+ * (recovery, "behind"). Each group has a thin outline. Muscle groups traced from BodyParts3D (CC BY 4.0, credited in
+ * About). Same as iOS Body3DView.
  */
 @Composable
 fun Body3D(
-    heat: Map<String, Double>, back: Boolean, accent: Color, dark: Boolean, modifier: Modifier = Modifier,
-    pulse: Set<String> = emptySet(), replay: Int = 0, onTap: (String?) -> Unit = {},
+    slots: List<BodySlot>, accent: Color, modifier: Modifier = Modifier,
+    heat: Map<String, Double> = emptyMap(), fixed: Map<String, Color> = emptyMap(), pulse: Set<String> = emptySet(),
+    replay: Int = 0, back: Boolean = false, highlight: String? = null, label: String = tr("Muscles this week"),
+    capture: Body3DCapture? = null, onTap: (String?) -> Unit = {},
 ) {
-    val label = tr("Muscles this week")
     val still = androidx.compose.ui.platform.LocalContext.current.let {
         android.provider.Settings.Global.getFloat(it.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     AndroidView(
         factory = { Body3DView(it) },
-        update = { it.set(heat, pulse, replay, back, accent.toArgb(), dark, still, onTap) },
-        onRelease = { it.release() },
+        update = {
+            capture?.view = it
+            it.set(slots, heat, fixed.mapValues { (_, c) -> BodyMaps.RGB.of(c.toArgb()) }, pulse, replay, back, highlight,
+                BodyMaps.RGB.of(accent.toArgb()), still, onTap)
+        },
+        onRelease = { it.release(); if (capture?.view === it) capture.view = null },
         modifier = modifier.semantics { contentDescription = label },
     )
 }
 
 @SuppressLint("ViewConstructor")
-private class Body3DView(context: Context) : GLSurfaceView(context) {
+class Body3DView(context: Context) : GLSurfaceView(context) {
     private val r = Renderer(context)
-    private var lastX = 0f; private var lastY = 0f; private var downX = 0f; private var downY = 0f
+    private var lastX = 0f; private var downX = 0f; private var downY = 0f
     private var dir = 0   // 0 undecided, 1 horizontal (ours), 2 vertical (the page's)
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var lastT = 0L
@@ -80,9 +96,10 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
     }
     private var tilting = false
 
-    fun set(heat: Map<String, Double>, pulse: Set<String>, replay: Int, back: Boolean, accent: Int, dark: Boolean, still: Boolean, onTap: (String?) -> Unit) {
+    fun set(slots: List<BodySlot>, heat: Map<String, Double>, fixed: Map<String, BodyMaps.RGB>, pulse: Set<String>, replay: Int, back: Boolean,
+            highlight: String?, accent: BodyMaps.RGB, still: Boolean, onTap: (String?) -> Unit) {
         this.onTap = onTap
-        r.setColours(heat, pulse, replay, accent, dark, still)
+        r.setState(slots, heat, fixed, pulse, replay, highlight, accent, still)
         if (back != facingBack) { facingBack = back; r.turn(back) }
         if (!still && !tilting) {
             sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY)?.let { sensors.registerListener(tiltListener, it, android.hardware.SensorManager.SENSOR_DELAY_UI); tilting = true }
@@ -91,6 +108,15 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
     }
 
     fun release() { if (tilting) { sensors?.unregisterListener(tiltListener); tilting = false } }
+
+    /** A picture of what's on screen now (transparent where there's no body). */
+    fun capture(done: (Bitmap?) -> Unit) {
+        if (width <= 0 || height <= 0) { done(null); return }
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        runCatching {
+            PixelCopy.request(this, bmp, { res -> done(if (res == PixelCopy.SUCCESS) bmp else null) }, Handler(Looper.getMainLooper()))
+        }.onFailure { done(null) }
+    }
 
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(t: Long) {
@@ -102,7 +128,7 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; lastX = e.x; lastY = e.y; dir = 0; lastT = e.eventTime; r.grab() }
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; lastX = e.x; dir = 0; lastT = e.eventTime; r.grab() }
             MotionEvent.ACTION_MOVE -> {
                 if (dir == 0 && (abs(e.x - downX) > slop || abs(e.y - downY) > slop)) {
                     dir = if (abs(e.x - downX) > abs(e.y - downY)) 1 else 2
@@ -129,8 +155,30 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
 
     override fun onDetachedFromWindow() { Choreographer.getInstance().removeFrameCallback(frame); looping = false; release(); super.onDetachedFromWindow() }
 
-    private class Mesh(val pos: FloatBuffer, val nrm: FloatBuffer, val uv: FloatBuffer, val grown: FloatBuffer, val idx: ShortBuffer, val count: Int,
-                       val region: Bitmap, val posA: FloatArray, val uvA: FloatArray, val idxA: ShortArray) { var tex = 0 }
+    /** A body file (ICB2), loaded once and shared by every view. */
+    private class Mesh(val pos: FloatBuffer, val nrm: FloatBuffer, val uv: FloatBuffer, val idx: ShortBuffer, val count: Int,
+                       val posA: FloatArray, val region: ByteArray, val idxA: ShortArray) {
+        companion object {
+            private val cache = HashMap<Boolean, Mesh>()
+            @Synchronized fun get(ctx: Context, female: Boolean): Mesh? = cache[female] ?: runCatching { load(ctx, if (female) "female" else "male") }.getOrNull()?.also { cache[female] = it }
+
+            private fun load(ctx: Context, name: String): Mesh {
+                val bytes = ctx.assets.open("body3d/$name.bin").use { it.readBytes() }
+                val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                require(bytes.size > 12 && String(bytes, 0, 4) == "ICB2")
+                val n = bb.getInt(4); val c = bb.getInt(8)
+                require(n in 1..65536 && c > 0 && c % 3 == 0 && bytes.size >= 12 + n * 32 + c * 2)
+                fun arr(off: Int, count: Int) = FloatArray(count) { bb.getFloat(off + it * 4) }
+                fun buf(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
+                val posA = arr(12, n * 3); val nrmA = arr(12 + n * 12, n * 3); val uvA = arr(12 + n * 24, n * 2)
+                val io = 12 + n * 32
+                val idxA = ShortArray(c) { bb.getShort(io + it * 2) }
+                val idx = ByteBuffer.allocateDirect(c * 2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(idxA); position(0) }
+                val region = ByteArray(n) { (uvA[it * 2] * 16).toInt().coerceIn(0, 15).toByte() }
+                return Mesh(buf(posA), buf(nrmA), buf(uvA), idx, c, posA, region, idxA)
+            }
+        }
+    }
 
     private class Renderer(val ctx: Context) : GLSurfaceView.Renderer {
         @Volatile private var angle = 0f
@@ -139,16 +187,20 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
         @Volatile private var dragging = false
         @Volatile private var tilt = 0f
         @Volatile private var tiltWant = 0f
-        private val meshes = ArrayList<Mesh>()
-        private var prog = 0; private var ink = 0; private var palTex = 0
+        @Volatile private var slots: List<BodySlot> = emptyList()
+        private var meshes: List<Mesh?> = emptyList()
+        private var meshKey: List<Boolean> = emptyList()
+        private var prog = 0
+        private var palTex = IntArray(0)
         private val proj = FloatArray(16); private val view = FloatArray(16)
-        // Colours: how deep each group is (0..1), which pulse, the fill-in start, your colour, dark mode, motion off.
+        private var aspect = 1f
         @Volatile private var heat: Map<String, Double> = emptyMap()
+        @Volatile private var fixed: Map<String, BodyMaps.RGB> = emptyMap()
         @Volatile private var pulse: Set<String> = emptySet()
+        @Volatile private var highlight: String? = null
         @Volatile private var replay = -1
         @Volatile private var revealStart = 0L
-        @Volatile private var accent = 0xFF2563EB.toInt()
-        @Volatile private var dark = false
+        @Volatile private var accent = BodyMaps.RGB(0.23, 0.51, 0.96)
         @Volatile private var still = false
 
         fun grab() { dragging = true; target = null; velocity = 0f }
@@ -175,125 +227,110 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
             return moving
         }
 
-        fun setColours(heat: Map<String, Double>, pulse: Set<String>, replay: Int, accent: Int, dark: Boolean, still: Boolean) {
-            this.heat = heat; this.pulse = pulse; this.accent = accent; this.dark = dark; this.still = still
+        fun setState(slots: List<BodySlot>, heat: Map<String, Double>, fixed: Map<String, BodyMaps.RGB>, pulse: Set<String>, replay: Int,
+                     highlight: String?, accent: BodyMaps.RGB, still: Boolean) {
+            this.slots = slots; this.heat = heat; this.fixed = fixed; this.pulse = pulse; this.highlight = highlight; this.accent = accent; this.still = still
             if (replay != this.replay) { this.replay = replay; revealStart = System.nanoTime() }
         }
 
-        /** The 16-colour palette the shader looks regions up in, for this frame. */
-        private fun palette(): ByteArray {
+        /** This frame's 16 × 2 palette for one body (row 0 = fill, row 1 = outline). */
+        private fun palette(s: BodySlot): ByteBuffer {
             val t = (System.nanoTime() - revealStart) / 1e9
-            val shown = if (still) ORDER.size else (t / 0.11).toInt().coerceIn(0, ORDER.size)
+            val shown = if (still) null else (t / 0.11).toInt().coerceIn(0, ORDER.size).let { if (it >= ORDER.size) null else ORDER.take(it).toSet() }
             val phase = if (still || pulse.isEmpty()) 0.0 else (kotlin.math.sin(System.nanoTime() / 1e9 * 2 * Math.PI / 1.8) + 1) / 2
-            fun c(v: Int, sh: Int) = ((v shr sh) and 255) / 255.0
-            val grey = if (dark) doubleArrayOf(0.42, 0.42, 0.42) else doubleArrayOf(0.54, 0.56, 0.60)
-            val skin = if (dark) doubleArrayOf(0.30, 0.30, 0.30) else doubleArrayOf(0.38, 0.40, 0.43)
-            val full = doubleArrayOf(c(accent, 16), c(accent, 8), c(accent, 0))
-            fun mix(a: DoubleArray, b: DoubleArray, k: Double) = DoubleArray(3) { a[it] + (b[it] - a[it]) * k }
-            val pale = mix(grey, full, 0.45)
-            val out = ByteArray(16 * 4)
-            for (i in 0 until 16) {
-                val n = NAMES.getOrNull(i)
-                val col = when {
-                    n == null || i < 3 -> skin
-                    else -> {
-                        val h = if (ORDER.indexOf(n) in 0 until shown) heat[n] ?: 0.0 else 0.0
-                        // Heat build-up: pale for a set or two, full colour at the weekly target.
-                        if (h > 0) mix(pale, full, ((h - 0.1) / 0.9).coerceIn(0.0, 1.0))
-                        else if (n in pulse) mix(grey, pale, phase * 0.7) else grey
-                    }
-                }
-                for (k in 0..2) out[i * 4 + k] = (col[k] * 255).roundToInt().coerceIn(0, 255).toByte()
-                out[i * 4 + 3] = 255.toByte()
+            val p = BodyMaps.palette(s.heat ?: heat, fixed, accent, shown, pulse, phase, highlight)
+            val out = ByteBuffer.allocateDirect(16 * 2 * 4)
+            for (row in 0..1) for (c in p[row]) {
+                out.put((c.r * 255).roundToInt().coerceIn(0, 255).toByte()); out.put((c.g * 255).roundToInt().coerceIn(0, 255).toByte())
+                out.put((c.b * 255).roundToInt().coerceIn(0, 255).toByte()); out.put(255.toByte())
             }
-            return out
+            out.position(0); return out
         }
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             GLES20.glEnable(GLES20.GL_CULL_FACE)
-            prog = program(VS, FS); ink = program(VS, FS_INK)
-            val t = IntArray(1); GLES20.glGenTextures(1, t, 0); palTex = t[0]
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, palTex)
-            nearest()
-            synchronized(meshes) {
-                meshes.clear()
-                for (n in listOf("male", "female")) runCatching { meshes.add(load(n)) }
-                for (m in meshes) {
-                    val tt = IntArray(1); GLES20.glGenTextures(1, tt, 0); m.tex = tt[0]
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, m.tex); nearest()
-                    GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, m.region, 0)
-                }
-            }
+            GLES20.glCullFace(GLES20.GL_BACK)
+            prog = program(VS, FS)
+            palTex = IntArray(0); meshKey = emptyList()
         }
 
-        private fun nearest() {
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        /** Bodies and their palette textures follow the slots (loaded on the GL thread). */
+        private fun ensure() {
+            val key = slots.map { it.female }
+            if (key == meshKey && palTex.size == key.size) return
+            if (palTex.isNotEmpty()) GLES20.glDeleteTextures(palTex.size, palTex, 0)
+            palTex = IntArray(key.size)
+            if (key.isNotEmpty()) GLES20.glGenTextures(key.size, palTex, 0)
+            for (t in palTex) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            }
+            meshes = key.map { Mesh.get(ctx, it) }
+            meshKey = key
+            fitCamera()
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
             GLES20.glViewport(0, 0, w, h)
-            Matrix.perspectiveM(proj, 0, 24f, w.toFloat() / h.coerceAtLeast(1), 0.1f, 50f)
-            // Fit both bodies across narrow cards too.
-            val aspect = w.toFloat() / h.coerceAtLeast(1)
-            val t = Math.tan(Math.toRadians(12.0)).toFloat()
-            val d = maxOf(1.95f / 2 / t, 1.5f / 2 / (t * aspect))
-            Matrix.setLookAtM(view, 0, 0f, 0.86f, d, 0f, 0.84f, 0f, 0f, 1f, 0f)
+            aspect = w.toFloat() / h.coerceAtLeast(1)
+            Matrix.perspectiveM(proj, 0, 22f, aspect, 0.1f, 50f)
+            fitCamera()
         }
 
-        private fun model(i: Int): FloatArray {
-            val model = FloatArray(16); Matrix.setIdentityM(model, 0)
-            Matrix.rotateM(model, 0, Math.toDegrees((angle + tilt).toDouble()).toFloat(), 0f, 1f, 0f)
-            Matrix.translateM(model, 0, if (i == 0) -0.36f else 0.36f, 0f, 0f)
-            return model
+        private fun fitCamera() {
+            val t = Math.tan(Math.toRadians(11.0)).toFloat()
+            val width = maxOf(1, slots.size) * GAP; val height = 1.9f
+            val d = maxOf(height / 2 / t, width / 2 / (t * aspect))
+            Matrix.setLookAtM(view, 0, 0f, 0.9f, d, 0f, 0.88f, 0f, 0f, 1f, 0f)
+        }
+
+        /** Each body turns on its own spot (back views start half a turn round). */
+        private fun model(i: Int, n: Int, back: Boolean): FloatArray {
+            val m = FloatArray(16); Matrix.setIdentityM(m, 0)
+            Matrix.translateM(m, 0, (i - (n - 1) / 2f) * GAP, 0f, 0f)
+            Matrix.rotateM(m, 0, Math.toDegrees((angle + tilt + if (back) Math.PI.toFloat() else 0f).toDouble()).toFloat(), 0f, 1f, 0f)
+            return m
         }
 
         override fun onDrawFrame(gl: GL10?) {
+            ensure()
             GLES20.glClearColor(0f, 0f, 0f, 0f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            val pal = palette()
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, palTex)
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 16, 1, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE,
-                ByteBuffer.allocateDirect(pal.size).put(pal).apply { position(0) })
-            val list = synchronized(meshes) { meshes.toList() }
-            list.forEachIndexed { i, m ->
-                val model = model(i)
+            val list = slots
+            GLES20.glUseProgram(prog)
+            list.forEachIndexed { i, s ->
+                val m = meshes.getOrNull(i) ?: return@forEachIndexed
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, palTex[i])
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 16, 2, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, palette(s))
+                val model = model(i, list.size, s.back)
                 val mv = FloatArray(16); val mvp = FloatArray(16)
                 Matrix.multiplyMM(mv, 0, view, 0, model, 0); Matrix.multiplyMM(mvp, 0, proj, 0, mv, 0)
-                // Outline: the dark shell, back faces only.
-                GLES20.glCullFace(GLES20.GL_FRONT); draw(ink, m, mvp, model, true)
-                GLES20.glCullFace(GLES20.GL_BACK); draw(prog, m, mvp, model, false)
+                GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(prog, "uMvp"), 1, false, mvp, 0)
+                GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(prog, "uModel"), 1, false, model, 0)
+                GLES20.glUniform1i(GLES20.glGetUniformLocation(prog, "uPal"), 0)
+                fun attr(name: String, buf: FloatBuffer, n: Int) {
+                    val loc = GLES20.glGetAttribLocation(prog, name); if (loc < 0) return
+                    buf.position(0); GLES20.glEnableVertexAttribArray(loc); GLES20.glVertexAttribPointer(loc, n, GLES20.GL_FLOAT, false, 0, buf)
+                }
+                attr("aPos", m.pos, 3); attr("aNrm", m.nrm, 3); attr("aUv", m.uv, 2)
+                m.idx.position(0)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, m.idx)
             }
         }
 
-        private fun draw(p: Int, m: Mesh, mvp: FloatArray, model: FloatArray, shell: Boolean) {
-            GLES20.glUseProgram(p)
-            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(p, "uMvp"), 1, false, mvp, 0)
-            GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(p, "uModel"), 1, false, model, 0)
-            fun attr(name: String, buf: FloatBuffer, n: Int) {
-                val loc = GLES20.glGetAttribLocation(p, name); if (loc < 0) return
-                buf.position(0); GLES20.glEnableVertexAttribArray(loc); GLES20.glVertexAttribPointer(loc, n, GLES20.GL_FLOAT, false, 0, buf)
-            }
-            attr("aPos", if (shell) m.grown else m.pos, 3); attr("aNrm", m.nrm, 3); attr("aUv", m.uv, 2)
-            if (!shell) {
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, m.tex); GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uTex"), 0)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE1); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, palTex); GLES20.glUniform1i(GLES20.glGetUniformLocation(p, "uPal"), 1)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            }
-            m.idx.position(0)
-            GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, m.idx)
-        }
-
-        /** Tap a muscle: cast a ray from the screen point (0..1) into each body; the closest hit's region. */
+        /** Tap a muscle: cast a ray from the screen point (0..1) into each body; the closest triangle's group. */
         fun pick(sx: Float, sy: Float): String? {
             var best = Float.MAX_VALUE; var found: String? = null
-            val list = synchronized(meshes) { meshes.toList() }
-            list.forEachIndexed { i, m ->
+            val list = slots
+            list.forEachIndexed { i, s ->
+                val m = meshes.getOrNull(i) ?: return@forEachIndexed
                 val mvp = FloatArray(16); val mv = FloatArray(16); val inv = FloatArray(16)
-                Matrix.multiplyMM(mv, 0, view, 0, model(i), 0); Matrix.multiplyMM(mvp, 0, proj, 0, mv, 0)
+                Matrix.multiplyMM(mv, 0, view, 0, model(i, list.size, s.back), 0); Matrix.multiplyMM(mvp, 0, proj, 0, mv, 0)
                 if (!Matrix.invertM(inv, 0, mvp, 0)) return@forEachIndexed
                 val nx = sx * 2 - 1; val ny = 1 - sy * 2
                 fun un(z: Float): FloatArray { val o = FloatArray(4); Matrix.multiplyMV(o, 0, inv, 0, floatArrayOf(nx, ny, z, 1f), 0); return floatArrayOf(o[0] / o[3], o[1] / o[3], o[2] / o[3]) }
@@ -301,7 +338,8 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
                 val p = m.posA; val ix = m.idxA
                 var k = 0
                 while (k < ix.size) {
-                    val a = (ix[k].toInt() and 0xFFFF) * 3; val b = (ix[k + 1].toInt() and 0xFFFF) * 3; val c = (ix[k + 2].toInt() and 0xFFFF) * 3
+                    val ia = ix[k].toInt() and 0xFFFF
+                    val a = ia * 3; val b = (ix[k + 1].toInt() and 0xFFFF) * 3; val c = (ix[k + 2].toInt() and 0xFFFF) * 3
                     val e1x = p[b] - p[a]; val e1y = p[b + 1] - p[a + 1]; val e1z = p[b + 2] - p[a + 2]
                     val e2x = p[c] - p[a]; val e2y = p[c + 1] - p[a + 1]; val e2z = p[c + 2] - p[a + 2]
                     val hx = d[1] * e2z - d[2] * e2y; val hy = d[2] * e2x - d[0] * e2z; val hz = d[0] * e2y - d[1] * e2x
@@ -317,13 +355,8 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
                                 val t = fi * (e2x * qx + e2y * qy + e2z * qz)
                                 if (t > 0f && t < best) {
                                     best = t
-                                    val ia = a / 3 * 2; val ib = b / 3 * 2; val ic = c / 3 * 2; val w = 1 - u - v
-                                    val tu = m.uvA[ia] * w + m.uvA[ib] * u + m.uvA[ic] * v
-                                    val tv = m.uvA[ia + 1] * w + m.uvA[ib + 1] * u + m.uvA[ic + 1] * v
-                                    val px = (tu * m.region.width).toInt().coerceIn(0, m.region.width - 1)
-                                    val py = (tv * m.region.height).toInt().coerceIn(0, m.region.height - 1)
-                                    val id = (((m.region.getPixel(px, py) shr 16) and 255) + 9) / 18
-                                    found = NAMES.getOrNull(id)?.takeIf { id >= 3 }
+                                    val id = m.region[ia].toInt()
+                                    found = BodyMaps.slots.getOrNull(id)?.takeIf { id >= 3 }
                                 }
                             }
                         }
@@ -334,26 +367,8 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
             return found
         }
 
-        private fun load(name: String): Mesh {
-            val bytes = ctx.assets.open("body3d/$name.bin").use { it.readBytes() }
-            val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            require(bytes.size > 12 && String(bytes, 0, 4) == "ICB1")
-            val n = bb.getInt(4); val c = bb.getInt(8)
-            require(n in 1..65535 && c > 0 && c % 3 == 0 && bytes.size >= 12 + n * 32 + c * 2)
-            fun arr(off: Int, count: Int) = FloatArray(count) { bb.getFloat(off + it * 4) }
-            fun buf(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
-            val posA = arr(12, n * 3); val nrmA = arr(12 + n * 12, n * 3); val uvA = arr(12 + n * 24, n * 2)
-            val grownA = FloatArray(n * 3) { posA[it] + nrmA[it] * 0.0055f }
-            val io = 12 + n * 32
-            val idxA = ShortArray(c) { bb.getShort(io + it * 2) }
-            val idx = ByteBuffer.allocateDirect(c * 2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(idxA); position(0) }
-            val bmp = ctx.assets.open("body3d/${name}_regions.png").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false; inPremultiplied = false }) }!!
-            require(bmp.width == bmp.height)
-            return Mesh(buf(posA), buf(nrmA), buf(uvA), buf(grownA), idx, c, bmp, posA, uvA, idxA)
-        }
-
         companion object {
-            val NAMES = listOf("empty", "skin", "other", "chest", "core", "shoulders", "upperback", "back", "arms", "armsback", "legs", "legsback", "glutes", "calves")
+            const val GAP = 0.95f
             /** The order the groups fill in. */
             val ORDER = listOf("chest", "shoulders", "arms", "core", "legs", "calves", "armsback", "upperback", "back", "glutes", "legsback")
             const val VS = """
@@ -361,23 +376,19 @@ private class Body3DView(context: Context) : GLSurfaceView(context) {
                 attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;
                 varying vec2 vUv; varying vec3 vN;
                 void main() { vUv = aUv; vN = mat3(uModel) * aNrm; gl_Position = uMvp * vec4(aPos, 1.0); }"""
-            // Region map: R = group index x 18, G = muscle outline. The palette (16 x 1) holds this frame's colours.
+            // u = the muscle group's slot, v = fill (row 0) or outline (row 1): this frame's colours come from the palette.
             const val FS = """
                 precision mediump float;
-                uniform sampler2D uTex; uniform sampler2D uPal; varying vec2 vUv; varying vec3 vN;
+                uniform sampler2D uPal; varying vec2 vUv; varying vec3 vN;
                 void main() {
-                    vec4 r = texture2D(uTex, vUv);
-                    float id = floor(r.r * 255.0 / 18.0 + 0.5);
-                    vec3 base = r.g > 0.5 ? vec3(0.125, 0.133, 0.149) : texture2D(uPal, vec2((id + 0.5) / 16.0, 0.5)).rgb;
+                    vec3 base = texture2D(uPal, vUv).rgb;
                     vec3 n = normalize(vN);
-                    float key = max(dot(n, normalize(vec3(0.35, 0.6, 0.8))), 0.0);
+                    float key = max(dot(n, normalize(vec3(0.45, 0.55, 0.75))), 0.0);
+                    float fill = max(dot(n, normalize(vec3(-0.6, 0.3, 0.6))), 0.0);
                     float back = max(dot(n, normalize(vec3(-0.4, 0.4, -0.8))), 0.0);
-                    float light = 0.62 + 0.38 * key + 0.18 * back;
+                    float light = 0.50 + 0.42 * key + 0.14 * fill + 0.16 * back;
                     gl_FragColor = vec4(min(base * light, vec3(1.0)), 1.0);
                 }"""
-            const val FS_INK = """
-                precision mediump float;
-                void main() { gl_FragColor = vec4(0.13, 0.13, 0.14, 1.0); }"""
 
             fun program(vs: String, fs: String): Int {
                 fun shader(type: Int, src: String) = GLES20.glCreateShader(type).also { GLES20.glShaderSource(it, src); GLES20.glCompileShader(it) }

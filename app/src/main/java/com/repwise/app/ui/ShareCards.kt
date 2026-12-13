@@ -69,10 +69,10 @@ object ShareCards {
 
     private class Kit(val canvas: Canvas, val bmp: Bitmap, val heavy: Typeface, val regular: Typeface, val numbers: Typeface)
 
-    private fun begin(context: Context): Kit {
+    private fun begin(context: Context, from: Int = 0xFF3B82F6.toInt(), to: Int = 0xFF1D4ED8.toInt()): Kit {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val bg = Paint().apply { shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), 0xFF3B82F6.toInt(), 0xFF1D4ED8.toInt(), Shader.TileMode.CLAMP) }
+        val bg = Paint().apply { shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), from, to, Shader.TileMode.CLAMP) }
         c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), bg)
         fun font(id: Int) = runCatching { ResourcesCompat.getFont(context, id) }.getOrNull() ?: Typeface.DEFAULT_BOLD
         val kit = Kit(c, bmp, font(R.font.jakarta_800), font(R.font.jakarta_400), font(R.font.barlow_condensed_700))
@@ -199,6 +199,33 @@ object ShareCards {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(send, chooserTitle).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+    }
+
+    /**
+     * "Share your week" (3D-8): the week's numbers on the dark card with your body (a picture of the 3D view) and,
+     * for "Body + lifts" / "Just numbers", the week's best lifts.
+     */
+    fun week(context: Context, body: Bitmap?, dateLine: String, workouts: Int, workoutsLabel: String, lifted: String, liftedLabel: String,
+             lifts: List<String>, showBody: Boolean): Bitmap {
+        val k = begin(context, 0xFF1D2027.toInt(), 0xFF0E0F11.toInt())
+        val grey = 0xFFA3A7AF.toInt()
+        centered(k, dateLine, 380f, 42f, k.heavy, grey)
+        val big = if (showBody) 150f else 230f
+        centered(k, "$workouts", 380f + big + 20f, big, k.numbers)
+        centered(k, workoutsLabel, 380f + big + 90f, 44f, k.regular, grey)
+        centered(k, lifted, 380f + big * 2 + 120f, big * 0.8f, k.numbers)
+        centered(k, liftedLabel, 380f + big * 2 + 185f, 44f, k.regular, grey)
+        var y = 380f + big * 2 + 270f
+        if (!showBody || lifts.isNotEmpty()) lifts.take(3).forEach { centered(k, "★ $it", y, 46f, k.regular); y += 70f }
+        if (showBody && body != null) {
+            // Fit the body into the space left above the footer, keeping its shape.
+            val top = y + 10f; val bottom = H - 200f
+            val h = (bottom - top).coerceAtLeast(200f); val scale = minOf(h / body.height, (W - 160f) / body.width)
+            val w = body.width * scale; val left = (W - w) / 2f
+            k.canvas.drawBitmap(body, null, android.graphics.RectF(left, top, left + w, top + body.height * scale), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        footer(k)
+        return k.bmp
     }
 
     /** "Trained together": who you trained with live, and the workout. */

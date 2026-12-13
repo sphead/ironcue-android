@@ -266,7 +266,7 @@ fun CustomExerciseDialog(
 // ---------------------------------------------------------------- personal-record celebration + share
 
 @Composable
-fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: () -> Unit) {
+fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repwise.app.MainViewModel? = null, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val title = when {
         c.facts?.leveledUp == true -> tr("🎉 Level {0}!", c.facts.levelAfter.level)
@@ -293,7 +293,9 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: (
                 }
                 // Muscle reveal: what you just trained colours in from the bottom up.
                 c.facts?.muscleSets?.takeIf { it.isNotEmpty() }?.let { ms ->
-                    MuscleReveal(ms.associate { it.first to com.repwise.app.engine.MuscleWeek.Level.DONE })
+                    // The 3D body turns and today's muscles fill in (3D-4).
+                    if (vm != null) WorkoutReveal(vm, ms)
+                    else MuscleReveal(ms.associate { it.first to com.repwise.app.engine.MuscleWeek.Level.DONE })
                 }
                 c.story.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 c.facts?.let { f -> LevelCard(f.levelAfter, gained = f.xpGained) }

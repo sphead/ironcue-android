@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -90,6 +91,12 @@ object ProgressRoutes {
     const val GOALS = "progress/goals"
     const val BADGES = "progress/badges"
     const val HISTORY = "progress/history"
+    // 3D body screens (approved Dec 13).
+    const val EXPLORE = "progress/explore?g={g}"
+    fun explore(g: String?) = "progress/explore?g=" + (g ?: "")
+    const val RECOVERY = "progress/recovery"
+    const val MONTH = "progress/month"
+    const val SHARE_WEEK = "progress/share"
 }
 
 private fun dayText(ms: Long): String =
@@ -102,7 +109,7 @@ private fun pct(now: Double, before: Double): Int? = if (before <= 0) null else 
 /** Small header used by the Progress screens: back, title, account. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProgressBar(title: String, onBack: (() -> Unit)?, onOpenAccount: (() -> Unit)? = null) {
+internal fun ProgressBar(title: String, onBack: (() -> Unit)?, onOpenAccount: (() -> Unit)? = null) {
     TopAppBar(
         title = { Text(title) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
@@ -229,29 +236,30 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
             Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) { contentDescription = tr("Muscles this week") + ". " + (line ?: "") }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("Muscles this week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        SingleChoiceSegmentedButtonRow(Modifier.width(170.dp)) {
-                            listOf(false to tr("Front"), true to tr("Back")).forEachIndexed { i, (v, l) ->
-                                SegmentedButton(selected = back == v, onClick = { back = v }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(l, maxLines = 1) }
-                            }
-                        }
-                    }
-                    // 3D man and woman (approved Dec 13): drag sideways to turn; Front / Back turn them too.
+                    Text(tr("Muscles this week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    // Your body (Meshy man or woman, approved Dec 13), front and back: drag sideways to turn; tap a muscle for its sets.
                     val week = if (lastWeek) stats.lastWeekSets else stats.weeklySets
                     val heat = com.repwise.app.engine.MuscleWeek.bodyHeat(week, stats.weeklyTarget)
+                    val female by vm.bodyFemale.collectAsStateWithLifecycle()
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        Body3D(heat, back, Brand.Blue, com.repwise.app.ui.theme.ThemePrefs.isDark, Modifier.fillMaxWidth().height(340.dp),
+                        Body3D(listOf(BodySlot(female), BodySlot(female, back = true)), Brand.Blue, Modifier.fillMaxWidth().height(340.dp), heat = heat,
                             pulse = if (lastWeek) emptySet() else com.repwise.app.engine.MuscleWeek.behind(heat, stats.workoutsThisWeek),
-                            replay = if (lastWeek) 1 else 0, onTap = { tapped = it })
-                        // Tap a muscle: its name and sets.
+                            replay = if (lastWeek) 1 else 0, highlight = tapped, onTap = { tapped = it })
+                        // Tap a muscle: its name and sets; tap the label to find exercises for it.
                         androidx.compose.animation.AnimatedVisibility(tapped != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
                             val g = tapped ?: ""
                             val n = week.filter { g in com.repwise.app.engine.MuscleWeek.bodyGroups(it.first) }.maxOfOrNull { it.second } ?: 0
-                            Text(tr("{0} · {1} sets", groupName(g), n), color = Color.White, style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Ink.copy(alpha = 0.85f)).padding(horizontal = 12.dp, vertical = 8.dp))
+                            Text(tr("{0} · {1} sets", com.repwise.app.engine.BodyMaps.label(g), n) + "  ›", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onOpen(ProgressRoutes.explore(g)) }
+                                    .background(Brand.Ink.copy(alpha = 0.85f)).padding(horizontal = 12.dp, vertical = 8.dp))
                         }
-                        LaunchedEffect(tapped) { if (tapped != null) { kotlinx.coroutines.delay(2500); tapped = null } }
+                        LaunchedEffect(tapped) { if (tapped != null) { kotlinx.coroutines.delay(3000); tapped = null } }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BodyShortcut(tr("Muscles"), false, pro) { onOpen(ProgressRoutes.explore(null)) }
+                        BodyShortcut(tr("Recovery"), true, pro) { onOpen(ProgressRoutes.RECOVERY) }
+                        BodyShortcut(tr("Month"), true, pro) { onOpen(ProgressRoutes.MONTH) }
+                        BodyShortcut(tr("Share"), false, pro) { onOpen(ProgressRoutes.SHARE_WEEK) }
                     }
                     // Last week vs this week.
                     TextButton(onClick = { lastWeek = !lastWeek; tapped = null }, modifier = Modifier.fillMaxWidth()) {
@@ -259,9 +267,9 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
                     }
                     Text(line ?: tr("Train and the muscles you work light up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        listOf(1f to tr("Done this week"), 0.45f to tr("Started")).forEach { (a, l) ->
+                        listOf(1.0 to tr("Done this week"), 0.0 to tr("Started")).forEach { (a, l) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(Brand.Blue.copy(alpha = a)))
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(Color(com.repwise.app.engine.BodyMaps.shade(com.repwise.app.engine.BodyMaps.RGB.of(Brand.Blue.toArgb()), a).argb())))
                                 Text(l, style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(start = 6.dp))
                             }
                         }
@@ -278,6 +286,18 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
         }
         if (history.isNotEmpty()) item(key = "goals") {
             NavLine(tr("Goals and monthly recap"), if (pro) tr("Your strength goals and your month in numbers") else tr("Part of Pro"), locked = !pro) { onOpen(ProgressRoutes.GOALS) }
+        }
+    }
+}
+
+/** A shortcut chip under the body card (Pro ones show a lock without Pro). */
+@Composable
+private fun BodyShortcut(label: String, proOnly: Boolean, pro: Boolean, onClick: () -> Unit) {
+    val i = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Surface(onClick = onClick, interactionSource = i, shape = RoundedCornerShape(50), color = Brand.BlueSoft, modifier = Modifier.heightIn(min = 40.dp).squish(i)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = Brand.BlueInk, style = MaterialTheme.typography.labelLarge)
+            if (proOnly && !pro) Icon(Icons.Filled.Lock, contentDescription = tr("Pro"), tint = Brand.BlueInk, modifier = Modifier.padding(start = 6.dp).size(14.dp))
         }
     }
 }
@@ -511,7 +531,7 @@ fun ProgressMusclesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -
                 }
             }
             stats.review?.let { r -> item { WeeklyReviewCard(r) } }
-            item { MuscleBalanceCard(logged, muscleOf, pro, onOpenPro) }
+            item { BodyBalanceCard(vm, onOpenPro) }
         }
     }
 }
@@ -684,6 +704,7 @@ fun ProgressBadgesScreen(vm: MainViewModel, onBack: () -> Unit) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (xp.total > 0) LevelCard(xp)
             streak?.let { StreakCard(it) }
+            FullBodyBadgeCard(vm)
         }
         Box(Modifier.weight(1f)) { TrophiesScreen(vm, onBack = null) }
     }

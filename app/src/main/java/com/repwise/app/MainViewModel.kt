@@ -1258,6 +1258,8 @@ class MainViewModel(
                     val monday = com.repwise.app.engine.Radar.mondayOf(now)
                     com.repwise.app.engine.Radar.counts(logged.filter { it.workoutId in counted }, exercises.value.associate { it.id to it.muscle }, monday, monday + 7 * 86_400_000L)
                         .forEach { (g, n) -> put(g.name.lowercase(), n.coerceIn(0, 80)) }
+                    // Which body friends see you on (crew side by side).
+                    if (bodyFemale.value) put("female", 1)
                 })
         } else null
         if (stats == null && joined.isEmpty() && duelProgress.isEmpty() && ownProgress.isEmpty()) return@launch
@@ -1350,6 +1352,48 @@ class MainViewModel(
     val muscleOf: StateFlow<Map<Long, com.repwise.app.model.Muscle>> = repo.exercises
         .map { list -> list.associate { it.id to it.muscle } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    // ---- 3D body screens (approved Dec 13)
+
+    /** Your body on the 3D screens: the woman when your profile says F, the man otherwise. */
+    val bodyFemale: StateFlow<Boolean> = profile.map { com.repwise.app.engine.BodyMaps.female((it as? ProfileLoad.Ready)?.profile?.sex) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** How often you've done each exercise (finished workouts), for "best first" lists. */
+    val timesDone: StateFlow<Map<Long, Int>> = loggedSets.map { sets -> sets.groupBy { it.exerciseId }.mapValues { (_, v) -> v.map { it.workoutId }.distinct().size } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Exercises picked for the next workout (+ on the muscle sheet, "Fix the gap"). Kept on the phone. */
+    private val _upNext = MutableStateFlow(training?.upNext ?: emptyList())
+    val upNext: StateFlow<List<Long>> = _upNext.asStateFlow()
+
+    /** Adds to the live workout, or queues it for the next one. False when it was already there (or the queue is full). */
+    fun queueNext(id: Long): Boolean {
+        if (exercises.value.none { it.id == id }) return false
+        val w = activeWorkout.value
+        if (w != null) {
+            if (activeSets.value.any { it.exerciseId == id }) return false
+            viewModelScope.launch { repo.addExercise(w.id, id) }; return true
+        }
+        val q = com.repwise.app.engine.UpNext.add(_upNext.value, id) ?: return false
+        _upNext.value = q; training?.upNext = q; return true
+    }
+
+    fun unqueueNext(id: Long) { _upNext.value = _upNext.value - id; training?.upNext = _upNext.value }
+
+    init {
+        // A workout started: the queued exercises go into it, then the queue is cleared.
+        viewModelScope.launch {
+            activeWorkout.map { it?.id }.distinctUntilChanged().collect { id ->
+                if (id == null || _upNext.value.isEmpty()) return@collect
+                val queued = _upNext.value
+                _upNext.value = emptyList(); training?.upNext = emptyList()
+                val have = (kotlinx.coroutines.withTimeoutOrNull(1_500) { activeSets.first { s -> s.isNotEmpty() && s.first().workoutId == id } } ?: emptyList())
+                    .map { it.exerciseId }.toSet()
+                com.repwise.app.engine.UpNext.toAdd(queued, have).forEach { repo.addExercise(id, it) }
+            }
+        }
+    }
 
     // ---- your own programs (free)
 

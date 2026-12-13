@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.ui.theme.Focus
+import androidx.compose.foundation.clickable
 import com.repwise.app.engine.ProgressMetric
 import com.repwise.app.engine.ExerciseProgress
 import kotlinx.coroutines.launch
@@ -127,6 +129,50 @@ fun ExercisePoses(name: String) {
         Text(tr("Illustration: RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
     }
 }
+
+/**
+ * On the workout card for beginners and first-timers: start and end pictures, the key tip, "Full steps" and Hide.
+ * Shown by the HowToCard rule; hidden for everyone with Hide (turn it back on in Look and units).
+ */
+@Composable
+fun HowToStrip(name: String, onFull: () -> Unit, onHide: () -> Unit) {
+    val context = LocalContext.current
+    val base = remember(name) { exerciseClipName(I18n.english(name)) }
+    val start = remember(base) { PoseCache.get(context, base, "start", small = false) }
+    val end = remember(base) { PoseCache.get(context, base, "peak", small = false) }
+    val tip = remember(name) { com.repwise.app.engine.ExerciseHowTo.forName(name)?.let { it.cues.firstOrNull() ?: it.setup } }
+    if (start == null && end == null && tip == null) return
+    Surface(shape = RoundedCornerShape(16.dp), color = Focus.Control) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("FIRST TIME? HERE'S HOW"), color = Focus.Accent, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                Text(
+                    tr("Full steps ›"), color = Focus.Accent, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableMin(onFull).padding(horizontal = 6.dp, vertical = 10.dp),
+                )
+            }
+            if (start != null || end != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(tr("Start") to start, tr("End") to end).forEach { (label, img) ->
+                    if (img != null) Image(
+                        img, contentDescription = tr("{0}: {1} position", name, label),
+                        modifier = Modifier.weight(1f).heightIn(max = 130.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White),
+                    )
+                }
+            }
+            if (tip != null) Text(tip, color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Illustration: RepDB (repdb.co)"), color = Focus.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                Text(
+                    tr("Hide"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableMin(onHide).padding(horizontal = 10.dp, vertical = 12.dp)
+                        .semantics { contentDescription = tr("Hide how-to pictures") },
+                )
+            }
+        }
+    }
+}
+
+private fun Modifier.clickableMin(onClick: () -> Unit) = this.clickable(onClick = onClick)
 
 // ---------------------------------------------------------------- exercise page
 

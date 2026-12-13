@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
         com.repwise.app.ui.theme.AccentPrefs.load(this)
+        com.repwise.app.ui.theme.WorkoutPrefs.load(this)
         com.repwise.app.engine.Plates.setup = com.repwise.app.ui.PlatePrefs.load(this)
         com.repwise.app.ui.theme.ThemePrefs.systemDark =
             (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==

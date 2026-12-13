@@ -94,13 +94,35 @@ fun WarmupStrip(warmups: List<WarmupSet>, key: Long) {
                 ) {
                     Text(
                         (if (on) "✓ " else "") + label,
-                        color = if (on) Focus.Bg else Focus.Text,
+                        color = if (on) (if (Focus.isDark) Focus.Bg else androidx.compose.ui.graphics.Color.White) else Focus.Text,
                         style = numberStyle(18),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                     )
                 }
             }
         }
+    }
+}
+
+/** Warm-ups folded into one row ("Warm-up · 3 sets, not counted"); tap to show the chips. */
+@Composable
+fun WarmupToggle(warmups: List<WarmupSet>, key: Long) {
+    var open by remember(key) { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            onClick = { open = !open },
+            shape = RoundedCornerShape(12.dp),
+            color = Focus.Control,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                .semantics { contentDescription = tr("Warm-up") + ", " + tr("{0} sets, not counted", warmups.size) + ". " + if (open) tr("Hides the warm-up sets") else tr("Shows the warm-up sets") },
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Warm-up"), color = Focus.Text, style = MaterialTheme.typography.labelLarge)
+                Text(" · " + tr("{0} sets, not counted", warmups.size), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Text(if (open) "▴" else "▾", color = Focus.Muted)
+            }
+        }
+        if (open) WarmupStrip(warmups, key)
     }
 }
 

@@ -635,6 +635,14 @@ class MainViewModel(
     private val completedRows = repo.completedSets.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
+     * Exercise ids whose how-to pictures show on the workout card (beginners: first 3 times; others: first time).
+     * Only finished workouts count, so the pictures stay for the whole of the workout in progress.
+     */
+    val howToExerciseCounts: StateFlow<Map<Long, Int>> = repo.completedSets.map { rows ->
+        com.repwise.app.engine.HowToCard.counts(rows.map { it.set.exerciseId to it.set.workoutId }, excludingWorkout = null)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /**
      * "First week: 3 workouts" for new people (counted on the phone). Decided once, from the real history: anyone
      * whose first workout is more than a week old never gets it.
      */

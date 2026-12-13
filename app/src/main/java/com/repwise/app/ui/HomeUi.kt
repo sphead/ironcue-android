@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -81,8 +83,6 @@ import java.util.Locale
 // The simplified app: Home (one main action), Train (three ways to start), You (settings in groups)
 // and Privacy and safety in one place. Everything deeper reuses the existing screens.
 
-private val TodayGradient = GBrush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF1E3A8A)))
-
 @Composable
 fun HomeScreen(
     vm: MainViewModel,
@@ -93,16 +93,16 @@ fun HomeScreen(
 ) {
     val load by vm.profile.collectAsStateWithLifecycle()
     val profile = (load as? ProfileLoad.Ready)?.profile
-    val plan by vm.plan.collectAsStateWithLifecycle()
-    val programView by vm.programView.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
     val weekGoal by vm.weekGoal.collectAsStateWithLifecycle()
-    val streak by vm.streak.collectAsStateWithLifecycle()
     val clearanceAdvised by vm.clearanceAdvised.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
     val shareChoice by com.repwise.app.telemetry.Telemetry.choice.collectAsStateWithLifecycle()
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
+    // No workout logged yet and none running.
+    val brandNew = history.isEmpty() && active == null
     val first = profile?.displayName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
     val hello = when (LocalTime.now().hour) { in 0..11 -> tr("Good morning"); in 12..17 -> tr("Good afternoon"); else -> tr("Good evening") }
 
@@ -128,87 +128,156 @@ fun HomeScreen(
                         tr("Until you have, keep the effort light and stop if you feel unwell."), Modifier.padding(12.dp), color = Brand.PainInk)
                 }
             }
-            item(key = "today") {
-                val p = plan
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(TodayGradient)) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val label = when {
-                            active != null -> tr("IN PROGRESS")
-                            programView != null && programView?.locked == false && programView?.progress?.weeks != null ->
-                                tr("{0} · WEEK {1} OF {2}", programView!!.program.name.uppercase(), programView!!.progress.week, programView!!.progress.weeks)
-                            else -> tr("TODAY")
-                        }
-                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Color(0xFFC3D4FF))
-                        if (p == null) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                                Text(tr("Updating today's plan…"), color = Color(0xFFDCE6FF))
+            item(key = "today") { TodayCard(vm, brandNew, onGoToWorkout, onOpenPlan) }
+            if (brandNew) {
+                // A brand-new user sees only their first workout; the rest fills in as they train.
+                item(key = "new") {
+                    Text(
+                        tr("Log your sets. After each workout the coach picks your next weights. Progress and Community fill in as you train."),
+                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    )
+                }
+            } else {
+                item(key = "week") {
+                    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr("This week"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                weekGoal?.let { g ->
+                                    Text(if (g.target == 1) tr("{0} of 1 workout", g.workouts) else tr("{0} of {1} workouts", g.workouts, g.target),
+                                        style = MaterialTheme.typography.bodySmall, color = if (g.done) Brand.Up else Brand.Muted)
+                                }
                             }
-                        } else {
-                            Text(if (p.items.isEmpty()) tr("Rest day") else p.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                            if (p.items.isNotEmpty()) {
-                                val lead = p.items.first()
-                                val next = lead.sets.firstOrNull()?.let { s -> s.weightKg?.takeIf { it > 0 }?.let { tr("{0} {1} × {2} next", lead.exercise.name, Units.w(it), s.reps) } }
-                                Text(listOfNotNull(
-                                    if (p.items.size == 1) tr("1 exercise") else tr("{0} exercises", p.items.size),
-                                    tr("about {0} min", p.estimatedMinutes), next,
-                                ).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDCE6FF))
-                            }
-                        }
-                        Button(
-                            onClick = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
-                            enabled = active != null || (p?.items?.isNotEmpty() == true),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF1E3A8A),
-                                disabledContainerColor = Color.White.copy(alpha = 0.35f), disabledContentColor = Color(0xFF1E3A8A)),
-                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(54.dp),
-                        ) { Text(if (active != null) tr("Resume workout") else tr("Start workout"), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium) }
-                        TextButton(onClick = onOpenPlan, modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 44.dp)) {
-                            Text(tr("See the plan · change or swap"), color = Color(0xFFDCE6FF), fontWeight = FontWeight.Bold)
+                            val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
+                            WeekStripRow(strip, null)
                         }
                     }
                 }
+                // Friends or crew training right now: only when someone is.
+                if (fs.friends.any { it.live != null }) item(key = "now") { TrainingNowStrip(vm, onAdd = onOpenCommunity, onGoToWorkout = onGoToWorkout) }
+                item(key = "first-week") { FirstWeekCard(vm) }
+                item(key = "crew") { CrewHomeRow(vm, onOpenCommunity) }
+                if (askReminders && active == null) item(key = "reminders") { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
+                else if (shareChoice == null && active == null) item(key = "share-usage") { ShareUsageCard() }
             }
-            item(key = "week") {
-                Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Box(Modifier.padding(14.dp)) {
-                        val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
-                        WeekStripRow(strip, null)
-                    }
-                }
-            }
-            item(key = "for-you") { Text(tr("FOR YOU"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold) }
-            item(key = "now") { TrainingNowStrip(vm, onAdd = onOpenCommunity, onGoToWorkout = onGoToWorkout) }
-            item(key = "first-week") { FirstWeekCard(vm) }
-            weekGoal?.takeIf { !it.done && it.workouts > 0 }?.let { g ->
-                item(key = "goal") {
-                    val left = g.target - g.workouts
-                    HomeNudge(Icons.Filled.Star, if (left == 1) tr("1 workout to finish the week") else tr("{0} workouts to finish the week", left),
-                        streak?.weeks?.takeIf { it > 0 }?.let { tr("Keeps your {0}-week streak", it) } ?: tr("Hit your weekly goal"))
-                }
-            }
-            if (askReminders && active == null) item(key = "reminders") { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
-            else if (shareChoice == null && active == null) item(key = "share-usage") { ShareUsageCard() }
         }
     }
 }
 
+/** "4 × 7 · 50 kg" for a planned exercise. */
+private fun setsLine(item: com.repwise.app.engine.PlannedExercise): String {
+    val s = item.sets.firstOrNull() ?: return ""
+    val w = s.weightKg?.takeIf { it > 0 }?.let { " · " + Units.w(it) } ?: ""
+    return if (item.exercise.timed) tr("{0} × {1} s", item.sets.size, s.reps) + w else "${item.sets.size} × ${s.reps}" + w
+}
+
+/** Today's workout, with the plan right in the card: the first 3 exercises, then "Full plan". */
 @Composable
-private fun HomeNudge(icon: ImageVector, title: String, sub: String) {
-    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A2312)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Color(0xFFF5B83D), modifier = Modifier.size(20.dp))
+private fun TodayCard(vm: MainViewModel, brandNew: Boolean, onGoToWorkout: () -> Unit, onOpenPlan: () -> Unit) {
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val programView by vm.programView.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val p = plan
+    Surface(shape = RoundedCornerShape(22.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val pv = programView
+            val label = when {
+                active != null -> tr("IN PROGRESS")
+                brandNew -> tr("YOUR FIRST WORKOUT")
+                pv != null && !pv.locked && pv.progress.weeks != null -> tr("TODAY · {0} · WEEK {1} OF {2}", pv.program.name.uppercase(), pv.progress.week, pv.progress.weeks!!)
+                else -> tr("TODAY")
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Blue)
+            if (p == null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(tr("Updating today's plan…"), color = Brand.Muted)
+                }
+            } else {
+                Text(if (p.items.isEmpty()) tr("Rest day") else p.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                if (p.items.isNotEmpty()) {
+                    Text(listOf(
+                        if (p.items.size == 1) tr("1 exercise") else tr("{0} exercises", p.items.size),
+                        tr("about {0} min", p.estimatedMinutes),
+                    ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Column(Modifier.padding(top = 8.dp)) {
+                        p.items.take(3).forEachIndexed { i, item ->
+                            if (i > 0) HorizontalDivider(color = Brand.Divider)
+                            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(item.exercise.name, 38.dp) }
+                                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                                    Text(item.exercise.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text(setsLine(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                }
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenPlan, shape = RoundedCornerShape(12.dp), color = Brand.Page,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 44.dp)
+                            .semantics { contentDescription = tr("See the full plan, change or swap") },
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val more = p.items.size - 3
+                            Text(when {
+                                more == 1 -> tr("+ 1 more exercise")
+                                more > 1 -> tr("+ {0} more exercises", more)
+                                else -> tr("Change or swap")
+                            }, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            Text(tr("Full plan ›"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
+                        }
+                    }
+                }
+            }
+            Button(
+                onClick = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
+                enabled = active != null || (p?.items?.isNotEmpty() == true),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(54.dp),
+            ) { Text(if (active != null) tr("Resume workout") else tr("Start workout"), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium) }
+            if (brandNew) {
+                TextButton(onClick = { vm.startEmptyWorkout(); onGoToWorkout() }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                    Text(tr("Or log your own"), color = Brand.Ink)
+                }
             }
         }
     }
 }
 
-// ------------------------------------------------------------------ Train
+/** Home: one row for your crew ("Priya trained yesterday · 3 of 6 together this week"). Nothing without a crew. */
+@Composable
+private fun CrewHomeRow(vm: MainViewModel, onOpen: () -> Unit) {
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val crew = ps.crew?.takeIf { it.members.size > 1 } ?: return
+    val now = System.currentTimeMillis()
+    val p = remember(ps.feed, crew) {
+        com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, now, since = crew.createdAt)
+    }
+    val others = crew.members.filter { it.id != ps.myId }
+    val latest = ps.feed.filter { it.userId != ps.myId && now - it.startedAt < 7 * 86_400_000L }.maxByOrNull { it.startedAt }
+    val who = latest?.let { l -> crew.members.firstOrNull { it.id == l.userId }?.name?.substringBefore(' ') }
+    val title = if (latest != null && who != null) {
+        val d = java.time.Instant.ofEpochMilli(latest.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val today = LocalDate.now()
+        val day = when (d) {
+            today -> tr("today")
+            today.minusDays(1) -> tr("yesterday")
+            else -> d.format(DateTimeFormatter.ofPattern("EEEE", Locale(com.repwise.app.engine.I18n.lang)))
+        }
+        tr("{0} trained {1}", who, day)
+    } else if (others.size == 1) tr("You and {0}", others.first().name.substringBefore(' ')) else tr("Your crew")
+    Surface(onClick = onOpen, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { others.take(3).forEach { PersonAvatar(it.name, 34) } }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            }
+            Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
 
 @Composable
 fun TrainScreen(

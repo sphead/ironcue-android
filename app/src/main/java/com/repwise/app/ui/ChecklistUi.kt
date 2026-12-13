@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.offset
 import android.content.Context
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
@@ -137,7 +138,12 @@ fun ChecklistBody(
     onHowTo: (String) -> Unit,
     onPlates: (Double) -> Unit,
     onBar: (UndoBar) -> Unit,
+    /** Beginners and first-timers: how-to pictures on the current exercise's card. */
+    showsHowTo: (Long) -> Boolean = { false },
+    onHideHowTo: () -> Unit = {},
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var warmupsFor by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<SetEntity?>(null) }
     var menuFor by remember { mutableStateOf<SetEntity?>(null) }
     var moving by remember { mutableStateOf<SetEntity?>(null) }
@@ -163,10 +169,14 @@ fun ChecklistBody(
         if (!isCurrent && !isEditing) {
             // One line: finished ("Edit") or still to do ("Do this next").
             Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card.copy(alpha = if (allDone) 0.6f else 1f)) {
-                Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (allDone) {
-                        Icon(Icons.Filled.Check, contentDescription = tr("Done"), tint = Focus.Done, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // The exercise's picture, with a green tick once it's done.
+                    Box(Modifier.padding(end = 12.dp)) {
+                        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 44.dp) }
+                        if (allDone) Box(
+                            Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(18.dp).clip(CircleShape).background(Focus.Done),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.Check, contentDescription = tr("Done"), tint = if (Focus.isDark) Focus.Bg else Color.White, modifier = Modifier.size(12.dp)) }
                     }
                     Column(Modifier.weight(1f)) {
                         Text(name, color = if (allDone) Focus.Muted else Focus.Text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -179,7 +189,10 @@ fun ChecklistBody(
                     if (allDone) {
                         TextButton(onClick = { editOrder = first.exerciseOrder }) { Text(tr("Edit"), color = Focus.Muted) }
                     } else {
-                        TextButton(onClick = { chosenOrder = first.exerciseOrder; editOrder = null }) { Text(tr("Do this next"), color = Focus.Accent) }
+                        TextButton(
+                            onClick = { chosenOrder = first.exerciseOrder; editOrder = null },
+                            modifier = Modifier.semantics { contentDescription = tr("Do {0} next", name) },
+                        ) { Text(tr("Next"), color = Focus.Accent) }
                     }
                 }
             }
@@ -199,6 +212,11 @@ fun ChecklistBody(
             Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 8.dp)) {
                 // Header: name, done count, menu
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Tap the picture for the full how-to.
+                    Surface(
+                        onClick = { onHowTo(name) }, shape = RoundedCornerShape(12.dp), color = Color.White,
+                        modifier = Modifier.padding(end = 12.dp).semantics { contentDescription = tr("How to do {0}", name) },
+                    ) { ExerciseThumb(name, 52.dp) }
                     Column(Modifier.weight(1f)) {
                         Text(if (isCurrent) tr("NOW") else tr("EDITING"), color = if (isCurrent) Focus.Accent else Focus.Muted, style = MaterialTheme.typography.labelSmall)
                         Text(name, color = Focus.Text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -217,6 +235,14 @@ fun ChecklistBody(
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text(tr("How to do it")) }, onClick = { menuOpen = false; onHowTo(name) })
                             DropdownMenuItem(text = { Text(tr("Swap exercise")) }, onClick = { menuOpen = false; onSwap(block.firstOrNull { !it.completed } ?: first) })
+                            if (canLighten) DropdownMenuItem(text = { Text(tr("Too heavy today")) }, onClick = {
+                                menuOpen = false
+                                scope.launch {
+                                    val r = vm.tooHeavyToday(first.exerciseOrder)
+                                    if (r == null) onBar(UndoBar(tr("Already at the lightest step for {0}.", name), {}, showUndo = false))
+                                    else onBar(UndoBar(tr("{0}: {1} for the rest of today. I'll remember this.", name, Units.w(r.weightKg)), { vm.undoTooHeavy(r) }))
+                                }
+                            })
                             if (ex?.equipType == EquipType.BARBELL && (target ?: 0.0) > 0) {
                                 DropdownMenuItem(text = { Text(tr("Plates")) }, onClick = { menuOpen = false; onPlates(target!!) })
                             }
@@ -224,23 +250,35 @@ fun ChecklistBody(
                         }
                     }
                 }
-                notes[first.exerciseId]?.let { note ->
-                    if (whyFor == first.exerciseOrder) {
-                        Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        TextButton(onClick = { whyFor = if (whyFor == first.exerciseOrder) null else first.exerciseOrder }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                            Text(if (whyFor == first.exerciseOrder) tr("Hide why") else tr("Why this weight?"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium)
+                if (isCurrent && block.none { it.completed } && showsHowTo(first.exerciseId)) {
+                    Box(Modifier.padding(top = 8.dp, end = 8.dp)) { HowToStrip(name, onFull = { onHowTo(name) }, onHide = onHideHowTo) }
+                }
+                // One quiet row: warm-ups (tap to show) and "Why this weight?".
+                val note = notes[first.exerciseId]
+                if (warmups.isNotEmpty() || note != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (warmups.isNotEmpty()) {
+                        val open = warmupsFor == first.exerciseOrder
+                        TextButton(
+                            onClick = { warmupsFor = if (open) null else first.exerciseOrder },
+                            contentPadding = PaddingValues(horizontal = 0.dp),
+                            modifier = Modifier.semantics { contentDescription = tr("Warm-up") + ", " + tr("{0} sets", warmups.size) + ". " + if (open) tr("Hides the warm-up sets") else tr("Shows the warm-up sets") },
+                        ) {
+                            Text(tr("Warm-up") + " · " + tr("{0} sets", warmups.size) + if (open) " ▴" else " ▾", color = Focus.Muted, style = MaterialTheme.typography.labelMedium)
                         }
-                        if (canLighten) TooHeavyButton(vm, first.exerciseOrder, name, onBar)
+                    }
+                    if (warmups.isNotEmpty() && note != null) Spacer(Modifier.width(16.dp))
+                    if (note != null) TextButton(onClick = { whyFor = if (whyFor == first.exerciseOrder) null else first.exerciseOrder }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                        Text(if (whyFor == first.exerciseOrder) tr("Hide why") else tr("Why this weight?"), color = Focus.Accent, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (notes[first.exerciseId] == null && canLighten) TooHeavyButton(vm, first.exerciseOrder, name, onBar)
-                if (warmups.isNotEmpty()) {
+                if (warmups.isNotEmpty() && warmupsFor == first.exerciseOrder) {
                     Text(
                         tr("Warm-up: {0}", warmups.joinToString(", ") { "${Units.num(it.weightKg)}×${it.reps}" }),
                         color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
                     )
+                }
+                if (note != null && whyFor == first.exerciseOrder) {
+                    Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp))
                 }
                 // Column labels
                 Row(Modifier.padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -375,7 +413,7 @@ private fun SetRow(
         Column(
             Modifier
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (set.completed) Color(0xFF14261A) else Focus.Card)
+                .background(if (set.completed) (if (Focus.isDark) Color(0xFF14261A) else Color(0xFFDCFCE7)) else Focus.Card)
                 .combinedClickable(onClick = onEdit, onLongClick = onMenu, onClickLabel = tr("Edit"), onLongClickLabel = tr("More options")),
         ) {
             Row(Modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -305,6 +305,7 @@ private fun CommunityHome(
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val challenges by vm.communityChallenges.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val posts = remember { mutableStateListOf<IroncueApi.Post>() }
     var loading by remember { mutableStateOf(true) }
     var reload by remember { mutableStateOf(0) }
@@ -312,7 +313,7 @@ private fun CommunityHome(
         loading = true
         val r = vm.withAccount { IroncueApi.socialFeed(it, false, null) }
         posts.clear()
-        if (r is Result.Ok) posts.addAll(r.value)
+        if (r is Result.Ok) { posts.addAll(r.value); TipCache.save(context, r.value) }
         loading = false
     }
     LaunchedEffect(Unit) { vm.loadChallenges() }

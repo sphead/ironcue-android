@@ -306,6 +306,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                         onOpenRoutines = { nav.navigate(ROUTE_ROUTINES) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenWorkout = { nav.navigate("workout/$it") },
                     )
                 }
             }

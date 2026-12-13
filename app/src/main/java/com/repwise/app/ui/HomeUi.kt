@@ -1,5 +1,11 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
@@ -101,6 +107,17 @@ fun HomeScreen(
     var askReminders by remember { mutableStateOf(!com.repwise.app.notify.Notifier.settings(context).asked) }
     val shareChoice by com.repwise.app.telemetry.Telemetry.choice.collectAsStateWithLifecycle()
     val fs by vm.friendsState.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val acct by vm.account.collectAsStateWithLifecycle()
+    var tip by remember { mutableStateOf(TipCache.current(ctx)) }
+    LaunchedEffect(acct != null) {
+        // This week's tip: from the Following feed, checked at most once a day.
+        if (acct != null && TipCache.dueForCheck(ctx)) {
+            val r = vm.withAccount { IroncueApi.socialFeed(it, false, null) }
+            if (r is IroncueApi.Result.Ok) TipCache.save(ctx, r.value)
+        }
+        tip = TipCache.current(ctx)
+    }
     // No workout logged yet and none running.
     val brandNew = history.isEmpty() && active == null
     val first = profile?.displayName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
@@ -158,6 +175,7 @@ fun HomeScreen(
                 if (fs.friends.any { it.live != null }) item(key = "now") { TrainingNowStrip(vm, onAdd = onOpenCommunity, onGoToWorkout = onGoToWorkout) }
                 item(key = "first-week") { FirstWeekCard(vm) }
                 item(key = "crew") { CrewHomeRow(vm, onOpenCommunity) }
+                tip?.let { t -> item(key = "tip") { TipRow(t) } }
                 if (askReminders && active == null) item(key = "reminders") { ReminderInviteCard(profile?.daysPerWeek) { askReminders = false } }
                 else if (shareChoice == null && active == null) item(key = "share-usage") { ShareUsageCard() }
             }
@@ -286,110 +304,112 @@ fun TrainScreen(
     onOpenPrograms: () -> Unit,
     onOpenRoutines: () -> Unit,
     onOpenPro: () -> Unit,
+    onOpenWorkout: (Long) -> Unit = {},
 ) {
     val plan by vm.plan.collectAsStateWithLifecycle()
     val programView by vm.programView.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
     val routines by vm.routines.collectAsStateWithLifecycle()
     val exercises by vm.exercises.collectAsStateWithLifecycle()
-    val names = remember(exercises) { exercises.associate { it.id to it.name } }
+    val history by vm.history.collectAsStateWithLifecycle()
+    val load by vm.profile.collectAsStateWithLifecycle()
+    var browse by remember { mutableStateOf(false) }
+    var page by remember { mutableStateOf<com.repwise.app.data.ExerciseEntity?>(null) }
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         Text(tr("Train"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (active != null) item {
-                Button(onClick = onGoToWorkout, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                    Text(tr("Resume workout"), fontWeight = FontWeight.ExtraBold)
-                }
-            }
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "today") {
+                // The big tile: today's workout in the accent colour. Tap to start (or go back to the one running).
                 val p = plan
                 val pv = programView
-                Surface(shape = RoundedCornerShape(20.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (pv != null && !pv.locked) tr("FROM YOUR PROGRAM · {0}", pv.program.name.uppercase()) else tr("PICKED BY THE COACH"),
-                                style = MaterialTheme.typography.labelSmall, color = Brand.BlueInk, fontWeight = FontWeight.Bold)
-                            Text(tr("Start today's workout"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                            Text(listOfNotNull(p?.title, pv?.takeIf { !it.locked && it.progress.weeks != null }?.let { tr("week {0} of {1}", it.progress.week, it.progress.weeks!!) }).joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
-                        }
-                        Button(onClick = { vm.startPlannedWorkout(onGoToWorkout) }, enabled = active == null && p?.items?.isNotEmpty() == true,
-                            shape = RoundedCornerShape(12.dp), modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Start")) }
+                val running = active != null
+                val rest = !running && (p?.items?.isEmpty() ?: true)
+                val title = when {
+                    running -> tr("Resume workout")
+                    rest -> if (p == null) tr("Updating today's plan…") else tr("Rest day")
+                    else -> tr("Today: {0}", p?.title ?: "")
+                }
+                val sub = if (running) tr("Your workout is still going") else listOfNotNull(
+                    pv?.takeIf { !it.locked }?.program?.name ?: tr("Picked by the coach"),
+                    p?.let { if (it.items.size == 1) tr("1 exercise") else tr("{0} exercises", it.items.size) },
+                    p?.let { tr("{0} min", it.estimatedMinutes) },
+                ).joinToString(" · ")
+                Surface(
+                    onClick = { if (running) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
+                    enabled = !rest, shape = RoundedCornerShape(22.dp), color = Brand.Blue,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 130.dp).alpha(if (rest) 0.55f else 1f)
+                        .semantics(mergeDescendants = true) {},
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.height(14.dp))
+                        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, maxLines = 2)
+                        if (!rest || running) Text(sub, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
-            item(key = "empty") {
-                TrainRow(Icons.Filled.Add, tr("Start empty"), tr("Add exercises as you go"), enabled = active == null) {
-                    vm.startEmptyWorkout(); onGoToWorkout()
-                }
-            }
-            item(key = "pick") {
-                TrainRow(Icons.AutoMirrored.Filled.List, tr("Pick a routine"), if (routines.isEmpty()) tr("Make your own list of exercises") else tr("{0} saved routines", routines.size), onClick = onOpenRoutines)
-            }
-            if (routines.isNotEmpty()) {
-                item(key = "routines-head") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("MY ROUTINES"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        TextButton(onClick = onOpenRoutines) { Text(tr("See all")) }
+            item(key = "tiles") {
+                val pv = programView
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigTile(Icons.AutoMirrored.Filled.List, tr("My routines"),
+                            when (routines.size) { 0 -> tr("Make your own"); 1 -> tr("1 saved"); else -> tr("{0} saved", routines.size) }, Modifier.weight(1f), onClick = onOpenRoutines)
+                        BigTile(Icons.Filled.MenuBook, tr("Programs"),
+                            pv?.let { if (it.locked) tr("Part of Pro") else it.program.name } ?: tr("{0} to choose from", com.repwise.app.engine.ProgramCatalog.all.size),
+                            Modifier.weight(1f), onClick = if (pv?.locked == true) onOpenPro else onOpenPrograms)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigTile(Icons.Filled.Add, tr("Empty workout"), tr("Add as you go"), Modifier.weight(1f), enabled = active == null) { vm.startEmptyWorkout(); onGoToWorkout() }
+                        BigTile(Icons.Filled.Search, tr("Exercises"), tr("Pictures and how-to"), Modifier.weight(1f)) { browse = true }
                     }
                 }
-                routines.take(3).forEach { r ->
-                    item(key = "r" + r.id) {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
-                                    Text(r.name.take(1).uppercase(), color = Brand.BlueInk, fontWeight = FontWeight.ExtraBold)
+            }
+            if (history.isNotEmpty()) {
+                item(key = "recent-head") { Text(tr("RECENT"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
+                history.take(2).forEach { h ->
+                    item(key = "recent" + h.workout.id) {
+                        Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                            modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(h.exercises.firstOrNull() ?: h.workout.title, 40.dp) }
+                                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                    Text(h.workout.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(java.time.Instant.ofEpochMilli(h.workout.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                                        .format(DateTimeFormatter.ofPattern("EEE", Locale(com.repwise.app.engine.I18n.lang))) + " · " + tr("{0} min", h.durationMin),
+                                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                                 }
-                                Column(Modifier.weight(1f)) {
-                                    Text(r.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(r.items.mapNotNull { names[it.exerciseId] }.take(3).joinToString(" · ") + if (r.items.size > 3) " · " + tr("{0} more", r.items.size - 3) else "",
-                                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                TextButton(onClick = { vm.startRoutine(r, onGoToWorkout) }, enabled = active == null) { Text(tr("Start")) }
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
                             }
                         }
                     }
                 }
             }
-            item(key = "programs-head") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr("PROGRAMS"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    TextButton(onClick = onOpenPrograms) { Text(tr("Browse")) }
-                }
-            }
-            item(key = "program") {
-                val pv = programView
-                TrainRow(Icons.Filled.Tune, pv?.program?.name ?: tr("No program yet"),
-                    when {
-                        pv == null -> tr("Pick one, or let the coach choose each day")
-                        pv.locked -> tr("Part of Pro")
-                        pv.progress.weeks != null -> tr("Active · week {0} of {1}", pv.progress.week, pv.progress.weeks!!)
-                        else -> tr("Active")
-                    }, onClick = if (pv?.locked == true) onOpenPro else onOpenPrograms)
-            }
         }
     }
+    // Exercises: browse the library; picking one opens its page (pictures, how-to, your progress).
+    if (browse) ExercisePickerDialog(
+        exercises = exercises, onPick = { browse = false; page = it }, onCreate = null, onDismiss = { browse = false },
+        equipment = (load as? ProfileLoad.Ready)?.profile?.equipment, vm = vm, title = tr("Exercises"),
+    )
+    page?.let { ExercisePage(vm, it) { page = null } }
 }
 
 @Composable
-private fun TrainRow(icon: ImageVector, title: String, sub: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Brand.BlueInk, modifier = Modifier.size(20.dp))
+private fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+        modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) {}) {
+        Column(Modifier.padding(14.dp)) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(22.dp))
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (enabled) Brand.Ink else Brand.Muted)
-                Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
+            Spacer(Modifier.height(12.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (enabled) Brand.Ink else Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 // ------------------------------------------------------------------ You
-
-private data class YouRow(val icon: ImageVector, val title: String, val sub: String, val keywords: String, val onClick: () -> Unit)
 
 @Composable
 fun YouScreen(
@@ -412,50 +432,51 @@ fun YouScreen(
     val xp by vm.xpLevel.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    val privacyLine = social?.let { s ->
-        listOf(if (s.public) tr("Public") else tr("Private"), if (s.onBoards) tr("on boards") else tr("not on boards"),
-            if (s.discoverable) tr("findable") else tr("not findable")).joinToString(" · ")
-    } ?: tr("No public profile")
-    val rows = listOf(
-        YouRow(Icons.Filled.Person, tr("Profile"), tr("Name, username, gym"), "name username gym photo profile", onProfile),
-        YouRow(Icons.Filled.Tune, tr("Training"), tr("Goal, days, experience, equipment"), "goal days experience equipment training rest", onTraining),
-        YouRow(Icons.Filled.FitnessCenter, tr("Plate calculator"), tr("Your bar and plates"), "plates plate calculator bar barbell", onPlates),
-        YouRow(Icons.Filled.Notifications, tr("Notifications"), tr("Reminders, Sunday recap, friends"), "notifications reminders recap push", onNotifications),
-        YouRow(Icons.Filled.Lock, tr("Privacy and safety"), privacyLine, "privacy safety public boards block mute duel comment", onPrivacy),
-        YouRow(Icons.Filled.Star, tr("Pro and backup"), if (pro) tr("Pro is on") else tr("Free · see what Pro adds"), "pro subscription backup restore purchases", onPro),
-        YouRow(Icons.Filled.Brush, tr("Look and units"), tr("Light or dark, colour, app icon, kg or lb"), "theme dark light colour color icon units kg lb", onLook),
-        YouRow(Icons.Filled.PersonAdd, tr("Invite friends"), tr("Get Pro days for each friend"), "invite friends referral", onInvite),
-        YouRow(Icons.Filled.Download, tr("Your data"), tr("Export, import, Health app, health check"), "export import csv health connect data health check share usage", onData),
-        YouRow(Icons.Filled.Info, tr("Help and legal"), tr("Help, contact, terms, privacy"), "help support faq contact email legal terms privacy safety licence version", onHelp),
-        YouRow(Icons.Filled.Settings, tr("Account"), account?.email?.let { maskEmail(it) } ?: tr("Not signed in"), "account email sign in sign out delete account", onAccount),
-    )
-    val q = query.trim().lowercase()
-    val shown = if (q.isEmpty()) rows else rows.filter { (it.title + " " + it.sub + " " + it.keywords).lowercase().contains(q) }
+    val name = social?.displayName ?: profile?.displayName ?: account?.name ?: tr("You")
+    val sub = listOfNotNull(social?.username?.let { "@$it" }, social?.let { if (it.public) tr("Public") else tr("Private") },
+        if (pro) tr("Pro") else null, tr("Level {0}", xp.level)).joinToString(" · ")
+    val theme = com.repwise.app.ui.theme.ThemePrefs
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         Text(tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item(key = "search") {
-                OutlinedTextField(query, { query = it.take(40) }, singleLine = true, placeholder = { Text(tr("Search settings")) },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, modifier = Modifier.fillMaxWidth())
-            }
             item(key = "me") {
-                val name = social?.displayName ?: profile?.displayName ?: account?.name ?: tr("You")
-                Surface(onClick = onProfile, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PersonAvatar(name, 52)
+                Surface(onClick = onProfile, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                    modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
+                            Text(name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                        }
                         Column(Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text(listOfNotNull(social?.username?.let { "@$it" }, tr("Level {0}", xp.level)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (pro) Surface(shape = RoundedCornerShape(8.dp), color = Brand.Blue) {
-                            Text(tr("PRO"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold)
-                        }
+                        Text(tr("Edit"), color = Brand.Blue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            if (shown.isEmpty()) item { Text(tr("Nothing matches."), color = Brand.Muted) }
-            shown.forEach { r -> item(key = r.title) { TrainRow(r.icon, r.title, r.sub, onClick = r.onClick) } }
+            item(key = "tiles") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigTile(Icons.Filled.Tune, tr("Training"), profile?.let { listOf(it.goal.label, tr("{0} days", it.daysPerWeek)).joinToString(" · ") } ?: tr("Goal, days, equipment"), Modifier.weight(1f), onClick = onTraining)
+                        BigTile(Icons.Filled.Brush, tr("Look and units"), listOf(when (theme.current) { com.repwise.app.ui.theme.AppTheme.SYSTEM -> tr("Follow phone"); com.repwise.app.ui.theme.AppTheme.LIGHT -> tr("Light"); else -> tr("Dark") }, com.repwise.app.engine.Units.label).joinToString(" · "), Modifier.weight(1f), onClick = onLook)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigTile(Icons.Filled.Star, tr("Pro and backup"), if (pro) tr("Pro is on") else tr("Free · see what Pro adds"), Modifier.weight(1f), onClick = onPro)
+                        BigTile(Icons.Filled.Lock, tr("Privacy"), social?.let { if (it.public) tr("Public profile") else tr("Private profile") } ?: tr("Nothing shared"), Modifier.weight(1f), onClick = onPrivacy)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        BigTile(Icons.Filled.Notifications, tr("Notifications"), tr("Reminders and recap"), Modifier.weight(1f), onClick = onNotifications)
+                        BigTile(Icons.Filled.FitnessCenter, tr("Plates"), tr("Your bar and plates"), Modifier.weight(1f), onClick = onPlates)
+                    }
+                }
+            }
+            item(key = "links") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf(tr("Invite friends") to onInvite, tr("Your data") to onData, tr("Help") to onHelp, tr("Account") to onAccount).forEach { (t, f) ->
+                        TextButton(onClick = f, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(t, color = Brand.Muted, style = MaterialTheme.typography.labelLarge) }
+                    }
+                }
+            }
         }
     }
 }
@@ -588,4 +609,56 @@ internal fun maskEmail(email: String): String {
     val at = email.indexOf('@')
     if (at <= 0) return "•••"
     return email.first() + "•••••" + email.substring(at)
+}
+
+// ------------------------------------------------------------------ tip of the week (one row on Home)
+
+/**
+ * The official weekly tip, remembered from the Following feed so Home can show it without its own feed.
+ * Only the tip's number and time are kept; the text is in the app. Same as iOS TipCache.
+ */
+object TipCache {
+    private const val PREFS = "tip_of_week"
+    private const val WEEK = 7 * 86_400_000L
+
+    fun save(context: android.content.Context, posts: List<IroncueApi.Post>) {
+        val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putLong("checked", System.currentTimeMillis())
+        val t = posts.firstOrNull { it.kind == "tip" && it.official }
+        val id = t?.tip
+        if (t != null && id != null && id in 1..com.repwise.app.engine.OfficialTips.COUNT) p.putInt("id", id).putLong("at", t.createdAt)
+        p.apply()
+    }
+
+    /** This week's tip number, or null when there's none from the last 7 days. */
+    fun current(context: android.content.Context): Int? {
+        val p = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val id = p.getInt("id", 0)
+        val at = p.getLong("at", 0)
+        return if (id in 1..com.repwise.app.engine.OfficialTips.COUNT && System.currentTimeMillis() - at <= WEEK) id else null
+    }
+
+    /** At most once a day from Home (signed in only). */
+    fun dueForCheck(context: android.content.Context): Boolean =
+        System.currentTimeMillis() - context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getLong("checked", 0) > 86_400_000L
+}
+
+/** "💡 Tip of the week" as one row. Tap to read the whole tip (with the short safety note). */
+@Composable
+private fun TipRow(tip: Int) {
+    var open by remember { mutableStateOf(false) }
+    Surface(onClick = { open = !open }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+        modifier = Modifier.fillMaxWidth().semantics { stateDescription = if (open) tr("Shows less") else tr("Shows the whole tip") }) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text("💡", modifier = Modifier.padding(end = 10.dp).clearAndSetSemantics {})
+                Column(Modifier.weight(1f)) {
+                    Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue, fontWeight = FontWeight.Bold)
+                    Text(com.repwise.app.engine.OfficialTips.text(tip) ?: "", style = MaterialTheme.typography.bodySmall,
+                        maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(if (open) "▴" else "▾", color = Brand.Muted)
+            }
+            if (open) Text(tr(com.repwise.app.engine.OfficialTips.DISCLAIMER), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+        }
+    }
 }

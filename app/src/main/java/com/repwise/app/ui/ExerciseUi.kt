@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.ui.theme.Focus
 import androidx.compose.foundation.clickable
 import com.repwise.app.engine.ProgressMetric
@@ -193,7 +194,11 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     var next by remember { mutableStateOf<com.repwise.app.engine.PlannedExercise?>(null) }
     LaunchedEffect(exercise.id) { next = vm.coachNext(exercise.id) }
     val weighted = !st.bodyweightOnly && !info.repsOnly && !info.timed
-    var metric by rememberSaveable { mutableStateOf(if (weighted) ProgressMetric.HEAVIEST else ProgressMetric.REPS) }
+    var metric by rememberSaveable { mutableStateOf(if (weighted) ProgressMetric.EST_MAX else ProgressMetric.REPS) }
+    val pro by vm.pro.collectAsStateWithLifecycle()
+    // Where you're heading: 8 weeks on at the trend's pace (Pro, estimated max, only when going up). A suggestion, not a promise.
+    val forecast = remember(st) { com.repwise.app.engine.StatsCalculator.forecast(st.maxSeries) }
+    val aheadKg = forecast?.takeIf { pro && !it.flat && it.kgPerWeek > 0 }?.kgPerWeek?.times(8)
     var range by rememberSaveable { mutableStateOf(1) }   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
     val records = remember(st) { ExerciseProgress.recordWorkouts(st.sessions) }
     val list = rememberLazyListState()
@@ -330,7 +335,18 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                         modifier = Modifier.padding(start = 8.dp, bottom = 5.dp),
                                     )
                                 }
-                                AreaChart(pts.map { it.value }, Modifier.fillMaxWidth().height(130.dp))
+                                val ahead = if (metric == ProgressMetric.EST_MAX) aheadKg?.let { last.value + it } else null
+                                AreaChart(pts.map { it.value }, Modifier.fillMaxWidth().height(130.dp), ahead)
+                                if (metric == ProgressMetric.EST_MAX) {
+                                    if (ahead != null) {
+                                        val by = java.time.Instant.ofEpochMilli(last.timestamp + 8 * 7 * 86_400_000L).atZone(java.time.ZoneId.systemDefault()).month
+                                            .getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.forLanguageTag(I18n.lang))
+                                        Text(tr("Dashed: where you're heading if you keep this up · about {0} by {1}", Units.w(ahead), by),
+                                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                    } else if (!pro && forecast != null) {
+                                        Text(tr("Pro shows where you're heading at this pace."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                    }
+                                }
                             } else {
                                 Text(
                                     if (st.totalSets == 0) tr("You haven't done this exercise yet. Your progress shows here after a couple of workouts.")
@@ -354,6 +370,26 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                     // ---- records
                     item(key = "records") {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Your best for each number of reps: up to 4 tiles, preferring 1, 5, 8 and 12.
+                            if (weighted) {
+                                val recs = st.repRecords.filter { it.weightKg > 0 }
+                                val preferred = listOf(1, 5, 8, 12).mapNotNull { r -> recs.firstOrNull { it.reps == r } }
+                                val shown = (if (preferred.size >= 3) preferred else recs).take(4)
+                                if (shown.isNotEmpty()) {
+                                    Text(tr("Your best for each number of reps"), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        shown.forEach { r ->
+                                            Surface(Modifier.weight(1f).semantics(mergeDescendants = true) {}, shape = RoundedCornerShape(14.dp), color = Brand.Card,
+                                                border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+                                                Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(Units.num(r.weightKg), style = com.repwise.app.ui.theme.numberStyle(22), maxLines = 1)
+                                                    Text(if (r.reps == 1) tr("1 rep") else tr("{0} reps", r.reps), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Caps(if (perHand && weighted) tr("Records · per dumbbell") else tr("Records"))
                             if (st.totalSets == 0) {
                                 Text(tr("Your records show here once you've done it."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
@@ -416,13 +452,17 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
 
 /** The progress chart: a line with a soft fill under it, the last point marked. */
 @Composable
-private fun AreaChart(values: List<Double>, modifier: Modifier = Modifier) {
+private fun AreaChart(values: List<Double>, modifier: Modifier = Modifier, ahead: Double? = null) {
     val line = Brand.Blue
     androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = tr("Progress chart, from {0} to {1}", Units.num(values.first()), Units.num(values.last())) }) {
-        val lo = values.min(); val hi = values.max(); val r = (hi - lo).takeIf { it > 0 } ?: 1.0
-        val pts = values.mapIndexed { i, v ->
-            androidx.compose.ui.geometry.Offset(6f + i * (size.width - 12f) / (values.size - 1), 8f + (1f - ((v - lo) / r).toFloat()) * (size.height - 20f))
-        }
+        val all = if (ahead != null) values + ahead else values
+        val lo = all.min(); val hi = all.max(); val r = (hi - lo).takeIf { it > 0 } ?: 1.0
+        val slots = all.size - 1
+        fun at(i: Int, v: Double) = androidx.compose.ui.geometry.Offset(6f + i * (size.width - 12f) / slots, 8f + (1f - ((v - lo) / r).toFloat()) * (size.height - 20f))
+        val pts = values.mapIndexed { i, v -> at(i, v) }
+        // The dashed line to where you're heading (Pro).
+        if (ahead != null) drawLine(line, pts.last(), at(values.size, ahead), 2.5.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
         val path = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
         val fill = androidx.compose.ui.graphics.Path().apply { addPath(path); lineTo(pts.last().x, size.height); lineTo(pts[0].x, size.height); close() }
         drawPath(fill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(line.copy(alpha = 0.35f), line.copy(alpha = 0f))))

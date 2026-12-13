@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -143,27 +144,6 @@ private fun Sparkline(values: List<Double>, color: Color, modifier: Modifier) {
 }
 
 @Composable
-private fun Tile(title: String, onClick: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
-    Surface(
-        onClick = onClick, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-        modifier = modifier.height(132.dp),
-    ) {
-        Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel(title.uppercase())
-            content()
-        }
-    }
-}
-
-@Composable
-private fun BigNumber(value: String, label: String, modifier: Modifier) {
-    Column(modifier) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, maxLines = 1)
-    }
-}
-
-@Composable
 private fun NavLine(title: String, sub: String?, locked: Boolean = false, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,29 +157,12 @@ private fun NavLine(title: String, sub: String?, locked: Boolean = false, onClic
     }
 }
 
-@Composable
-private fun WorkoutLine(item: HistoryItem, onOpen: () -> Unit) {
-    val date = Instant.ofEpochMilli(item.workout.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-    Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen).heightIn(min = 56.dp).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale(com.repwise.app.engine.I18n.lang)).uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        }
-        Column(Modifier.weight(1f).padding(start = 8.dp)) {
-            Text(item.workout.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                tr("{0} min · {1} sets", item.durationMin, item.setCount) + (if (item.volumeKg > 0) " · " + Units.whole(item.volumeKg) else ""),
-                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-            )
-        }
-    }
-}
-
 // ------------------------------------------------------------------ home
 
+/**
+ * Progress in three tabs: This week (two numbers and the muscles you trained), Lifts (each lift with its trend,
+ * then records and badges), and History (by month, with exercise pictures). Same layout as iOS ProgressTabs.
+ */
 @Composable
 fun ProgressHome(
     vm: MainViewModel,
@@ -208,84 +171,189 @@ fun ProgressHome(
     onOpenWorkout: (Long) -> Unit,
     onOpenAccount: () -> Unit,
 ) {
-    val stats by vm.stats.collectAsStateWithLifecycle()
-    val pro by vm.pro.collectAsStateWithLifecycle()
-    val streak by vm.streak.collectAsStateWithLifecycle()
-    val goal by vm.weekGoal.collectAsStateWithLifecycle()
-    val history by vm.history.collectAsStateWithLifecycle()
-    val records by vm.recordHistory.collectAsStateWithLifecycle()
-    val body by vm.bodyLog.collectAsStateWithLifecycle()
-    val xp by vm.xpLevel.collectAsStateWithLifecycle()
-
+    var tab by rememberSaveable { mutableStateOf(0) }
+    var lift by remember { mutableStateOf<Long?>(null) }
+    val exercises by vm.exercises.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         ProgressBar(tr("Progress"), onBack = null, onOpenAccount = onOpenAccount)
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item(key = "numbers") {
-                // Three numbers first: workouts, weight lifted and new records this week.
-                val now = System.currentTimeMillis()
-                val monday = remember(now / 3_600_000L) {
-                    java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-                        .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                }
-                val week = history.filter { it.workout.startedAt >= monday }
-                val lifted = week.sumOf { it.volumeKg }
-                val newRecords = records.count { it.at >= monday && it.record.kind != PrKind.HEAVIEST }
-                val perWeek = remember(history, monday) { (7 downTo 0).map { w -> val from = monday - w * WEEK_MS; history.count { it.workout.startedAt >= from && it.workout.startedAt < from + WEEK_MS } } }
-                Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("This week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            goal?.let { g -> Text(tr("{0} of {1}", g.workouts, g.target) + (streak?.takeIf { it.weeks > 0 }?.let { " · " + tr("{0} wk streak", it.weeks) } ?: ""),
-                                style = MaterialTheme.typography.labelMedium, color = if (g.done) Brand.Up else Brand.Muted) }
-                        }
-                        Row {
-                            BigNumber("${week.size}", tr("workouts"), Modifier.weight(1f))
-                            BigNumber(Units.short(lifted), tr("{0} lifted", Units.label), Modifier.weight(1f))
-                            BigNumber("$newRecords", tr("new records"), Modifier.weight(1f))
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SectionLabel(tr("WORKOUTS PER WEEK · 8 WEEKS"))
-                            val top = (perWeek.maxOrNull() ?: 0).coerceAtLeast(goal?.target ?: 1).coerceAtLeast(1)
-                            Row(Modifier.fillMaxWidth().height(64.dp).semantics { contentDescription = tr("Workouts per week, last 8 weeks: {0}", perWeek.joinToString(", ")) },
-                                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                                perWeek.forEachIndexed { i, n ->
-                                    Box(Modifier.weight(1f).fillMaxHeight((n.toFloat() / top).coerceIn(0.06f, 1f)).clip(RoundedCornerShape(5.dp))
-                                        .background(if (i == perWeek.lastIndex) Brand.Blue else Brand.BlueBorder))
-                                }
-                            }
-                        }
+        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            listOf(tr("This week"), tr("Lifts"), tr("History")).forEachIndexed { i, label ->
+                androidx.compose.material3.SegmentedButton(
+                    selected = tab == i, onClick = { tab = i },
+                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3), icon = {},
+                ) { Text(label, maxLines = 1) }
+            }
+        }
+        when (tab) {
+            0 -> WeekTab(vm, onOpen, onOpenBody)
+            1 -> LiftsTab(vm, onOpen) { lift = it }
+            else -> HistoryTab(vm, onOpen, onOpenWorkout)
+        }
+    }
+    lift?.let { id -> exercises.firstOrNull { it.id == id }?.let { ExercisePage(vm, it) { lift = null } } }
+}
+
+@Composable
+private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () -> Unit) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val pro by vm.pro.collectAsStateWithLifecycle()
+    val goal by vm.weekGoal.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
+    val body by vm.bodyLog.collectAsStateWithLifecycle()
+    var back by rememberSaveable { mutableStateOf(false) }
+    val now = System.currentTimeMillis()
+    val w = remember(history, now / 60_000L) { com.repwise.app.engine.ProgressWeek.compute(history.map { it.workout.startedAt to it.volumeKg }, now) }
+    val levels = remember(stats) { com.repwise.app.engine.MuscleWeek.levels(stats.weeklySets, stats.weeklyTarget) }
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "numbers") {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val g = goal
+                WeekNumber("${w.workouts}", if (w.workouts == 1) tr("workout") else tr("workouts"),
+                    g?.let { val left = it.target - it.workouts; if (left <= 0) tr("Goal reached") else tr("{0} to go", left) }, g?.done == true, Modifier.weight(1f))
+                WeekNumber(Units.short(w.liftedKg), tr("{0} lifted", Units.label),
+                    w.changePct?.let { (if (it >= 0) "+" else "−") + tr("{0}% vs last week", kotlin.math.abs(it)) }, (w.changePct ?: -1) >= 0, Modifier.weight(1f))
+            }
+        }
+        item(key = "muscles") {
+            val line = com.repwise.app.engine.MuscleWeek.line(levels)
+            Surface(onClick = { back = !back }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = tr("Muscles this week") + ". " + (line ?: "") }) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MuscleWeekPicture(levels, back, Modifier.width(120.dp).height(132.dp))
+                    Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("Muscles this week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(line ?: tr("Train and the muscles you work light up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        Text(if (back) tr("Showing the back · tap for the front") else tr("Showing the front · tap for the back"),
+                            style = MaterialTheme.typography.labelSmall, color = Brand.Blue, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            item(key = "rows") {
-                val target = stats.weeklyTarget.coerceAtLeast(1)
-                val behind = stats.weeklySets.filter { it.second < target * 0.5 }.minByOrNull { it.second }?.first
-                val latestWeight = BodyLog.latest(body, BodyMetric.WEIGHT)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NavLine(tr("Records wall"), records.firstOrNull()?.let { tr("{0} records · newest {1}", records.count { it.record.kind != PrKind.HEAVIEST }, it.record.name) } ?: tr("Your records show up here.")) { onOpen(ProgressRoutes.RECORDS) }
-                    NavLine(tr("Muscle balance"), when {
-                        stats.weeklySets.all { it.second == 0 } -> tr("No sets this week yet")
-                        behind != null -> tr("{0} is behind this week", behind.label)
-                        else -> tr("On target")
-                    }) { onOpen(ProgressRoutes.MUSCLES) }
-                    NavLine(tr("Strength"), stats.tracked.firstOrNull()?.let { tr("Estimated max for {0} and more", it.name) } ?: tr("Log a weighted exercise to see your strength trend.")) { onOpen(ProgressRoutes.STRENGTH) }
-                    NavLine(tr("History"), tr("{0} workouts", history.size)) { onOpen(ProgressRoutes.HISTORY) }
-                    NavLine(tr("Body"), latestWeight?.let { BodyLog.format(BodyMetric.WEIGHT, it.value) } ?: tr("Weight and measurements · only you see it"), onClick = onOpenBody)
-                    NavLine(tr("Goals and monthly recap"), if (pro) tr("Your strength goals and your month in numbers") else tr("Part of Pro"), locked = !pro) { onOpen(ProgressRoutes.GOALS) }
-                    NavLine(tr("Best lifts and badges"), if (xp.total > 0) tr("Level {0}", xp.level) else null) { onOpen(ProgressRoutes.BADGES) }
+        }
+        if (history.isEmpty()) item(key = "empty") {
+            Text(tr("Your first week starts with your first workout."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        } else item(key = "balance") { NavLine(tr("Muscle balance"), tr("Sets per muscle and what's behind")) { onOpen(ProgressRoutes.MUSCLES) } }
+        item(key = "body") {
+            NavLine(tr("Body"), BodyLog.latest(body, BodyMetric.WEIGHT)?.let { BodyLog.format(BodyMetric.WEIGHT, it.value) } ?: tr("Weight and measurements · only you see it"), onClick = onOpenBody)
+        }
+        if (history.isNotEmpty()) item(key = "goals") {
+            NavLine(tr("Goals and monthly recap"), if (pro) tr("Your strength goals and your month in numbers") else tr("Part of Pro"), locked = !pro) { onOpen(ProgressRoutes.GOALS) }
+        }
+    }
+}
+
+@Composable
+private fun WeekNumber(value: String, label: String, sub: String?, good: Boolean, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.semantics(mergeDescendants = true) {}) {
+        Column(Modifier.padding(14.dp)) {
+            Text(value, style = com.repwise.app.ui.theme.numberStyle(34), maxLines = 1)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+            Text(sub ?: " ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = if (good) Brand.Up else Brand.Muted, maxLines = 1)
+        }
+    }
+}
+
+/** The body picture with this week's muscles coloured in: full colour when done, faded when started. */
+@Composable
+internal fun MuscleWeekPicture(levels: Map<com.repwise.app.model.Muscle, com.repwise.app.engine.MuscleWeek.Level>, back: Boolean, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val side = if (back) "back" else "front"
+    val areas = com.repwise.app.engine.MuscleWeek.areaLevels(levels).filterKeys { it.startsWith(side + "_") }
+    Box(modifier) {
+        listOf("${side}_base" to 1f).plus(areas.toSortedMap().map { (a, l) -> a to if (l == com.repwise.app.engine.MuscleWeek.Level.DONE) 1f else 0.45f }).forEach { (name, alpha) ->
+            val id = remember(name) { context.resources.getIdentifier("mw_$name", "drawable", context.packageName) }
+            if (id != 0) androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(id), contentDescription = null,
+                modifier = Modifier.fillMaxSize().alpha(alpha), contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiftsTab(vm: MainViewModel, onOpen: (String) -> Unit, onLift: (Long) -> Unit) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    val best by vm.bestLifts.collectAsStateWithLifecycle()
+    val records by vm.recordHistory.collectAsStateWithLifecycle()
+    val xp by vm.xpLevel.collectAsStateWithLifecycle()
+    val tracked = stats.tracked.map { it.id }
+    // Lifts you track first (in that order), then the rest by estimated max.
+    val lifts = remember(best, tracked) {
+        best.sortedWith(compareBy<com.repwise.app.engine.BestLift>({ tracked.indexOf(it.exerciseId).let { i -> if (i < 0) Int.MAX_VALUE else i } },
+            { if (it.bodyweightOnly) 1 else 0 }, { -it.bestMaxKg })).take(30)
+    }
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (lifts.isEmpty()) item { Text(tr("Your lifts show up here after your first workout."), color = Brand.Muted, modifier = Modifier.padding(vertical = 8.dp)) }
+        items(lifts, key = { "l" + it.exerciseId }) { l ->
+            val series = remember(l.exerciseId, stats) { (stats.e1rmSeries[l.exerciseId] ?: vm.exerciseStats(l.exerciseId).maxSeries).takeLast(10).map { it.value } }
+            val up = series.size >= 2 && series.last() > series.first() * 1.005
+            val bestText = if (l.bodyweightOnly) tr("Best {0} reps", l.reps) else tr("Best {0}", Units.num(l.weightKg) + " × ${l.reps}")
+            Surface(onClick = { onLift(l.exerciseId) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                    contentDescription = l.name + ", " + bestText + if (series.size >= 2) ", " + (if (up) tr("going up") else tr("steady")) else ""
+                }) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(l.name, 44.dp) }
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(l.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(bestText, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                    if (series.size >= 2) Sparkline(series, if (up) Brand.Up else Brand.Muted, Modifier.width(64.dp).height(22.dp))
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
                 }
             }
-            item(key = "recent-head") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel(tr("RECENT WORKOUTS"), Modifier.weight(1f))
-                    TextButton(onClick = { onOpen(ProgressRoutes.HISTORY) }) { Text(tr("All history")) }
-                }
+        }
+        item(key = "rb") { SectionLabel(tr("RECORDS AND BADGES"), Modifier.padding(top = 8.dp)) }
+        item(key = "wall") {
+            NavLine(tr("Records wall"), records.firstOrNull()?.let { tr("{0} records · newest {1}", records.count { it.record.kind != PrKind.HEAVIEST }, it.record.name) } ?: tr("Your records show up here.")) { onOpen(ProgressRoutes.RECORDS) }
+        }
+        item(key = "badges") { NavLine(tr("Badges and level"), if (xp.total > 0) tr("Level {0}", xp.level) else tr("Earn badges as you train")) { onOpen(ProgressRoutes.BADGES) } }
+        item(key = "strength") { NavLine(tr("Strength chart"), tr("Estimated max for your main lifts")) { onOpen(ProgressRoutes.STRENGTH) } }
+    }
+}
+
+@Composable
+private fun HistoryTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenWorkout: (Long) -> Unit) {
+    val history by vm.history.collectAsStateWithLifecycle()
+    val records by vm.recordHistory.collectAsStateWithLifecycle()
+    val zone = ZoneId.systemDefault()
+    val months = remember(history) { history.groupBy { Instant.ofEpochMilli(it.workout.startedAt).atZone(zone).toLocalDate().withDayOfMonth(1) }.toSortedMap(compareByDescending { it }) }
+    val recs = remember(records) { records.filter { it.record.kind != PrKind.HEAVIEST }.groupingBy { it.workoutId }.eachCount() }
+    val loc = Locale(com.repwise.app.engine.I18n.lang)
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (history.isEmpty()) item { Text(tr("Finished workouts will show up here."), color = Brand.Muted, modifier = Modifier.padding(vertical = 8.dp)) }
+        else item(key = "cal") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = { onOpen(ProgressRoutes.HISTORY) }) { Text(tr("Calendar")) } }
+        }
+        months.forEach { (m, items) ->
+            val sameYear = m.year == java.time.LocalDate.now().year
+            item(key = "m$m") {
+                SectionLabel((m.format(java.time.format.DateTimeFormatter.ofPattern(if (sameYear) "LLLL" else "LLLL yyyy", loc)) + " · " +
+                    (if (items.size == 1) tr("1 workout") else tr("{0} workouts", items.size))).uppercase(), Modifier.padding(top = 6.dp))
             }
-            if (history.isEmpty()) item { Text(tr("Finished workouts will show up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
-            items(history.take(3), key = { "w" + it.workout.id }) { h ->
-                Column {
-                    WorkoutLine(h) { onOpenWorkout(h.workout.id) }
-                    HorizontalDivider(color = Brand.Divider)
+            items(items.sortedByDescending { it.workout.startedAt }, key = { "h" + it.workout.id }) { h ->
+                val date = Instant.ofEpochMilli(h.workout.startedAt).atZone(zone).toLocalDate()
+                val n = recs[h.workout.id] ?: 0
+                val line = tr("{0} min · {1} sets", h.durationMin, h.setCount) + if (n == 0) "" else " · 🏆 " + (if (n == 1) tr("1 record") else tr("{0} records", n))
+                Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                    modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                        contentDescription = h.workout.title + ", " + date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", loc)) + ", " + line + ", " + h.exercises.take(4).joinToString(", ")
+                    }) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, loc).uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                            Text(date.dayOfMonth.toString(), style = com.repwise.app.ui.theme.numberStyle(26))
+                        }
+                        Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(h.workout.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(line, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                h.exercises.take(4).forEach { e -> Box(Modifier.clip(RoundedCornerShape(6.dp)).background(Color.White)) { ExerciseThumb(e, 26.dp) } }
+                                if (h.exercises.size > 4) Text("+${h.exercises.size - 4}", style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+                            }
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
+                    }
                 }
             }
         }

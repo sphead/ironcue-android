@@ -401,9 +401,8 @@ private fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Mod
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
         modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) {}) {
         Column(Modifier.padding(14.dp)) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(22.dp))
-            }
+            // Tile icons, option C: large, in your accent colour, no chip.
+            Icon(icon, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(32.dp))
             Spacer(Modifier.height(12.dp))
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (enabled) Brand.Ink else Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

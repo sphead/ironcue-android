@@ -42,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -70,7 +73,7 @@ import com.repwise.app.ui.theme.Focus
 
 private enum class Tab(val route: String, private val labelEn: String, val icon: ImageVector) {
     HOME("home", "Home", Icons.Filled.Home),
-    TRAIN("train", "Train", Icons.Filled.FitnessCenter),
+    TRAIN("train", "Train", LifterIcon),
     STATS("stats", "Progress", Icons.Filled.Insights),
     TOGETHER("together", "Community", Icons.Filled.Groups),
     YOU("you", "You", Icons.Filled.Person),
@@ -249,7 +252,15 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         NavigationBarItem(
                             selected = route == tab.route,
                             onClick = { nav.switchTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
+                            icon = {
+                                // You: your initial in a ring (tab bar option A).
+                                if (tab == Tab.YOU) {
+                                    val c = androidx.compose.material3.LocalContentColor.current
+                                    Box(Modifier.size(24.dp).border(2.dp, c, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                                        Text(AccountInitial.letter, color = c, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1)
+                                    }
+                                } else Icon(tab.icon, contentDescription = null)
+                            },
                             label = { Text(tab.label) },
                             colors = if (focusMode) {
                                 NavigationBarItemDefaults.colors(

@@ -1,0 +1,73 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ironcue 3D bodies</title>
+<style>body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#F2F3F7;color:#111827}main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:18px 0 6px}p{color:#4B5563;margin:0 0 12px;line-height:1.5}
+#st{height:540px;background:#fff;border-radius:22px;touch-action:pan-y;cursor:grab}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}button{font:inherit;font-size:14px;border:1px solid #D1D5DB;background:#fff;border-radius:10px;padding:7px 12px}
+button.on{background:#111827;color:#fff;border-color:#111827}.leg{display:flex;gap:14px;font-size:13px;color:#374151;margin-top:10px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.mus{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;margin-top:6px}.mus label{background:#fff;border-radius:10px;padding:8px 10px;font-size:13px;display:flex;justify-content:space-between;align-items:center}
+select{font:inherit;font-size:13px}</style></head>
+<body><main><h1>3D man and woman, with real muscle outlines</h1><p>Drag left or right to spin; up and down scrolls. Smooth mannequin bodies (MakeHuman) with real muscle outlines traced from an anatomy model (BodyParts3D): every muscle has its own outline, and each one is coloured by its group.</p>
+<div id="st"></div>
+<div class="leg"><span><span class="dot" style="background:#B0283F"></span>Done this week</span><span><span class="dot" style="background:#E8A0AE"></span>Started</span><span><span class="dot" style="background:#5B6068"></span>Not yet</span></div>
+<div class="row"><button id="front">Front</button><button id="back">Back</button><button id="demo" class="on">Sample week</button><button id="all">All done</button><button id="none">Nothing yet</button><button id="anim">Fill in</button></div>
+<h2>Try your own week</h2><div class="mus" id="mus"></div>
+<p style="font-size:12px;color:#6B7280;margin-top:14px">Muscle outlines from BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. Bodies from MakeHuman (CC0).</p></main>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const GROUPS=[['chest','Chest'],['shoulders','Shoulders'],['arms','Arms (front)'],['armsback','Arms (back)'],['core','Core'],['upperback','Upper back'],['back','Back'],['glutes','Glutes'],['legs','Legs (front)'],['legsback','Legs (back)'],['calves','Calves']];
+const SAMPLE={chest:2,shoulders:2,arms:1,armsback:1,core:0,upperback:2,back:2,glutes:2,legs:2,legsback:2,calves:2};
+let state={...SAMPLE};
+const COL={0:new THREE.Color(0x7A7F88),1:new THREE.Color(0xE8A0AE),2:new THREE.Color(0xB0283F)};
+const SKIN=new THREE.Color(0x60656E),LINE=new THREE.Color(0x1F2125);
+const el=document.getElementById('st');let W=el.clientWidth,H=el.clientHeight||540;
+const r=new THREE.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(2,devicePixelRatio));r.setSize(W,H);r.setClearColor(0xffffff);el.appendChild(r.domElement);
+const sc=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,W/H,.1,50);
+// fit both bodies (about 1.75 m wide side by side, 1.85 m tall) on any screen size
+function fit(){W=el.clientWidth;H=el.clientHeight||540;r.setSize(W,H);cam.aspect=W/H;
+ const t=Math.tan(THREE.MathUtils.degToRad(cam.fov/2));const needH=1.95/2/t, needW=1.85/2/(t*cam.aspect);
+ const d=Math.max(needH,needW);cam.position.set(0,0.02,d);cam.lookAt(0,0.02,0);cam.updateProjectionMatrix()}
+fit();addEventListener('resize',fit);
+sc.add(new THREE.HemisphereLight(0xffffff,0xb0b4ba,2.4));const k=new THREE.DirectionalLight(0xffffff,1.4);k.position.set(1.5,2.5,4);k.intensity=2.2;sc.add(k);const k2=new THREE.DirectionalLight(0xffffff,.9);k2.position.set(-2,2,-4);sc.add(k2);
+const grad=new THREE.DataTexture(new Uint8Array([175,175,175,255,220,220,220,255,255,255,255,255]),3,1);grad.minFilter=grad.magFilter=THREE.NearestFilter;grad.needsUpdate=true;
+const tex={};const mats=[];
+const outl=new THREE.MeshBasicMaterial({color:0x1F2125,side:THREE.BackSide});
+const b64=(t,T)=>{const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new T(u.buffer)};
+const bodies=[];const figs=[];
+const RGB=c=>[Math.round(c.r*255),Math.round(c.g*255),Math.round(c.b*255)];
+function paint(){for(const b of bodies){const d=b.out.data,src=b.src;const map={};
+ b.names.forEach((n,i)=>{map[i]=RGB(n==='skin'||n==='empty'||n==='other'?SKIN:COL[state[n]??0])});const L=RGB(LINE);
+ for(let i=0;i<src.length;i+=4){const c=src[i+1]>127?L:map[Math.round(src[i]/18)]||map[1];d[i]=c[0];d[i+1]=c[1];d[i+2]=c[2];d[i+3]=255}
+ b.ctx.putImageData(b.out,0,0);b.tex.needsUpdate=true}}
+for(const [f,x] of [['male',-0.5],['female',0.5]]){Promise.all([fetch(f+'.json').then(r=>r.json()),new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.src=f+'_regions.png'})]).then(([d,im])=>{
+ const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;const ctx=cv.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0);
+ const src=ctx.getImageData(0,0,cv.width,cv.height).data.slice();const out=ctx.createImageData(cv.width,cv.height);
+ const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;
+ const g=new THREE.BufferGeometry();const pos=b64(d.pos,Float32Array),idx=b64(d.idx,Uint16Array),vid=b64(d.vid,Uint16Array);
+ g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('uv',new THREE.BufferAttribute(b64(d.uv,Float32Array),2));g.setIndex(new THREE.BufferAttribute(idx,1));
+ // smooth normals shared across UV seams
+ const acc=new Map();const nrm=new Float32Array(pos.length);const A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3();
+ for(let i=0;i<idx.length;i+=3){A.fromArray(pos,idx[i]*3);B.fromArray(pos,idx[i+1]*3);C.fromArray(pos,idx[i+2]*3);n.subVectors(C,B).cross(B.clone().sub(A).negate());
+  for(let k=0;k<3;k++){const id=vid[idx[i+k]];const v=acc.get(id)||[0,0,0];v[0]+=n.x;v[1]+=n.y;v[2]+=n.z;acc.set(id,v)}}
+ for(let i=0;i<vid.length;i++){const v=acc.get(vid[i]);const l=Math.hypot(...v)||1;nrm[i*3]=v[0]/l;nrm[i*3+1]=v[1]/l;nrm[i*3+2]=v[2]/l}
+ g.setAttribute('normal',new THREE.BufferAttribute(nrm,3));
+ const mat=new THREE.MeshToonMaterial({map:t,gradientMap:grad});const mesh=new THREE.Mesh(g,mat);
+ const pp=new Float32Array(pos.length);for(let i=0;i<pos.length;i++)pp[i]=pos[i]+nrm[i]*.0055;const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.BufferAttribute(pp,3));g2.setIndex(g.index);
+ const o=new THREE.Mesh(g2,outl);const grp=new THREE.Group();grp.add(mesh,o);const box=new THREE.Box3().setFromObject(mesh);const c=box.getCenter(new THREE.Vector3());
+ grp.position.set(-c.x,-box.min.y-0.84,-c.z);const pivot=new THREE.Group();pivot.add(grp);pivot.position.x=x*0.85;sc.add(pivot);figs.push(pivot);
+ bodies.push({names:d.names,src,out,ctx,tex:t});paint()})}
+let rot=0,vel=0,drag=false,lx=0,ly=0,dir=null,target=null;
+el.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;dir=null;vel=0;target=null});
+addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-lx,dy=e.clientY-ly;if(dir===null&&Math.abs(dx)+Math.abs(dy)>6){dir=Math.abs(dx)>Math.abs(dy)?'h':'v';if(dir==='h')el.setPointerCapture(e.pointerId)}
+ if(dir==='h'){vel=dx*.012;rot+=vel;lx=e.clientX;ly=e.clientY}});addEventListener('pointerup',()=>drag=false);
+const $=id=>document.getElementById(id);
+$('front').onclick=()=>{target=Math.round(rot/(2*Math.PI))*2*Math.PI;vel=0};$('back').onclick=()=>{target=Math.round((rot-Math.PI)/(2*Math.PI))*2*Math.PI+Math.PI;vel=0};
+const mus=$('mus');function buildUI(){mus.innerHTML='';for(const [k,n] of GROUPS){const l=document.createElement('label');l.textContent=n;const s=document.createElement('select');
+ [['0','Not yet'],['1','Started'],['2','Done']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o)});s.value=String(state[k]);s.onchange=()=>{state[k]=+s.value;setOn(null);paint()};l.appendChild(s);mus.appendChild(l)}}
+function setOn(id){['demo','all','none'].forEach(b=>$(b).classList.toggle('on',b===id))}
+$('demo').onclick=()=>{state={...SAMPLE};setOn('demo');paint();buildUI()};$('all').onclick=()=>{GROUPS.forEach(([k])=>state[k]=2);setOn('all');paint();buildUI()};$('none').onclick=()=>{GROUPS.forEach(([k])=>state[k]=0);setOn('none');paint();buildUI()};
+$('anim').onclick=async()=>{const want={...state};GROUPS.forEach(([k])=>state[k]=0);paint();for(const [k] of GROUPS){if(!want[k])continue;await new Promise(r=>setTimeout(r,280));state[k]=want[k];paint()}};
+buildUI();
+window.__rot=v=>{rot=v};
+(function t(){if(!drag){if(target!==null){rot+=(target-rot)*.12;if(Math.abs(target-rot)<.001)target=null}else{rot+=vel;vel*=.94}}figs.forEach(f=>f.rotation.y=rot);r.render(sc,cam);requestAnimationFrame(t)})();
+</script></body></html>

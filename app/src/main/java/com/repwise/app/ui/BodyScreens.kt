@@ -175,7 +175,7 @@ fun MusclesExplorerScreen(vm: MainViewModel, start: String?, onBack: () -> Unit)
             val sets = stats.weeklySets.filter { g in MuscleWeek.bodyGroups(it.first) }.maxOfOrNull { it.second } ?: 0
             Text(BodyMaps.label(g), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(if (sets == 1) tr("1 set this week") else tr("{0} sets this week", sets), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            BodyMaps.exercisesFor(g, exercises, timesDone).forEach { e ->
+            BodyMaps.exercisesFor(g, exercises.map { it.toInfo() }, timesDone).forEach { e ->
                 val queued = e.id in upNext || activeSets.any { it.exerciseId == e.id }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     ExerciseThumb(e.name)
@@ -476,7 +476,7 @@ fun BodyBalanceCard(vm: MainViewModel, onOpenPro: () -> Unit, onOpenMuscle: (Str
             if (h != null) {
                 Text(h, fontWeight = FontWeight.Bold)
                 b.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
-                val ex = b.fix?.let { m -> BodyMaps.exercisesFor(MuscleWeek.bodyGroups(m).first(), exercises, timesDone, 1).firstOrNull() }
+                val ex = b.fix?.let { m -> BodyMaps.exercisesFor(MuscleWeek.bodyGroups(m).first(), exercises.map { it.toInfo() }, timesDone, 1).firstOrNull() }
                 if (ex != null) {
                     val done = queued || ex.id in upNext
                     Primary(if (done) tr("Added: {0}", ex.name) else if (active != null) tr("Add {0} to this workout", ex.name) else tr("Add {0} to my next workout", ex.name), enabled = !done) {

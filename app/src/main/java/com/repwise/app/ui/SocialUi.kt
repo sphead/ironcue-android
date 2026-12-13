@@ -1,6 +1,9 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.repwise.app.ui
 
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -148,7 +151,7 @@ private fun <T> Result<T>.problem(): String? = when (this) {
 
 // ---------------------------------------------------------------- the Community tab (Feed · Boards · Challenges · Crew)
 
-private enum class Section(val labelEn: String) { HUB("Community"), HOME("Friends"), FEED("All posts"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew") }
+private enum class Section(val labelEn: String) { HUB("Community"), HOME("Friends"), FEED("All posts"), BOARDS("Boards"), CHALLENGES("Challenges"), CREW("Crew"), COMPETE("Compete") }
 
 private val AVATAR_COLORS = listOf(
     Color(0xFF0F766E), Color(0xFF9333EA), Color(0xFFC2410C), Color(0xFFBE185D), Color(0xFFB45309), Color(0xFF2563EB), Color(0xFF4D7C0F),
@@ -243,17 +246,23 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             when {
                 section == Section.CREW -> TogetherScreen(vm, onSignIn, onGoToWorkout, onPro, onOpenPrograms, embedded = true)
                 account == null -> SignedOut(onSignIn)
-                section == Section.HUB -> CommunityHub(
-                    vm,
-                    onUser = { openUser = it },
-                    onSearch = { search = true },
-                    onInvite = { invite = true },
-                    onCrew = { section = Section.CREW },
-                    onPosts = { section = Section.FEED },
-                    onBoards = { section = Section.BOARDS },
-                    onChallenges = { section = Section.CHALLENGES },
-                    onGoToWorkout = onGoToWorkout,
+                // One page: who's training now, your crew in one row, Compete and Boards, then the feed.
+                section == Section.HUB -> FeedSection(
+                    vm, onUser = { openUser = it }, onSetUp = { editProfile = true }, onSearch = { search = true }, onGoToWorkout = onGoToWorkout,
+                    header = {
+                        CommunityTop(
+                            vm,
+                            onUser = { openUser = it },
+                            onSearch = { search = true },
+                            onInvite = { invite = true },
+                            onCrew = { section = Section.CREW },
+                            onCompete = { section = Section.COMPETE },
+                            onBoards = { section = Section.BOARDS },
+                            onGoToWorkout = onGoToWorkout,
+                        )
+                    },
                 )
+                section == Section.COMPETE -> CompeteScreen(vm, onUser = { openUser = it }, onMonthly = { section = Section.CHALLENGES })
                 section == Section.HOME -> CommunityHome(
                     vm,
                     onSection = { section = it },
@@ -472,8 +481,13 @@ private fun SignedOut(onSignIn: () -> Unit) {
 
 // ---------------------------------------------------------------- feed
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: () -> Unit, onSearch: () -> Unit, onGoToWorkout: () -> Unit) {
+private fun FeedSection(
+    vm: MainViewModel, onUser: (String) -> Unit, onSetUp: () -> Unit, onSearch: () -> Unit, onGoToWorkout: () -> Unit,
+    /** Community's top part (training now, crew row, Compete and Boards) above the feed. */
+    header: (@Composable () -> Unit)? = null,
+) {
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
     var forYou by rememberSaveable { mutableStateOf(false) }
     val posts = remember { mutableStateListOf<IroncueApi.Post>() }
@@ -482,6 +496,7 @@ private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: ()
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
     var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    var opened by remember { mutableStateOf<IroncueApi.Post?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(forYou, reload) {
@@ -498,10 +513,12 @@ private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: ()
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (header != null) item(key = "header") { header() }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !forYou, onClick = { forYou = false }, label = { Text(tr("Following")) })
-                FilterChip(selected = forYou, onClick = { forYou = true }, label = { Text(tr("For you")) })
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf(false to tr("Following"), true to tr("For you")).forEachIndexed { i, (v, l) ->
+                    SegmentedButton(selected = forYou == v, onClick = { forYou = v }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(l) }
+                }
             }
         }
         if (profile?.official == true) item { OfficialToolsCard(vm, onPosted = { reload++ }) }
@@ -560,17 +577,14 @@ private fun FeedSection(vm: MainViewModel, onUser: (String) -> Unit, onSetUp: ()
             StoryPostCard(
                 p, vm,
                 onUser = { onUser(p.username) },
-                onLike = {
-                    val i = posts.indexOfFirst { it.id == p.id }
-                    if (i >= 0) posts[i] = p.copy(liked = !p.liked, likes = (p.likes + if (p.liked) -1 else 1).coerceAtLeast(0))
-                    scope.launch { vm.withAccount { IroncueApi.like(it, p.id, !p.liked) } }
-                },
+                onOpen = { opened = p },
                 onCopy = { copying = p },
                 onChanged = { reload++ },
             )
         }
     }
     copying?.let { p -> CopyWorkoutDialog(vm, p, onStarted = { copying = null; onGoToWorkout() }, onDismiss = { copying = null }) }
+    opened?.let { p -> PostDetailDialog(vm, p, onUser = { opened = null; onUser(p.username) }, onCopy = { opened = null; copying = p }, onChanged = { reload++ }, onDismiss = { opened = null }) }
 }
 
 /** The sentence at the top of a post: how much, compared to last time. */
@@ -586,11 +600,15 @@ private fun storyLine(w: IroncueApi.FeedItem): String {
 
 private val MUSCLE_SHADES = listOf(Color(0xFF2563EB), Color(0xFF60A5FA), Color(0xFFBFDBFE))
 
-/** Story style: one plain sentence, a bar of sets per muscle, records, like and Copy workout. */
+/**
+ * A post in the feed, kept short: who and when, "Lifted 6,506 lb on Legs", a bar of sets per muscle, the top 3
+ * exercises with their pictures, and reactions. Tap it for the post page (muscle chart, every exercise, records,
+ * Copy workout, comments). No likes: reactions say more. [onOpen] null = this is the post page (everything shown).
+ */
 @Composable
 private fun StoryPostCard(
-    p: IroncueApi.Post, vm: MainViewModel, onUser: () -> Unit, onLike: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit,
-    preview: Boolean = false,
+    p: IroncueApi.Post, vm: MainViewModel, onUser: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit,
+    preview: Boolean = false, onOpen: (() -> Unit)? = null,
     /** The official account's own posts: pin to / unpin from the top of its page. */
     onPin: (() -> Unit)? = null, pinned: Boolean = false,
 ) {
@@ -606,7 +624,8 @@ private fun StoryPostCard(
                     Avatar(p.displayName, 36)
                     Column {
                         NameLine(p.displayName, p.official, MaterialTheme.typography.titleSmall)
-                        Text("@${p.username} · ${fmtDate(p.createdAt)}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+                        Text(listOfNotNull(fmtDate(p.createdAt), w.title.ifBlank { null }?.takeIf { p.kind == "workout" }, if (p.kind == "workout") tr("{0} min", w.minutes) else null).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
                     }
                 }
                 if (!preview) Box {
@@ -643,46 +662,34 @@ private fun StoryPostCard(
                     Text(com.repwise.app.engine.OfficialTips.disclaimer, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
             }
-            if (p.kind == "workout") {
-            if (p.caption.isNotBlank()) Text(p.caption, style = MaterialTheme.typography.bodyLarge)
-            Text(storyLine(w), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-            if (w.muscles.isNotEmpty()) {
-                val total = w.muscles.sumOf { it.second }.coerceAtLeast(1)
-                Row(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    w.muscles.take(3).forEachIndexed { i, (_, n) ->
-                        Box(Modifier.weight(n.toFloat() / total).fillMaxHeight().background(MUSCLE_SHADES[i]))
+            if (p.kind == "workout") Column(
+                Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClickLabel = tr("See the whole workout"), onClick = onOpen) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (p.caption.isNotBlank()) Text(p.caption, style = MaterialTheme.typography.bodyLarge, maxLines = if (onOpen != null) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+                Text(storyLine(w), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                if (w.muscles.isNotEmpty()) {
+                    val total = w.muscles.take(3).sumOf { it.second }.coerceAtLeast(1)
+                    Row(Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = w.muscles.take(3).joinToString { (k, n) -> "${muscleLabel(k)} $n" } + " " + tr("sets") },
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        w.muscles.take(3).forEachIndexed { i, (_, n) ->
+                            Box(Modifier.weight(n.toFloat() / total).fillMaxHeight().clip(RoundedCornerShape(50)).background(Brand.Blue.copy(alpha = listOf(1f, 0.6f, 0.3f)[i])))
+                        }
                     }
                 }
-                Text(
-                    w.muscles.take(3).joinToString(" · ") { (k, n) -> "${muscleLabel(k)} $n" } + " " + tr("sets"),
-                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                )
-            }
-            Text(
-                tr("{0} min · {1} sets", w.minutes, w.sets) + (if (!w.live) " · " + tr("Added later") else "") + (if (w.watch) " · ✓ " + tr("Tracked with watch") else ""),
-                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-            )
-            PostRadarAndLifts(w)
-            if (w.records.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                w.records.take(3).forEach { r -> GoldTag(r) }
-            }
-            PostBadges(w.badges)
+                if (onOpen != null) w.exercises.filter { it.best.isNotBlank() }.take(3).forEach { e ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 34.dp) }
+                        Text(tr(e.name), Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(e.best, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
             }
             var comments by remember { mutableStateOf(false) }
-            if (!preview && p.kind == "workout") ReactionRow(p, vm, onComments = { comments = true }, onChanged = onChanged)
+            if (!preview && p.kind == "workout") ReactionRow(p, vm, onComments = { if (onOpen != null) onOpen() else comments = true }, onChanged = onChanged)
             if (comments) CommentsSheet(vm, p, onDismiss = { comments = false; onChanged() })
-            if (!preview) Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onLike, enabled = !p.mine) {
-                    Icon(if (p.liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (p.liked) tr("Unlike") else tr("Like"), tint = if (p.liked) Brand.Down else Brand.Muted)
-                }
-                Text(if (p.likes == 1) tr("1 like") else tr("{0} likes", p.likes), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
-                if (p.kind == "workout" && p.copyable && w.exercises.isNotEmpty()) {
-                    FilledTonalButton(onClick = onCopy, modifier = Modifier.heightIn(min = 40.dp)) {
-                        Icon(Icons.Filled.ContentCopy, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr("Copy workout"))
-                    }
-                }
+            if (onOpen != null && !preview && p.kind == "workout") {
+                TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(tr("See the whole workout"), color = Brand.Blue) }
             }
         }
     }
@@ -701,6 +708,50 @@ private fun StoryPostCard(
     )
 }
 
+/**
+ * The post page: the whole workout. Muscle chart, every exercise with its picture, records, badges, Copy this workout
+ * and comments. Everything the feed card leaves out lives here.
+ */
+@Composable
+private fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit, onDismiss: () -> Unit) {
+    val w = p.workout
+    var comments by remember { mutableStateOf(false) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
+                StoryPostCard(p, vm, onUser = onUser, onCopy = onCopy, onChanged = { onChanged(); onDismiss() })
+                Text((listOf(tr("{0} min · {1} sets", w.minutes, w.sets)) + w.muscles.take(3).map { (k, n) -> "${muscleLabel(k)} $n" } +
+                    listOfNotNull(if (!w.live) tr("Added later") else null, if (w.watch) "✓ " + tr("Tracked with watch") else null)).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                PostRadarAndLifts(w, liftsToo = false)
+                if (w.exercises.isNotEmpty()) {
+                    Text(tr("ALL EXERCISES"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold)
+                    w.exercises.forEach { e ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
+                            Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 40.dp) }
+                            Text(tr(e.name), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                            Text(listOfNotNull(if (e.sets == 1) tr("1 set") else tr("{0} sets", e.sets), e.best.ifBlank { null }?.let { tr("best {0}", it) }).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        }
+                    }
+                }
+                if (w.records.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    w.records.take(6).forEach { r -> GoldTag(r) }
+                }
+                PostBadges(w.badges)
+                if (p.copyable && w.exercises.isNotEmpty() && !p.mine) {
+                    Button(onClick = onCopy, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(tr("Copy this workout"), fontWeight = FontWeight.ExtraBold) }
+                }
+                if (p.canComment || p.comments > 0) TextButton(onClick = { comments = true }) {
+                    Text(if (p.comments > 0) tr("Comments · {0}", p.comments) else tr("Add a comment"))
+                }
+            }
+        }
+    }
+    if (comments) CommentsSheet(vm, p, onDismiss = { comments = false; onChanged() })
+}
+
 /** A record as a gold tag (kept apart from badges so the two never look alike). */
 @Composable
 private fun GoldTag(text: String) {
@@ -711,7 +762,7 @@ private fun GoldTag(text: String) {
 
 /** Muscle spider chart beside the top 3 lifts. */
 @Composable
-private fun PostRadarAndLifts(w: IroncueApi.FeedItem) {
+private fun PostRadarAndLifts(w: IroncueApi.FeedItem, liftsToo: Boolean = true) {
     val raw = remember(w.muscles) {
         val by = w.muscles.toMap()
         fun g(vararg keys: String) = keys.sumOf { by[it] ?: 0 }
@@ -720,7 +771,7 @@ private fun PostRadarAndLifts(w: IroncueApi.FeedItem) {
     val values = remember(raw) { val top = (raw.maxOrNull() ?: 0).coerceAtLeast(1); raw.map { (it.toFloat() / top).coerceIn(0.06f, 1f) } }
     // A focused day (legs only) makes a thin line, not a shape: the muscle bar above already says it.
     val showRadar = com.repwise.app.engine.Radar.worthShowing(raw)
-    val lifts = w.exercises.filter { it.best.isNotBlank() }.take(3)
+    val lifts = if (liftsToo) w.exercises.filter { it.best.isNotBlank() }.take(3) else emptyList()
     if (!showRadar && lifts.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showRadar) RadarChart(
@@ -1414,6 +1465,7 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
     var reload by remember { mutableStateOf(0) }
     var reporting by remember { mutableStateOf(false) }
     var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    var opened by remember { mutableStateOf<IroncueApi.Post?>(null) }
     var duelWith by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1508,15 +1560,11 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                     }
                     p.pinned?.let { pinnedPost ->
                         item(key = "pinned") {
-                            StoryPostCard(pinnedPost, vm, onUser = {}, onLike = {
-                                scope.launch { vm.withAccount { IroncueApi.like(it, pinnedPost.id, !pinnedPost.liked) }; reload++ }
-                            }, onCopy = { copying = pinnedPost }, onChanged = { reload++ }, onPin = pinFor(pinnedPost), pinned = true)
+                            StoryPostCard(pinnedPost, vm, onUser = {}, onOpen = { opened = pinnedPost }, onCopy = { copying = pinnedPost }, onChanged = { reload++ }, onPin = pinFor(pinnedPost), pinned = true)
                         }
                     }
                     items(p.posts.filter { it.id != pinId }, key = { it.id }) { post ->
-                        StoryPostCard(post, vm, onUser = {}, onLike = {
-                            scope.launch { vm.withAccount { IroncueApi.like(it, post.id, !post.liked) }; reload++ }
-                        }, onCopy = { copying = post }, onChanged = { reload++ }, onPin = pinFor(post))
+                        StoryPostCard(post, vm, onUser = {}, onOpen = { opened = post }, onCopy = { copying = post }, onChanged = { reload++ }, onPin = pinFor(post))
                     }
                 }
             }
@@ -1526,6 +1574,7 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
         scope.launch { vm.withAccount { IroncueApi.report(it, null, username, reason) } }
     }
     copying?.let { p -> CopyWorkoutDialog(vm, p, onStarted = { copying = null; onGoToWorkout() }, onDismiss = { copying = null }) }
+    opened?.let { p -> PostDetailDialog(vm, p, onUser = { opened = null }, onCopy = { opened = null; copying = p }, onChanged = {}, onDismiss = { opened = null }) }
 }
 
 @Composable
@@ -1632,7 +1681,7 @@ fun PostComposer(vm: MainViewModel, summary: org.json.JSONObject, share: com.rep
                     }
                     if (postedId == null && !undone) {
                         Text(tr("Preview"), style = MaterialTheme.typography.labelLarge, color = Brand.Muted)
-                        StoryPostCard(preview, vm, onUser = {}, onLike = {}, onCopy = {}, onChanged = {}, preview = true)
+                        StoryPostCard(preview, vm, onUser = {}, onCopy = {}, onChanged = {}, preview = true)
                         OutlinedTextField(
                             caption, { caption = it.filter { c -> !c.isISOControl() }.take(140) }, Modifier.fillMaxWidth(),
                             label = { Text(tr("Caption (optional)")) }, minLines = 2, maxLines = 4,

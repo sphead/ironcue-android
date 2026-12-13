@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
@@ -266,7 +267,7 @@ private fun TodayCard(vm: MainViewModel, brandNew: Boolean, onGoToWorkout: () ->
 
 /** Home: one row for your crew ("Priya trained yesterday · 3 of 6 together this week"). Nothing without a crew. */
 @Composable
-private fun CrewHomeRow(vm: MainViewModel, onOpen: () -> Unit) {
+internal fun CrewHomeRow(vm: MainViewModel, onOpen: () -> Unit) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val crew = ps.crew?.takeIf { it.members.size > 1 } ?: return
     val now = System.currentTimeMillis()
@@ -495,7 +496,9 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
     var busy by remember { mutableStateOf(false) }
     var muted by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableStateOf(0) }
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
     LaunchedEffect(reload) {
+        vm.refreshFriends()
         vm.loadSocial()
         val r = vm.withAccount { IroncueApi.mutedList(it) }
         if (r is IroncueApi.Result.Ok) muted = r.value
@@ -549,6 +552,36 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
                     Text(tr("You choose who can comment each time you post. You can change it later from the post's menu."),
                         style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
+            }
+            // Who sees you training (your crew and people you both follow), alerts and close friends.
+            if (account != null) item {
+                PrivacyCard {
+                    Column(Modifier.fillMaxWidth().clickable { vm.showFriends(true) }.heightIn(min = 48.dp)) {
+                        Text(tr("Show when I'm training"), style = MaterialTheme.typography.titleSmall)
+                        Text(when (fs.settings.visibility) { "nobody" -> tr("Nobody · only people you invite"); "close" -> tr("Close friends"); else -> tr("My crew + people I follow back") },
+                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                }
+            }
+            // People you said "No, and don't ask me again" to. They can still follow you and see your posts.
+            if (account != null) {
+                item { Text(tr("NOT ASKING ME TO TRAIN"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold) }
+                item {
+                    PrivacyCard {
+                        if (fs.notAsking.isEmpty()) Text(tr("Nobody. When you say \"No, and don't ask me again\" to a request, they show up here."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                        fs.notAsking.forEach { n ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(n.name, style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("Since {0}", java.time.Instant.ofEpochMilli(n.since).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                                        .format(DateTimeFormatter.ofPattern("MMM d", Locale(com.repwise.app.engine.I18n.lang)))), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                }
+                                androidx.compose.material3.OutlinedButton(onClick = { vm.askAgain(n.userId) }) { Text(tr("Turn back on")) }
+                            }
+                        }
+                    }
+                }
+                item { Text(tr("They can still follow you and see your posts. To stop everything, block them instead."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
             }
             item { Text(tr("BLOCKED AND MUTED"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold) }
             item {

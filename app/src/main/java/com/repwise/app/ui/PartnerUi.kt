@@ -354,6 +354,8 @@ fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false)
     val s = ps.liveAvailable ?: return
     if (live?.session?.id == s.id) return
     val fromOther = s.hostId != ps.myId
+    var joining by remember { mutableStateOf(false) }
+    if (joining) JoinFriendScreen(vm, s, workoutRunning = vm.activeWorkout.value != null, onDismiss = { joining = false }, onJoined = onJoined, crew = true)
     Surface(shape = RoundedCornerShape(18.dp), color = if (dark) Focus.Card else Brand.BlueSoft, border = BorderStroke(1.dp, if (dark) Focus.Border else Brand.BlueBorder)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
@@ -364,17 +366,12 @@ fun JoinLiveCard(vm: MainViewModel, onJoined: () -> Unit, dark: Boolean = false)
             if (s.plan.isNotEmpty()) {
                 Text(s.plan.joinToString(" · ") { tr(it.exercise) }, style = MaterialTheme.typography.bodySmall, color = if (dark) Focus.Muted else Brand.Muted, maxLines = 2)
             }
-            Button(onClick = { vm.joinTrainTogether(s, theirs = false, onJoined) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(if (fromOther) tr("Join with my workout") else tr("Rejoin"))
-            }
-            if (fromOther && s.plan.isNotEmpty()) {
-                OutlinedButton(onClick = { vm.joinTrainTogether(s, theirs = true, onJoined) }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(tr("Do their workout"), color = if (dark) Focus.Text else Brand.BlueInk)
-                }
-                Text(
-                    tr("Their exercises with your own weights, as an extra session. Your program waits."),
-                    style = MaterialTheme.typography.bodySmall, color = if (dark) Focus.Muted else Brand.Muted,
-                )
+            // Pick which workout: theirs, your plan, a routine, empty (or keep / add to the one you have open).
+            Button(onClick = {
+                if (fromOther) joining = true
+                else vm.joinTrainTogether(s, if (vm.activeWorkout.value == null) MainViewModel.JoinChoice.Plan else MainViewModel.JoinChoice.Keep, onJoined)
+            }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(if (fromOther) tr("Join {0}", s.hostName.ifBlank { tr("your partner") }) else tr("Rejoin"))
             }
         }
     }
@@ -812,7 +809,7 @@ private fun defaultDays(perWeek: Int): Set<java.time.DayOfWeek> = when (perWeek.
 
 /** Fair fight for the crew: everyone against their own past, ranked. Bars grow from the middle: right = better. */
 @Composable
-private fun LeaderboardCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, scores: List<IroncueApi.Score>) {
+internal fun LeaderboardCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, scores: List<IroncueApi.Score>) {
     val mineLocal by vm.myFairScore.collectAsStateWithLifecycle()
     var showHow by remember { mutableStateOf(false) }
     val month = java.time.YearMonth.now()
@@ -874,8 +871,9 @@ private fun FairRow(m: IroncueApi.Member, score: FairScore?, color: Color, me: B
 // ------------------------------------------------------------------ crew page (V1)
 
 /** Me first in blue, then the others in their own colours. */
-private val CREW_COLORS = listOf(Color(0xFF2563EB), Color(0xFFEC4899), Color(0xFF14B8A6), Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFF22C55E))
-private fun crewColor(i: Int) = CREW_COLORS[i % CREW_COLORS.size]
+/** Me first in your accent colour (Look and units), then the others in their own colours. */
+private val CREW_COLORS = listOf(Color(0xFFEC4899), Color(0xFF14B8A6), Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFF22C55E))
+private fun crewColor(i: Int) = if (i % 6 == 0) Brand.Blue else CREW_COLORS[(i % 6) - 1]
 /** Members with me first (the order used for colours everywhere on the page). */
 private fun crewOrder(crew: IroncueApi.Crew, myId: String?) = crew.members.filter { it.id == myId } + crew.members.filter { it.id != myId }
 private fun firstName(name: String) = name.trim().substringBefore(' ').ifBlank { name }

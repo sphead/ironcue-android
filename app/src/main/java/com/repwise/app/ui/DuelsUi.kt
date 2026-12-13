@@ -199,7 +199,7 @@ fun DuelSettingRows(vm: MainViewModel) {
 
 /** Challenges friends made: join, see the top 10, and make your own. */
 @Composable
-fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean) {
+fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean, showEmpty: Boolean = true) {
     val list by vm.ownChallenges.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadOwnChallenges() }
     var creating by remember { mutableStateOf(false) }
@@ -210,7 +210,7 @@ fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean) {
             if (canCreate) TextButton(onClick = { creating = true }) { Text(tr("Make one")) }
         }
         val l = list.orEmpty()
-        if (l.isEmpty()) Text(tr("Make a challenge for you and your friends. People who follow you can join."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        if (l.isEmpty() && showEmpty) Text(tr("Make a challenge for you and your friends. People who follow you can join."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         l.forEach { c ->
             Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

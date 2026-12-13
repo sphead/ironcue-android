@@ -1,5 +1,10 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,130 +58,220 @@ private val GoldBg = Color(0xFF2A2312)
 private val Live = Color(0xFF4ADE80)
 
 /**
- * Community on one page: what your friends are doing this week. Cards show only when they have something
- * in them; a brand-new user gets three simple first steps instead. Everything else is one tap away.
+ * Community's top part, above the feed: requests, who's training now, your crew in one row, then Compete, Boards and
+ * Train together. A brand-new user gets three simple first steps instead. Same as iOS CommunityTop.
  */
 @Composable
-fun CommunityHub(
+fun CommunityTop(
     vm: MainViewModel,
     onUser: (String) -> Unit,
     onSearch: () -> Unit,
     onInvite: () -> Unit,
     onCrew: () -> Unit,
-    onPosts: () -> Unit,
+    onCompete: () -> Unit,
     onBoards: () -> Unit,
-    onChallenges: () -> Unit,
     onGoToWorkout: () -> Unit,
 ) {
     val fs by vm.friendsState.collectAsStateWithLifecycle()
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val duels by vm.duels.collectAsStateWithLifecycle()
-    val activity by vm.activity.collectAsStateWithLifecycle()
     val me by vm.socialProfile.collectAsStateWithLifecycle()
     var following by remember { mutableStateOf<Int?>(null) }
+    var together by remember { mutableStateOf(false) }
     LaunchedEffect(me?.username) {
-        vm.refreshFriends(); vm.loadDuels(); vm.loadActivity()
+        vm.refreshFriends(); vm.loadDuels()
         val u = me?.username ?: return@LaunchedEffect
         val r = vm.withAccount { IroncueApi.userPage(it, u) }
         if (r is IroncueApi.Result.Ok) following = r.value.following
     }
     val crew = ps.crew?.takeIf { it.members.size > 1 }
     val now = fs.trainingNow
-    val liveDuels = duels?.list.orEmpty()
-    val highlights = activity.filter { it.kind == "record" && it.postId != null }.take(3)
-    val newUser = following == 0 && crew == null && now.isEmpty() && liveDuels.isEmpty() && fs.friends.isEmpty()
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "sub") {
-            Text(if (newUser) tr("Train with friends. Everything here is optional.") else tr("What your friends are doing this week"),
-                style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-        }
-        item(key = "requests") { FriendRequestBanner(vm) }
+    val open = duels?.list.orEmpty().filter { it.status != "done" }
+    val newUser = following == 0 && crew == null && now.isEmpty() && open.isEmpty() && fs.friends.isEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        FriendRequestBanner(vm)
         if (newUser) {
-            item(key = "quiet") {
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF1E3A8A))))) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(tr("It's quiet here"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Text(tr("Add a friend and this page fills up: who's training now, your crew's goal, duels and records."), color = Color(0xFFDCE6FF))
+            Text(tr("Train with friends. Everything here is optional."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+            FirstStep(1, tr("Find a friend"), tr("Search by name or username"), tr("Find"), primary = true, onSearch)
+            FirstStep(2, tr("Invite someone"), tr("You both get Pro days"), tr("Invite"), primary = false, onInvite)
+            FirstStep(3, tr("Start a crew"), tr("A few friends, one weekly goal"), tr("Start"), primary = false, onCrew)
+        } else {
+            if (now.isNotEmpty()) TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout)
+            if (crew != null) CrewHomeRow(vm, onCrew)
+            else HubCard(onClick = onCrew) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Start a crew"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("A few friends, one weekly goal"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     }
+                    Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleMedium)
                 }
             }
-            item(key = "s1") { FirstStep(1, tr("Find a friend"), tr("Search by name or username"), tr("Find"), primary = true, onSearch) }
-            item(key = "s2") { FirstStep(2, tr("Invite someone"), tr("You both get Pro days"), tr("Invite"), primary = false, onInvite) }
-            item(key = "s3") { FirstStep(3, tr("Start a crew"), tr("A few friends, one weekly goal"), tr("Start"), primary = false, onCrew) }
-            item(key = "private") {
-                Text(tr("Your profile is private until you choose to share. You can change this in You → Privacy and safety."),
-                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HubChip("⚔️", tr("Compete"), if (open.isEmpty()) null else "${open.size}", Modifier.weight(1f), onCompete)
+            HubChip("🏆", tr("Boards"), null, Modifier.weight(1f), onBoards)
+            HubChip("🤝", tr("Train together"), null, Modifier.weight(1f)) { together = true }
+        }
+    }
+    if (together) TrainTogetherScreen(vm, onDismiss = { together = false }, onStarted = onGoToWorkout)
+}
+
+@Composable
+private fun HubChip(emoji: String, title: String, badge: String?, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 44.dp)) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(emoji, modifier = Modifier.clearAndSetSemantics {})
+            Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+            if (badge != null) Box(Modifier.padding(start = 4.dp).clip(CircleShape).background(Brand.Blue).padding(horizontal = 6.dp, vertical = 1.dp)) {
+                Text(badge, color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
-        } else {
-            if (now.isNotEmpty()) item(key = "now") {
-                HubCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            HubLabel(tr("Training now"), dot = Live)
-                            Text(tr("Start a workout and they'll see you joined"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            now.take(3).forEach { f ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                                    Box {
-                                        PersonAvatar(f.name, 44)
-                                        Box(Modifier.align(Alignment.BottomEnd).size(12.dp).clip(CircleShape).background(Live))
-                                    }
-                                    Text(f.name.substringBefore(' '), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
+        }
+    }
+}
+
+/**
+ * Compete: every way to compete in one place. Your crew's Fair fight (against your own past), duels and friends'
+ * challenges, this month's community challenges, and "Challenge someone".
+ */
+@Composable
+fun CompeteScreen(vm: MainViewModel, onUser: (String) -> Unit, onMonthly: () -> Unit) {
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val duels by vm.duels.collectAsStateWithLifecycle()
+    val own by vm.ownChallenges.collectAsStateWithLifecycle()
+    val me by vm.socialProfile.collectAsStateWithLifecycle()
+    var making by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.loadDuels(); vm.loadOwnChallenges() }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text(tr("Every way to compete, in one place."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted) }
+        ps.crew?.takeIf { it.members.size > 1 }?.let { c -> item(key = "fair") { LeaderboardCard(vm, c, ps.myId, ps.scores) } }
+        item { Text(tr("CHALLENGES"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold) }
+        if (duels?.list.isNullOrEmpty() && own.isNullOrEmpty()) item {
+            Text(tr("No challenges yet. Challenge a friend, or make a goal for a group."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+        if (!duels?.list.isNullOrEmpty()) item(key = "duels") { DuelsCard(vm, onUser) }
+        item(key = "own") { OwnChallengesBlock(vm, canCreate = false, showEmpty = false) }
+        item(key = "make") {
+            Surface(onClick = { making = true }, enabled = me?.public == true, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                Box(contentAlignment = Alignment.Center) { Text("+ " + tr("Challenge someone"), color = if (me?.public == true) Brand.Blue else Brand.Muted, fontWeight = FontWeight.Bold) }
+            }
+            if (me?.public != true) Text(tr("Turn on your public profile to challenge people."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(top = 6.dp))
+        }
+        item { Text(tr("THIS MONTH"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold) }
+        item {
+            HubCard(onClick = onMonthly) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Community challenges"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(tr("Monthly goals everyone can join"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                    Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+    if (making) ChallengeMakerDialog(vm) { making = false }
+}
+
+/** "Challenge someone" in 3 steps: who (a friend, or a group of people who follow you), what, and how long. */
+@Composable
+fun ChallengeMakerDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var step by remember { mutableStateOf(1) }
+    var who by remember { mutableStateOf<Pair<String, String>?>(null) }   // (username, name); ("", group)
+    var metric by remember { mutableStateOf("workouts") }
+    var days by remember { mutableStateOf(7) }
+    var target by remember { mutableStateOf(8) }
+    var title by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.refreshFriends() }
+    val group = who?.first == ""
+    val people = fs.friends.filter { it.username != null }
+    val maxTarget = (if (metric == "sets") 90 else 3) * days
+    val withName = if (group) tr("a group") else who?.second ?: ""
+    @Composable fun choice(emoji: String?, avatar: String?, t: String, sub: String, selected: Boolean, onClick: () -> Unit) {
+        Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = Brand.Card,
+            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (avatar != null) PersonAvatar(avatar, 40) else if (emoji != null) Text(emoji, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.width(40.dp).clearAndSetSemantics {})
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                }
+            }
+        }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { if (step == 1) onDismiss() else step-- }) { Text(if (step == 1) tr("Cancel") else tr("Back")) }
+                    Spacer(Modifier.weight(1f))
+                    Text(tr("Step {0} of 3", step), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, modifier = Modifier.padding(end = 16.dp))
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (step) {
+                        1 -> {
+                            Text(tr("Who?"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                            choice("🤝", null, tr("A group"), tr("Make a goal people who follow you can join"), group) { who = "" to ""; metric = "workouts"; days = 14 }
+                            if (people.isEmpty()) Text(tr("People you both follow show up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            people.forEach { f ->
+                                choice(null, f.name, f.name, if (f.crew) tr("Your crew") else tr("You both follow each other"), who?.first == f.username) { who = f.username!! to f.name; days = 7 }
                             }
                         }
-                    }
-                    if (vm.activeWorkout.collectAsStateWithLifecycle().value == null) {
-                        TextButton(onClick = onGoToWorkout) { Text(tr("Start yours")) }
-                    }
-                }
-            }
-            crew?.let { c ->
-                item(key = "crew") {
-                    val p = remember(ps.feed, c) {
-                        CrewGoals.compute(ps.feed.map { PairSession(it.userId, it.startedAt) }, c.members.map { it.id }, c.weeklyGoal, System.currentTimeMillis(), since = c.createdAt)
-                    }
-                    HubCard(onClick = onCrew) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { HubLabel(tr("Your crew")) }
-                            Text(tr("Open"), color = Brand.Blue, style = MaterialTheme.typography.labelLarge)
+                        2 -> {
+                            Text(tr("What's the challenge?"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                            Text(tr("Step 2 of 3 · with {0}", withName), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            if (group) {
+                                choice("🏋️", null, tr("Workouts together"), tr("Hit a number of workouts as a team. No winner."), metric == "workouts") { metric = "workouts" }
+                                choice("🔁", null, tr("Sets together"), tr("Hit a number of working sets as a team."), metric == "sets") { metric = "sets" }
+                            } else {
+                                choice("🏋️", null, tr("Most workouts"), tr("Whoever trains more days wins"), metric == "workouts") { metric = "workouts" }
+                                choice("🔁", null, tr("Most sets"), tr("Total working sets"), metric == "sets") { metric = "sets" }
+                                Text(tr("Fair fight (against your own past) runs every month for your crew, on its own."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            }
                         }
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${p.total}", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                            Text(tr("of {0} workouts this week", p.weeklyGoal), color = Brand.Muted, modifier = Modifier.padding(bottom = 4.dp))
+                        else -> {
+                            Text(tr("How long?"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                            Text(tr("Step 3 of 3 · with {0}", withName), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                (if (group) listOf(7, 14, 30) else listOf(3, 7, 14)).forEach { d ->
+                                    androidx.compose.material3.FilterChip(selected = days == d, onClick = { days = d; target = target.coerceAtMost((if (metric == "sets") 90 else 3) * d) }, label = { Text(tr("{0} days", d)) })
+                                }
+                            }
+                            if (group) {
+                                androidx.compose.material3.OutlinedTextField(title, { title = it.filter { c -> c != '\n' }.take(40) }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("Goal: {0}", if (metric == "sets") tr("{0} sets", target) else tr("{0} workouts", target)), modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { target = (target - if (metric == "sets") 10 else 1).coerceAtLeast(1) }) { Text("−") }
+                                    TextButton(onClick = { target = (target + if (metric == "sets") 10 else 1).coerceAtMost(maxTarget) }) { Text("+") }
+                                }
+                                Text(tr("1 to {0}", maxTarget), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            } else {
+                                Text(tr("They have 3 days to accept. Only workouts logged live count."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            }
+                            error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
                         }
-                        LinearProgressIndicator(progress = { (p.total.toFloat() / p.weeklyGoal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)))
-                        val left = p.weeklyGoal - p.total
-                        Text(if (left <= 0) tr("Goal reached this week. Nice work, crew.") else if (left == 1) tr("1 more and the crew hits the goal") else tr("{0} more and the crew hits the goal", left),
-                            style = MaterialTheme.typography.bodySmall, color = if (left <= 0) Brand.Up else Brand.Muted)
                     }
                 }
-            }
-            if (liveDuels.isNotEmpty()) item(key = "duel") { DuelsCard(vm, onUser = onUser) }
-            if (highlights.isNotEmpty()) item(key = "highlights") {
-                HubCard {
-                    HubLabel(tr("Highlights"), dot = Gold)
-                    highlights.forEach { h -> HighlightRow(vm, h, onUser) }
-                }
-            }
-            if (now.isEmpty() && crew == null && liveDuels.isEmpty() && highlights.isEmpty()) item(key = "calm") {
-                HubCard {
-                    Text(tr("Nothing new this week yet"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(tr("Records, duels and friends who are training show up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onCrew) { Text(tr("Start a crew")) }
-                        TextButton(onClick = onSearch) { Text(tr("Find friends")) }
-                    }
-                }
-            }
-        }
-        item(key = "more") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MoreButton(tr("All posts"), tr("Everyone you follow"), Modifier.weight(1f), onPosts)
-                MoreButton(tr("Boards"), tr("Who trains most"), Modifier.weight(1f), onBoards)
-                MoreButton(tr("Challenges"), tr("Monthly goals"), Modifier.weight(1f), onChallenges)
+                Button(
+                    onClick = {
+                        if (step < 3) { step++; return@Button }
+                        val w = who ?: return@Button
+                        busy = true; error = null
+                        scope.launch {
+                            val e = if (w.first == "") vm.createOwnChallenge(title.trim(), metric, target.coerceIn(1, maxTarget), days) else vm.startDuel(w.first, metric, days)
+                            busy = false
+                            if (e == null) onDismiss() else error = e
+                        }
+                    },
+                    enabled = !busy && who != null && (step < 3 || !group || title.trim().length >= 3),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 54.dp),
+                ) { Text(when (step) { 1 -> tr("Next: what"); 2 -> tr("Next: how long"); else -> if (group) tr("Make the challenge") else tr("Send the challenge") }, fontWeight = FontWeight.ExtraBold) }
             }
         }
     }

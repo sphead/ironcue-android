@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.foundation.layout.offset
 import com.repwise.app.engine.tr
 
@@ -208,6 +209,9 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     var focusMode by remember { mutableStateOf(WorkoutViewPrefs.focus(context)) }
     val tips = remember { WorkoutViewPrefs.showTips(context) }
     var menuOpen by remember { mutableStateOf(false) }
+    var inviting by remember { mutableStateOf(false) }
+    val signedIn = vm.account.collectAsStateWithLifecycle().value != null
+    if (inviting) TrainTogetherScreen(vm, onDismiss = { inviting = false }, onStarted = {})
     var bar by remember { mutableStateOf<UndoBar?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(bar?.key) { if (bar != null) { delay(if (bar?.logged == true) 3000 else 5000); bar = null } }
@@ -306,6 +310,11 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.MoreVert, contentDescription = tr("More"), tint = Focus.Text) }
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (signedIn) DropdownMenuItem(
+                        text = { Text(tr("Invite to train together")) },
+                        leadingIcon = { Icon(Icons.Filled.Group, contentDescription = null) },
+                        onClick = { menuOpen = false; inviting = true },
+                    )
                     DropdownMenuItem(
                         text = { Text(tr("When to stop: safety info")) },
                         leadingIcon = { Icon(Icons.Filled.HealthAndSafety, contentDescription = null) },

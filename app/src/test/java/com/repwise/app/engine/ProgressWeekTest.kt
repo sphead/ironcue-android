@@ -55,3 +55,13 @@ class BodyLevelsTest {
         org.junit.Assert.assertTrue(g["chest"] == MuscleWeek.Level.DONE && g["back"] == MuscleWeek.Level.SOME && g["upperback"] == MuscleWeek.Level.SOME && g["arms"] == null)
     }
 }
+
+class BodyHeatTest {
+    @org.junit.Test fun heatAndBehind() {
+        val h = MuscleWeek.bodyHeat(listOf(com.repwise.app.model.Muscle.CHEST to 6, com.repwise.app.model.Muscle.BACK to 12, com.repwise.app.model.Muscle.BICEPS to 0, com.repwise.app.model.Muscle.QUADS to 30), 12)
+        org.junit.Assert.assertTrue(h["chest"] == 0.5 && h["back"] == 1.0 && h["upperback"] == 1.0 && h["arms"] == null && h["legs"] == 1.0)
+        org.junit.Assert.assertEquals(emptySet<String>(), MuscleWeek.behind(h, 2))
+        org.junit.Assert.assertEquals(setOf("back", "legs"), MuscleWeek.behind(mapOf("chest" to 0.5), 1))
+        org.junit.Assert.assertEquals(emptySet<String>(), MuscleWeek.behind(emptyMap(), 0))
+    }
+}

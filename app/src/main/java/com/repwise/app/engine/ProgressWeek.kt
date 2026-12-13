@@ -67,6 +67,20 @@ object MuscleWeek {
         Muscle.BACK -> listOf("back", "upperback")
     }
 
+    /** How deep each 3D group's colour is: sets against the weekly target (0..1), strongest muscle per group. Same as iOS. */
+    fun bodyHeat(weeklySets: List<Pair<Muscle, Int>>, target: Int): Map<String, Double> {
+        val out = HashMap<String, Double>()
+        for ((m, n) in weeklySets) if (n > 0) {
+            val h = minOf(1.0, n.toDouble() / maxOf(1, target))
+            for (g in bodyGroups(m)) if ((out[g] ?: 0.0) < h) out[g] = h
+        }
+        return out
+    }
+
+    /** Big groups (chest, back, legs) with nothing yet this week: they pulse gently as a nudge. */
+    fun behind(heat: Map<String, Double>, workoutsThisWeek: Int): Set<String> =
+        if (workoutsThisWeek <= 0) emptySet() else listOf("chest", "back", "legs").filter { (heat[it] ?: 0.0) == 0.0 }.toSet()
+
     /** Strongest level per 3D muscle group. */
     fun bodyLevels(levels: Map<Muscle, Level>): Map<String, Level> {
         val out = HashMap<String, Level>()

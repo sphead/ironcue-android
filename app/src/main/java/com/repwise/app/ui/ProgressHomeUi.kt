@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -207,6 +208,8 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
     val history by vm.history.collectAsStateWithLifecycle()
     val body by vm.bodyLog.collectAsStateWithLifecycle()
     var back by rememberSaveable { mutableStateOf(false) }
+    var lastWeek by rememberSaveable { mutableStateOf(false) }
+    var tapped by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     val w = remember(history, now / 60_000L) { com.repwise.app.engine.ProgressWeek.compute(history.map { it.workout.startedAt to it.volumeKg }, now) }
     val levels = remember(stats) { com.repwise.app.engine.MuscleWeek.levels(stats.weeklySets, stats.weeklyTarget) }
@@ -235,8 +238,25 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
                         }
                     }
                     // 3D man and woman (approved Dec 13): drag sideways to turn; Front / Back turn them too.
-                    Body3D(com.repwise.app.engine.MuscleWeek.bodyLevels(levels), back, Brand.Blue, com.repwise.app.ui.theme.ThemePrefs.isDark,
-                        Modifier.fillMaxWidth().height(340.dp))
+                    val week = if (lastWeek) stats.lastWeekSets else stats.weeklySets
+                    val heat = com.repwise.app.engine.MuscleWeek.bodyHeat(week, stats.weeklyTarget)
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        Body3D(heat, back, Brand.Blue, com.repwise.app.ui.theme.ThemePrefs.isDark, Modifier.fillMaxWidth().height(340.dp),
+                            pulse = if (lastWeek) emptySet() else com.repwise.app.engine.MuscleWeek.behind(heat, stats.workoutsThisWeek),
+                            replay = if (lastWeek) 1 else 0, onTap = { tapped = it })
+                        // Tap a muscle: its name and sets.
+                        androidx.compose.animation.AnimatedVisibility(tapped != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+                            val g = tapped ?: ""
+                            val n = week.filter { g in com.repwise.app.engine.MuscleWeek.bodyGroups(it.first) }.maxOfOrNull { it.second } ?: 0
+                            Text(tr("{0} · {1} sets", groupName(g), n), color = Color.White, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.clip(RoundedCornerShape(50)).background(Brand.Ink.copy(alpha = 0.85f)).padding(horizontal = 12.dp, vertical = 8.dp))
+                        }
+                        LaunchedEffect(tapped) { if (tapped != null) { kotlinx.coroutines.delay(2500); tapped = null } }
+                    }
+                    // Last week vs this week.
+                    TextButton(onClick = { lastWeek = !lastWeek; tapped = null }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (lastWeek) tr("Show this week") else tr("Show last week"))
+                    }
                     Text(line ?: tr("Train and the muscles you work light up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         listOf(1f to tr("Done this week"), 0.45f to tr("Started")).forEach { (a, l) ->
@@ -675,4 +695,11 @@ fun ProgressHistoryScreen(vm: MainViewModel, onBack: () -> Unit, onOpenWorkout: 
         ProgressBar(tr("History"), onBack)
         HistoryScreen(vm, onOpenWorkout = onOpenWorkout, header = false)
     }
+}
+
+
+private fun groupName(g: String): String = when (g) {
+    "chest" -> tr("Chest"); "shoulders" -> tr("Shoulders"); "arms" -> tr("Biceps"); "armsback" -> tr("Triceps"); "core" -> tr("Core")
+    "upperback" -> tr("Upper back"); "back" -> tr("Back"); "glutes" -> tr("Glutes"); "legs" -> tr("Quads"); "legsback" -> tr("Hamstrings")
+    "calves" -> tr("Calves"); else -> g
 }

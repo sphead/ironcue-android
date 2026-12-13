@@ -1575,10 +1575,12 @@ class MainViewModel(
         val todo = same.filter { !it.completed && it.targetWeightKg != null && it.weightKg == it.targetWeightKg }
         if (todo.isEmpty()) return
         todo.forEach { repo.updateSet(it.copy(weightKg = next, targetWeightKg = next)) }
-        _adjustNote.value = logged.exerciseOrder to
-            if (next < planned) tr("That looked hard, so I lowered your next sets to {0}.", Units.w(next))
-            else if (finding) tr("Found your weight: next sets at {0}.", Units.w(next))
-            else tr("That looked easy, so I raised your next sets to {0}.", Units.w(next))
+        _adjustNote.value = logged.exerciseOrder to when (com.repwise.app.engine.InSession.why(next, logged.weightKg, finding)) {
+            com.repwise.app.engine.InSession.Why.FOUND -> tr("Found your weight: next sets at {0}.", Units.w(next))
+            com.repwise.app.engine.InSession.Why.LOWER -> tr("That looked hard, so I lowered your next sets to {0}.", Units.w(next))
+            com.repwise.app.engine.InSession.Why.SAME_AS_YOURS -> tr("Nice set. Your next sets are {0} too.", Units.w(next))
+            com.repwise.app.engine.InSession.Why.HIGHER -> tr("That looked easy, so I raised your next sets to {0}.", Units.w(next))
+        }
     }
 
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {

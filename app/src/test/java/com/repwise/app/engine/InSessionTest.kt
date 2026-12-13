@@ -42,4 +42,24 @@ class InSessionTest {
     fun bodyweightIsLeftAlone() {
         assertTrue(next(0.0, 3, 0, planned = 0.0) == null)
     }
+
+    @Test
+    fun youWentHeavierThanSuggestedAndItWentWell() {
+        // Coach said 50, you did 60 for all 8 with 2 left: the next sets are at least 60 (never back to 55).
+        val n = next(60.0, 8, 2, planned = 50.0)!!
+        assertTrue("got $n", n >= 60.0 && n <= 66.0)
+        assertTrue(InSession.why(n, 60.0, false) == InSession.Why.SAME_AS_YOURS || InSession.why(n, 60.0, false) == InSession.Why.HIGHER)
+        // Even easier: up from 60, not from 50.
+        val e = next(60.0, 10, 4, planned = 50.0)!!
+        assertTrue("got $e", e > 60.0 && e <= 66.0)
+        assertTrue(InSession.why(e, 60.0, false) == InSession.Why.HIGHER)
+    }
+
+    @Test
+    fun youWentHeavierAndItWasHard() {
+        // Coach said 50, you did 60 but only 5 with nothing left: lower than 60 (told as lowered).
+        val n = next(60.0, 5, 0, planned = 50.0)!!
+        assertTrue("got $n", n < 60.0 && n >= 45.0)
+        assertTrue(InSession.why(n, 60.0, false) == InSession.Why.LOWER)
+    }
 }

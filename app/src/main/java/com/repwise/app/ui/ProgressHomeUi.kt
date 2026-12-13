@@ -234,7 +234,9 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
                             }
                         }
                     }
-                    MuscleWeekPicture(levels, back, Modifier.fillMaxWidth().height(260.dp).clickable { back = !back })
+                    // 3D man and woman (approved Dec 13): drag sideways to turn; Front / Back turn them too.
+                    Body3D(com.repwise.app.engine.MuscleWeek.bodyLevels(levels), back, Brand.Blue, com.repwise.app.ui.theme.ThemePrefs.isDark,
+                        Modifier.fillMaxWidth().height(340.dp))
                     Text(line ?: tr("Train and the muscles you work light up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         listOf(1f to tr("Done this week"), 0.45f to tr("Started")).forEach { (a, l) ->

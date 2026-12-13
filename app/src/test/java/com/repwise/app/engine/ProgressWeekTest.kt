@@ -45,3 +45,13 @@ class ProgressWeekTest {
         assertEquals("A start on a few muscles. Chest hasn't had any sets yet.", MuscleWeek.line(MuscleWeek.levels(listOf(Muscle.BICEPS to 1), 12)))
     }
 }
+
+class BodyLevelsTest {
+    @org.junit.Test fun everyMuscleHasAGroupAndTheStrongestWins() {
+        val names = setOf("chest", "core", "shoulders", "upperback", "back", "arms", "armsback", "legs", "legsback", "glutes", "calves")
+        for (m in com.repwise.app.model.Muscle.entries) org.junit.Assert.assertTrue("$m", MuscleWeek.bodyGroups(m).isNotEmpty() && names.containsAll(MuscleWeek.bodyGroups(m)))
+        val g = MuscleWeek.bodyLevels(mapOf(com.repwise.app.model.Muscle.CHEST to MuscleWeek.Level.DONE, com.repwise.app.model.Muscle.BACK to MuscleWeek.Level.SOME,
+            com.repwise.app.model.Muscle.BICEPS to MuscleWeek.Level.NONE))
+        org.junit.Assert.assertTrue(g["chest"] == MuscleWeek.Level.DONE && g["back"] == MuscleWeek.Level.SOME && g["upperback"] == MuscleWeek.Level.SOME && g["arms"] == null)
+    }
+}

@@ -428,6 +428,11 @@ fun AccountScreen(
                 onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://repdb.co"))) } },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
             ) { Text(tr("Exercise data by RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Link) }
+            // Required by the BodyParts3D licence (CC BY 4.0): the 3D muscle outlines come from it.
+            if (all || section == AccountSection.HELP) TextButton(
+                onClick = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"))) } },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+            ) { Text("3D muscles: BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International", style = MaterialTheme.typography.labelSmall, color = Brand.Link) }
         }
     }
 

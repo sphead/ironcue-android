@@ -53,6 +53,27 @@ object MuscleWeek {
         return weeklySets.associate { (m, n) -> m to if (n >= half) Level.DONE else if (n > 0) Level.SOME else Level.NONE }
     }
 
+    /** Muscle groups of the 3D bodies each muscle colours in (the texture's region names). Same as iOS. */
+    fun bodyGroups(m: Muscle): List<String> = when (m) {
+        Muscle.CHEST -> listOf("chest")
+        Muscle.SHOULDERS -> listOf("shoulders")
+        Muscle.BICEPS -> listOf("arms")
+        Muscle.TRICEPS -> listOf("armsback")
+        Muscle.CORE -> listOf("core")
+        Muscle.QUADS -> listOf("legs")
+        Muscle.HAMSTRINGS -> listOf("legsback")
+        Muscle.GLUTES -> listOf("glutes")
+        Muscle.CALVES -> listOf("calves")
+        Muscle.BACK -> listOf("back", "upperback")
+    }
+
+    /** Strongest level per 3D muscle group. */
+    fun bodyLevels(levels: Map<Muscle, Level>): Map<String, Level> {
+        val out = HashMap<String, Level>()
+        for ((m, l) in levels) if (l != Level.NONE) for (g in bodyGroups(m)) if ((out[g]?.ordinal ?: 0) < l.ordinal) out[g] = l
+        return out
+    }
+
     /** Strongest level per picture area. */
     fun areaLevels(levels: Map<Muscle, Level>): Map<String, Level> {
         val out = HashMap<String, Level>()

@@ -167,8 +167,12 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             val window = (view.context as? android.app.Activity)?.window
             val ctl = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
             val before = ctl?.isAppearanceLightStatusBars
+            AccountInitial.workoutOwnsBars = true
             ctl?.isAppearanceLightStatusBars = !workoutDark
-            onDispose { if (before != null) ctl.isAppearanceLightStatusBars = before }
+            onDispose {
+                AccountInitial.workoutOwnsBars = false
+                if (before != null) ctl.isAppearanceLightStatusBars = before
+            }
         }
     }
     val sets by vm.activeSets.collectAsStateWithLifecycle()

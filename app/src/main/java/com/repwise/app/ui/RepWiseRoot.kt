@@ -106,11 +106,19 @@ fun RepWiseRoot(vm: MainViewModel) {
     if (!rootView.isInEditMode) {
         SideEffect {
             val window = (rootView.context as Activity).window
-            WindowCompat.getInsetsController(window, rootView).isAppearanceLightStatusBars = !rootDark
-            WindowCompat.getInsetsController(window, rootView).isAppearanceLightNavigationBars = !rootDark
+            // The live workout sets its own (it can be dark while the app is light).
+            if (!AccountInitial.workoutOwnsBars) {
+                WindowCompat.getInsetsController(window, rootView).isAppearanceLightStatusBars = !rootDark
+                WindowCompat.getInsetsController(window, rootView).isAppearanceLightNavigationBars = !rootDark
+            }
         }
     }
     val load by vm.profile.collectAsStateWithLifecycle()
+    val social by vm.socialProfile.collectAsStateWithLifecycle()
+    // The initial on every screen's top-right button, same as Home.
+    val initial = ((social?.displayName ?: (load as? com.repwise.app.ProfileLoad.Ready)?.profile?.displayName)
+        ?.trim()?.firstOrNull()?.uppercaseChar()?.toString()) ?: "?"
+    SideEffect { AccountInitial.letter = initial }
     val account by vm.account.collectAsStateWithLifecycle()
     val authMessage by vm.authMessage.collectAsStateWithLifecycle()
     val signingIn by vm.signingIn.collectAsStateWithLifecycle()
@@ -314,7 +322,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         vm = vm,
                         onFinished = { nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.HOME.route) },
-                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                        onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                         onMinimize = { if (!nav.popBackStack()) nav.switchTab(Tab.HOME.route) },
                     )
                 }
@@ -345,7 +353,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpen = { nav.navigate(it) },
                         onOpenBody = { nav.navigate(ROUTE_BODY) },
                         onOpenWorkout = { nav.navigate("workout/$it") },
-                        onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                        onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                     )
                 }
             }
@@ -369,7 +377,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onGoToWorkout = goToWorkout,
                     onPro = { nav.navigate(ROUTE_PRO) },
                     onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
-                    onOpenAccount = { nav.navigate(ROUTE_ACCOUNT) },
+                    onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                 )
             }
             composable(ROUTE_HEALTH_CHECK) {

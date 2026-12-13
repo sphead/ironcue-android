@@ -1,5 +1,8 @@
 package com.repwise.app.ui
 
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -163,6 +166,7 @@ private fun NavLine(title: String, sub: String?, locked: Boolean = false, onClic
  * Progress in three tabs: This week (two numbers and the muscles you trained), Lifts (each lift with its trend,
  * then records and badges), and History (by month, with exercise pictures). Same layout as iOS ProgressTabs.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun ProgressHome(
     vm: MainViewModel,
@@ -176,11 +180,11 @@ fun ProgressHome(
     val exercises by vm.exercises.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         ProgressBar(tr("Progress"), onBack = null, onOpenAccount = onOpenAccount)
-        androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             listOf(tr("This week"), tr("Lifts"), tr("History")).forEachIndexed { i, label ->
-                androidx.compose.material3.SegmentedButton(
+                SegmentedButton(
                     selected = tab == i, onClick = { tab = i },
-                    shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 3), icon = {},
+                    shape = SegmentedButtonDefaults.itemShape(i, 3), icon = {},
                 ) { Text(label, maxLines = 1) }
             }
         }

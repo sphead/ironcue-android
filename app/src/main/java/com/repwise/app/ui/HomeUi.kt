@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.shape.CircleShape

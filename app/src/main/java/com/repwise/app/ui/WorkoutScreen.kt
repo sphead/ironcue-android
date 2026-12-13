@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.foundation.layout.offset
 import com.repwise.app.engine.tr
@@ -661,6 +663,11 @@ private fun RestBar(leftMs: Long, totalMs: Long, logged: String? = null, next: S
                     .semantics { contentDescription = tr("Rest, {0} left", fmtDuration(leftMs)) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // Rest ring: drains as the rest runs out.
+                val ring by androidx.compose.animation.core.animateFloatAsState(fraction, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "rest")
+                androidx.compose.material3.CircularProgressIndicator(progress = { ring }, modifier = Modifier.size(28.dp).padding(end = 0.dp),
+                    color = Focus.Accent, trackColor = Focus.Track, strokeWidth = 4.dp)
+                Spacer(Modifier.width(10.dp))
                 Text(tr("Rest"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge)
                 Text(fmtDuration(leftMs), Modifier.weight(1f).padding(start = 12.dp), color = Focus.Accent, style = numberStyle(30))
                 TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) { Text("+30 s", color = Focus.Text) }
@@ -1017,7 +1024,10 @@ private fun FocusCard(
                 colors = ButtonDefaults.buttonColors(containerColor = Focus.Accent, contentColor = Focus.OnAccent),
                 modifier = Modifier.fillMaxWidth().height(58.dp),
             ) {
-                Icon(Icons.Filled.Check, contentDescription = null)
+                // Set done: the check pops when the set is logged.
+                val pop = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+                androidx.compose.runtime.LaunchedEffect(set.completed) { if (set.completed) { pop.snapTo(1.5f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) } }
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value })
                 Text(
                     if (set.completed) tr("SAVE CHANGES") else tr("LOG SET"),
                     style = numberStyle(24),
@@ -1072,8 +1082,14 @@ internal fun Stepper(
         Text(label, color = Focus.Muted, style = MaterialTheme.typography.labelSmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             RoundButton("−", minusLabel, onMinus)
+            // Weight changed: the old number rolls to the new one.
+            androidx.compose.animation.AnimatedContent(value, transitionSpec = {
+                val up = (targetState.replace(',', '.').toDoubleOrNull() ?: 0.0) >= (initialState.replace(',', '.').toDoubleOrNull() ?: 0.0)
+                (androidx.compose.animation.slideInVertically { if (up) it else -it } + androidx.compose.animation.fadeIn()) togetherWith
+                    (androidx.compose.animation.slideOutVertically { if (up) -it else it } + androidx.compose.animation.fadeOut())
+            }, label = "roll") { shownValue ->
             Text(
-                value,
+                shownValue,
                 color = Focus.Text,
                 style = numberStyle(38),
                 modifier = Modifier
@@ -1082,6 +1098,7 @@ internal fun Stepper(
                     .padding(horizontal = 2.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            }
             RoundButton("+", plusLabel, onPlus)
         }
     }

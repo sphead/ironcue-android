@@ -398,8 +398,10 @@ fun TrainScreen(
 
 @Composable
 private fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-        modifier = modifier.heightIn(min = 112.dp).semantics(mergeDescendants = true) {}) {
+        interactionSource = press,
+        modifier = modifier.squish(press).heightIn(min = 112.dp).semantics(mergeDescendants = true) {}) {
         Column(Modifier.padding(14.dp)) {
             // Tile icons, option C: large, in your accent colour, no chip.
             Icon(icon, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(32.dp))

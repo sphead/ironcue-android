@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import com.repwise.app.engine.tr
 
 import android.app.Activity
@@ -259,7 +260,13 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                                     Box(Modifier.size(24.dp).border(2.dp, c, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                                         Text(AccountInitial.letter, color = c, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1)
                                     }
-                                } else Icon(tab.icon, contentDescription = null)
+                                } else {
+                                    // Tab switch: the icon gives a small bounce when chosen.
+                                    val sel = route == tab.route
+                                    val b = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+                                    androidx.compose.runtime.LaunchedEffect(sel) { if (sel) { b.snapTo(0.8f); b.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 600f)) } }
+                                    Icon(tab.icon, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = b.value; scaleY = b.value; translationY = (1 - b.value) * 20f })
+                                }
                             },
                             label = { Text(tab.label) },
                             colors = if (focusMode) {

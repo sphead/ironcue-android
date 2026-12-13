@@ -927,6 +927,10 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
                 color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
             Box(Modifier.size(150.dp).semantics { contentDescription = tr("{0} of {1} sessions together this week", p.total, p.weeklyGoal) }, contentAlignment = Alignment.Center) {
                 val track = Brand.Line
+                // Crew ring: each person's part sweeps in when the page opens.
+                val off = motionOff()
+                val sweep = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (off) 1f else 0f) }
+                androidx.compose.runtime.LaunchedEffect(Unit) { if (!off) sweep.animateTo(1f, androidx.compose.animation.core.tween(1200, delayMillis = 150)) }
                 androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(7.dp)) {
                     val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     drawArc(track, 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx()))
@@ -936,7 +940,7 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
                         val n = (p.perMember[m.id] ?: 0).toFloat()
                         if (n > 0 && start < 1f) {
                             val end = minOf(1f, start + n / goal)
-                            drawArc(crewColor(i), -90f + start * 360f, (end - start) * 360f, false, style = stroke)
+                            drawArc(crewColor(i), -90f + start * 360f, ((end - start) * 360f).coerceAtMost(maxOf(0f, sweep.value * 360f - start * 360f)), false, style = stroke)
                             start = end
                         }
                     }
@@ -962,7 +966,7 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroChip("🔥 ${p.streakWeeks}", if (p.streakWeeks == 0) tr("weeks in a row · hit {0} to start", p.weeklyGoal) else tr("weeks in a row"), Modifier.weight(1f))
+                HeroChip("${p.streakWeeks}", flame = p.streakWeeks, label = if (p.streakWeeks == 0) tr("weeks in a row · hit {0} to start", p.weeklyGoal) else tr("weeks in a row"), modifier = Modifier.weight(1f))
                 HeroChip("${p.monthTotal}/${p.monthTarget}", tr("{0} challenge", java.time.YearMonth.now().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())), Modifier.weight(1f))
             }
             if (p.weekDone) {
@@ -982,10 +986,14 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
 }
 
 @Composable
-private fun HeroChip(value: String, label: String, modifier: Modifier) {
+private fun HeroChip(value: String, label: String, modifier: Modifier, flame: Int? = null) {
     Surface(shape = RoundedCornerShape(14.dp), color = Brand.BlueSoft, modifier = modifier) {
         Column(Modifier.padding(10.dp)) {
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Streak flame: a little bigger for every week in a row.
+                if (flame != null) StreakFlame(flame)
+                Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
             Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk, maxLines = 2)
         }
     }

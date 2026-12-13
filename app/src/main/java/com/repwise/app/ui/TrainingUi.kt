@@ -12,6 +12,13 @@ import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
@@ -274,11 +281,22 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: (
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${c.share.title} · ${c.share.subtitle}", style = MaterialTheme.typography.titleSmall)
+                // Summary count-up: the totals count up from zero.
+                c.facts?.takeIf { it.sets > 0 }?.let { f ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (f.volumeKg > 0) SummaryStat(com.repwise.app.engine.Units.toDisplay(f.volumeKg), tr("{0} lifted", com.repwise.app.engine.Units.label), Modifier.weight(1f))
+                        SummaryStat(f.sets.toDouble(), tr("sets"), Modifier.weight(1f))
+                    }
+                }
+                // Muscle reveal: what you just trained colours in from the bottom up.
+                c.facts?.muscleSets?.takeIf { it.isNotEmpty() }?.let { ms ->
+                    MuscleReveal(ms.associate { it.first to com.repwise.app.engine.MuscleWeek.Level.DONE })
+                }
                 c.story.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 c.facts?.let { f -> LevelCard(f.levelAfter, gained = f.xpGained) }
                 c.badges.forEach { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HexMedal(b.def.medal(), b.def.tier, true, 52.dp)
+                        Box(Modifier.dropIn()) { HexMedal(b.def.medal(), b.def.tier, true, 52.dp) }
                         Column(Modifier.weight(1f)) {
                             Text(b.def.title(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                             Text(b.def.description(), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -288,7 +306,10 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, onDismiss: (
                         }
                     }
                 }
-                c.records.forEach { Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
+                c.records.forEach {
+                    Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.dropIn().clip(RoundedCornerShape(12.dp)).background(Brand.BlueSoft).padding(horizontal = 12.dp, vertical = 8.dp))
+                }
                 Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.OutlinedButton(onClick = { shareWorkout(context, c.share.copy(lines = (c.story + c.share.lines).take(6))) }) { Text(tr("Share image")) }
@@ -375,5 +396,33 @@ fun shareWorkout(context: Context, s: ShareSummary) {
 fun ProBadge(modifier: Modifier = Modifier) {
     Surface(shape = CircleShape, color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = modifier) {
         Text("PRO", color = Brand.BlueInk, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+    }
+}
+
+
+@androidx.compose.runtime.Composable
+private fun SummaryStat(v: Double, label: String, modifier: Modifier) {
+    val shown = countUp(v.toFloat())
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Brand.BlueSoft.copy(alpha = 0.5f)).padding(12.dp)) {
+        Text(String.format(java.util.Locale.US, "%,d", Math.round(shown)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+    }
+}
+
+/** Muscle reveal after a workout: the muscles you just trained colour in from the bottom up (front and back). */
+@androidx.compose.runtime.Composable
+private fun MuscleReveal(levels: Map<com.repwise.app.model.Muscle, com.repwise.app.engine.MuscleWeek.Level>) {
+    val off = motionOff()
+    val p = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (off) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (!off) { kotlinx.coroutines.delay(300); p.animateTo(1f, androidx.compose.animation.core.tween(1100)) } }
+    Row(Modifier.fillMaxWidth().height(200.dp)) {
+        listOf(false, true).forEach { back ->
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                MuscleWeekPicture(emptyMap(), back, Modifier.fillMaxSize())
+                MuscleWeekPicture(levels, back, Modifier.fillMaxSize().drawWithContent {
+                    clipRect(top = size.height * (1 - p.value)) { this@drawWithContent.drawContent() }
+                })
+            }
+        }
     }
 }

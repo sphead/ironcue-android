@@ -443,7 +443,11 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                                             ),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        PersonAvatar(f.name, 40)
+                                        // Live dot: pulses next to friends training right now.
+                                        Box {
+                                            PersonAvatar(f.name, 40)
+                                            if (f.live != null) LiveDot(11.dp, Modifier.align(Alignment.BottomEnd))
+                                        }
                                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                             Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             val live = f.live

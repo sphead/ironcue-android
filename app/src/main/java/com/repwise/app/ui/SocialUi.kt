@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -835,22 +836,37 @@ private fun ReactionRow(p: IroncueApi.Post, vm: MainViewModel, onComments: () ->
     val scope = rememberCoroutineScope()
     val mine = remember(p.id, p.myReactions) { mutableStateMapOf<String, Boolean>().apply { IroncueApi.REACTIONS.forEach { (k, _) -> put(k, k in p.myReactions) } } }
     val counts = remember(p.id, p.reactions) { mutableStateMapOf<String, Int>().apply { putAll(p.reactions) } }
+    // Reactions: the one you tap pops, and a copy floats up.
+    val bumps = remember(p.id) { mutableStateMapOf<String, Int>() }
+    val off = motionOff()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         IroncueApi.REACTIONS.forEach { (k, emoji) ->
             val on = mine[k] == true
+            val pop = remember(p.id, k) { androidx.compose.animation.core.Animatable(1f) }
+            val fly = remember(p.id, k) { androidx.compose.animation.core.Animatable(1f) }
+            androidx.compose.runtime.LaunchedEffect(bumps[k]) {
+                if ((bumps[k] ?: 0) == 0) return@LaunchedEffect
+                launch { pop.snapTo(1.3f); pop.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.4f)) }
+                fly.snapTo(0f); fly.animateTo(1f, androidx.compose.animation.core.tween(900))
+            }
+            Box {
             Surface(
                 onClick = {
                     if (p.mine) return@Surface
                     val next = !on
+                    if (next && !off) bumps[k] = (bumps[k] ?: 0) + 1
                     mine[k] = next; counts[k] = ((counts[k] ?: 0) + if (next) 1 else -1).coerceAtLeast(0)
                     scope.launch { vm.withAccount { IroncueApi.react(it, p.id, k, next) } }
                 },
                 enabled = !p.mine,
                 shape = RoundedCornerShape(50), color = if (on) Brand.BlueSoft else Color.Transparent,
                 border = BorderStroke(1.dp, if (on) Brand.BlueBorder else Brand.Line),
-                modifier = Modifier.heightIn(min = 36.dp).semantics { contentDescription = tr("{0} reactions: {1}", emoji, counts[k] ?: 0) },
+                modifier = Modifier.heightIn(min = 36.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                    .semantics { contentDescription = tr("{0} reactions: {1}", emoji, counts[k] ?: 0) },
             ) {
                 Text("$emoji ${counts[k] ?: 0}", Modifier.padding(horizontal = 12.dp, vertical = 7.dp), fontWeight = FontWeight.Bold)
+            }
+            if (fly.value < 1f) Text(emoji, Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = -48.dp.toPx() * fly.value; alpha = 1 - fly.value })
             }
         }
         Spacer(Modifier.weight(1f))

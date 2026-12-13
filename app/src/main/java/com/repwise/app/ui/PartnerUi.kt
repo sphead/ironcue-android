@@ -85,6 +85,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 /** Everyone else in the live session (crew mates, plus anyone who has sent something), with where they are. */
 fun crewLive(live: LiveState, crew: IroncueApi.Crew?, me: String?, now: Long = System.currentTimeMillis()): List<Pair<LiveProgress, Boolean>> {
@@ -389,6 +393,10 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
     LaunchedEffect(Unit) { vm.refreshPartner() }
     var confirmLeave by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<IroncueApi.Member?>(null) }
+    // The crew page has two sub-pages: Manage crew and Plan together.
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("main") }
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
+    androidx.activity.compose.BackHandler(enabled = page != "main") { page = "main" }
     ps.crew?.takeIf { ps.justJoined }?.let { c ->
         CrewWelcomeDialog(
             crew = c, myId = ps.myId, share = ps.shareSummaries,
@@ -416,32 +424,55 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                     ps.pendingCode?.let { Text(tr("Sign in to join the crew you were invited to."), color = Brand.BlueInk, style = MaterialTheme.typography.bodySmall) }
                 }
                 else -> {
-                    FriendsNowCard(vm, onOpen = { vm.showFriends(true) })
+                    if (crew == null || fs.trainingNow.isNotEmpty()) FriendsNowCard(vm, onOpen = { vm.showFriends(true) })
                     ps.pendingCode?.let { code -> PendingJoinCard(vm, code, ps.busy, inCrew = crew != null) }
                     if (crew == null) {
                         StartCard(vm, ps, pro, onPro)
-                    } else {
+                    } else if (page == "manage") {
+                        SubPageTitle(tr("Manage crew")) { page = "main" }
                         MembersCard(ps, crew, pro, onPro, onRemove = { removing = it }, onInvite = { vm.createCrewInvite() })
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                            androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
-                        }
                         if (ps.invite != null && ps.hasRoom) InviteCard(ps.invite!!, onNewLink = { vm.createCrewInvite(fresh = true) }, busy = ps.busy)
-                        // ---- train together
-                        JoinLiveCard(vm, onJoined = onGoToWorkout)
-                        if (live == null && ps.liveAvailable == null) {
-                            Card {
-                                Text(tr("Train together"), style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    if (active != null) tr("Your crew can join your session: each of you does your own workout, or they can do yours. You'll see each other's sets live.")
-                                    else tr("Starts today's workout and invites your crew. Each of you does your own workout with your own weights, and you see each other's sets live."),
-                                    color = Brand.Muted, style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Button(onClick = { vm.startTrainTogether(onGoToWorkout) }, enabled = !ps.busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                    Text(tr("Start training together"))
+                        Card {
+                            Text(tr("Together"), style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("Weekly goal"), style = MaterialTheme.typography.bodyLarge)
+                                    Text(tr("{0} sessions a week together", crew.weeklyGoal), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                                 }
+                                OutlinedButton(onClick = { vm.setCrewGoal(crew.weeklyGoal - 1) }, enabled = crew.weeklyGoal > 1, modifier = Modifier.size(44.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("−") }
+                                Spacer(Modifier.width(8.dp))
+                                OutlinedButton(onClick = { vm.setCrewGoal(crew.weeklyGoal + 1) }, enabled = crew.weeklyGoal < 42, modifier = Modifier.size(44.dp),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("+") }
                             }
-                        } else if (live != null && active == null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                                androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
+                            }
+                            Row(Modifier.fillMaxWidth().clickable { page = "plan" }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("Plan together"), style = MaterialTheme.typography.bodyLarge)
+                                    Text(com.repwise.app.engine.ProgramCatalog.byId(crew.program?.id)?.name ?: tr("None yet"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                        FriendsNowCard(vm, onOpen = { vm.showFriends(true) })
+                        Card {
+                            Text(tr("Leave"), style = MaterialTheme.typography.titleMedium)
+                            Column(Modifier.fillMaxWidth().clickable { confirmLeave = true }.heightIn(min = 44.dp)) {
+                                Text(if (crew.members.size <= 2) tr("Unlink {0}", crew.othersLabel(ps.myId)) else tr("Leave the crew"), color = Brand.Down, style = MaterialTheme.typography.bodyLarge)
+                                Text(tr("Everyone keeps their own workouts"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else if (page == "plan") {
+                        SubPageTitle(tr("Plan together")) { page = "main" }
+                        CrewProgramCard(vm, crew, ps.myId, ps.busy, onOpenPrograms)
+                    } else {
+                        CrewTitleRow(crew, ps.myId) { page = "manage" }
+                        // Only while someone in the crew is training (starting a session is on Home).
+                        JoinLiveCard(vm, onJoined = onGoToWorkout)
+                        if (live != null && active == null) {
                             // In a session without a workout (it was discarded or finished): leave, so a new one can start.
                             Card {
                                 Text(tr("You're still in the train-together session, but your workout has ended."), style = MaterialTheme.typography.titleMedium)
@@ -453,18 +484,26 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                                 Button(onClick = onGoToWorkout, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(tr("Back to the workout")) }
                             }
                         }
-                        GoalCard(vm, crew, ps.myId, ps.feed)
+                        val mine by vm.programView.collectAsStateWithLifecycle()
+                        CrewHeroCard(crew, ps.myId, ps.feed, next = mine?.progress?.day?.title)
+                        CrewPlanRow(crew, mine) { page = "plan" }
                         LeaderboardCard(vm, crew, ps.myId, ps.scores)
-                        CrewProgramCard(vm, crew, ps.myId, ps.busy, onOpenPrograms)
                         if (crew.sync != null && crew.program == null) SyncCard(vm, crew, ps.myId, ps.busy)
-                        // ---- everyone's recent workouts
-                        val others = ps.feed.filter { it.userId != ps.myId }.take(12)
                         Card {
-                            Text(tr("Recent workouts"), style = MaterialTheme.typography.titleMedium)
-                            if (others.isEmpty()) Text(tr("Nothing yet. Workouts show here once they finish one."), color = Brand.Muted)
-                            others.forEach { item -> FeedRow(item, crew.members.firstOrNull { it.id == item.userId }?.name) }
+                            Text(tr("Recent"), style = MaterialTheme.typography.titleMedium)
+                            val items = ps.feed.take(8)
+                            if (items.isEmpty()) Text(tr("Nothing yet. Workouts show here once they finish one."), color = Brand.Muted)
+                            items.forEach { item -> CrewRecentRow(item, crew, ps.myId) }
                         }
-                        TextButton(onClick = { confirmLeave = true }) { Text(if (crew.members.size <= 2) tr("Unlink {0}", crew.othersLabel(ps.myId)) else tr("Leave the crew"), color = Brand.Down) }
+                        Surface(onClick = { page = "manage" }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("Manage crew"), style = MaterialTheme.typography.titleSmall)
+                                    Text(tr("Members, invite, sharing, weekly goal"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
                     }
                 }
             }
@@ -663,8 +702,7 @@ private fun MembersCard(
 ) {
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (crew.members.size <= 2) tr("Your training partner") else tr("Your crew"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text(tr("{0} of {1}", crew.members.size, crew.maxMembers), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+            Text(tr("Members · {0} of {1}", crew.members.size, crew.maxMembers), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         }
         crew.members.forEach { m ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -690,61 +728,6 @@ private fun MembersCard(
 private fun Avatar(name: String) {
     Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
-    }
-}
-
-@Composable
-private fun GoalCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, feed: List<IroncueApi.FeedItem>) {
-    val p = remember(feed, crew) {
-        CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
-    }
-    Card {
-        Text(tr("Weekly goal"), style = MaterialTheme.typography.titleMedium)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("{0} sessions a week together", p.weeklyGoal), modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { vm.setCrewGoal(p.weeklyGoal - 1) }, enabled = p.weeklyGoal > 1, modifier = Modifier.size(44.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("−") }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { vm.setCrewGoal(p.weeklyGoal + 1) }, enabled = p.weeklyGoal < 42, modifier = Modifier.size(44.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("+") }
-        }
-        LinearProgressIndicator(progress = { (p.total.toFloat() / p.weeklyGoal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)))
-        Text(
-            if (p.weekDone) tr("Goal reached this week: {0} of {1}!", p.total, p.weeklyGoal) else tr("This week: {0} of {1}", p.total, p.weeklyGoal),
-            color = if (p.weekDone) Brand.Up else Brand.Muted, style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            crew.members.joinToString(" · ") { m -> "${if (m.id == myId) tr("you") else m.name} ${p.perMember[m.id] ?: 0}" },
-            color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
-        )
-        if (p.sharedDays > 0) Text(tr("Trained on the same day {0} times this week", p.sharedDays), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("🔥 ${p.streakWeeks}", tr("week streak"), Modifier.weight(1f))
-            Stat("${p.monthTotal}/${p.monthTarget}", tr("monthly challenge"), Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Stat(value: String, label: String, modifier: Modifier) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Brand.BlueSoft, modifier = modifier) {
-        Column(Modifier.padding(12.dp)) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = Brand.BlueInk)
-            Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-        }
-    }
-}
-
-@Composable
-private fun FeedRow(item: IroncueApi.FeedItem, who: String?) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val title = if (item.cardio) (if (item.sport == "ride") tr("Ride") else tr("Run")) else item.title.ifBlank { tr("Workout") }
-        Text(listOfNotNull(who, title, shortDate(item.startedAt)).joinToString(" · "), style = MaterialTheme.typography.titleSmall)
-        if (item.cardio) {
-            Text(listOfNotNull(tr("{0} min", item.minutes), item.distanceKm?.let { Units.distance(it) }).joinToString(" · "), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-        } else Text(tr("{0} min · {1} sets", item.minutes, item.sets), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-        item.exercises.take(4).forEach { e -> Text("${tr(e.name)} · ${e.best}", style = MaterialTheme.typography.bodySmall) }
-        item.records.take(3).forEach { r -> Text("🏆 $r", color = Brand.Up, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -827,41 +810,34 @@ private fun defaultDays(perWeek: Int): Set<java.time.DayOfWeek> = when (perWeek.
     else -> WEEK.take(perWeek).toSet()
 }
 
-/** Fair fight for the crew: everyone against their own past, ranked. */
+/** Fair fight for the crew: everyone against their own past, ranked. Bars grow from the middle: right = better. */
 @Composable
 private fun LeaderboardCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, scores: List<IroncueApi.Score>) {
     val mineLocal by vm.myFairScore.collectAsStateWithLifecycle()
+    var showHow by remember { mutableStateOf(false) }
     val month = java.time.YearMonth.now()
     fun scoreOf(id: String, period: String): FairScore? =
         (if (id == myId && period == month.toString()) mineLocal else null)
             ?: scores.firstOrNull { it.userId == id && it.period == period }?.let { FairScore(it.pct, it.lifts, it.sessions) }
-    val ranked = FairFight.ranking(crew.members.map { it to scoreOf(it.id, month.toString()) })
+    val order = crewOrder(crew, myId)
+    val ranked = FairFight.ranking(order.map { it to scoreOf(it.id, month.toString()) })
     val monthName = month.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    val last = month.minusMonths(1)
+    val lastName = last.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    val lastWinner = FairFight.ranking(order.map { it to scoreOf(it.id, last.toString()) }).firstOrNull()?.takeIf { it.second?.pct != null }?.first
     Card {
-        Text(tr("Fair fight · {0}", monthName), style = MaterialTheme.typography.titleMedium)
-        Text(tr("Who improved most on their own lifts this month: not who lifts most."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-        ranked.forEachIndexed { i, (m, sc) ->
-            FairRow(if (sc?.pct != null) "${i + 1}. ${if (m.id == myId) tr("You") else m.name}" else if (m.id == myId) tr("You") else m.name, sc, if (m.id == myId) Brand.Blue else Brand.Up)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Fair fight · {0}", monthName), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            androidx.compose.material3.IconButton(onClick = { showHow = !showHow }) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Info, contentDescription = tr("How it works"), tint = Brand.Muted)
+            }
         }
-        val leader = ranked.firstOrNull()?.takeIf { it.second?.pct != null }
         Text(
-            when {
-                leader == null -> tr("Not enough training yet this month to compare. Keep logging.")
-                leader.first.id == myId -> tr("You're ahead this month. 💪")
-                else -> tr("{0} is ahead this month. Your move!", leader.first.name)
-            },
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            tr("Who improved most on their own lifts.") + (lastWinner?.let { " " + if (it.id == myId) tr("{0}: you won 🏆", lastName) else tr("{0}: {1} won", lastName, firstName(it.name)) } ?: ""),
+            color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
         )
-        val last = month.minusMonths(1).toString()
-        val lastWinner = FairFight.ranking(crew.members.map { it to scoreOf(it.id, last) }).firstOrNull()?.takeIf { it.second?.pct != null }
-        if (lastWinner != null) {
-            val lastName = month.minusMonths(1).month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
-            Text(
-                if (lastWinner.first.id == myId) tr("{0}: you won.", lastName) else tr("{0}: {1} won.", lastName, lastWinner.first.name),
-                color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Text(
+        ranked.forEach { (m, sc) -> FairRow(m, sc, crewColor(order.indexOfFirst { it.id == m.id }.coerceAtLeast(0)), m.id == myId) }
+        if (showHow) Text(
             tr("How it works: for each lift you did both this month and in the 12 weeks before, your best set this month is compared with your best before. Your score is the average change. One lift can count for at most ±50%."),
             color = Brand.Muted, style = MaterialTheme.typography.bodySmall,
         )
@@ -869,21 +845,214 @@ private fun LeaderboardCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: Stri
 }
 
 @Composable
-private fun FairRow(name: String, score: FairScore?, color: Color) {
+private fun FairRow(m: IroncueApi.Member, score: FairScore?, color: Color, me: Boolean) {
     val pct = score?.pct
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                if (pct == null) "—" else (if (pct > 0) "+" else "") + "%.1f%%".format(Locale.getDefault(), pct),
-                style = MaterialTheme.typography.titleMedium, color = if (pct == null) Brand.Muted else color,
-            )
+    val name = if (me) tr("You") else firstName(m.name)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        CrewAvatar(name, color, 26)
+        if (pct == null) {
+            Text(if (me) tr("One more workout to get your score") else tr("{0} needs one more workout to get a score", name),
+                color = Brand.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        } else {
+            val good = pct >= 0
+            androidx.compose.foundation.Canvas(Modifier.weight(1f).height(16.dp)) {
+                val mid = size.width / 2
+                val h = 10.dp.toPx(); val top = (size.height - h) / 2
+                drawRoundRect(Brand.Line, topLeft = androidx.compose.ui.geometry.Offset(0f, top), size = androidx.compose.ui.geometry.Size(size.width, h),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+                val w = maxOf(6.dp.toPx(), mid * (minOf(kotlin.math.abs(pct), 20.0) / 20.0).toFloat())
+                drawRoundRect(if (good) Brand.Up else Brand.Down, topLeft = androidx.compose.ui.geometry.Offset(if (good) mid else mid - w, top),
+                    size = androidx.compose.ui.geometry.Size(w, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(h / 2))
+                drawRect(Brand.Muted.copy(alpha = 0.5f), topLeft = androidx.compose.ui.geometry.Offset(mid - 1f, 0f), size = androidx.compose.ui.geometry.Size(2f, size.height))
+            }
+            Text((if (pct > 0) "+" else "") + "%.1f%%".format(Locale.getDefault(), pct), color = if (good) Brand.Up else Brand.Down,
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.width(64.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
-        LinearProgressIndicator(
-            progress = { ((pct ?: 0.0) / 20.0).toFloat().coerceIn(0f, 1f) },
-            color = color, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-        )
-        if (score != null) Text(tr("{0} lifts compared · {1} workouts", score.lifts, score.sessions), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+// ------------------------------------------------------------------ crew page (V1)
+
+/** Me first in blue, then the others in their own colours. */
+private val CREW_COLORS = listOf(Color(0xFF2563EB), Color(0xFFEC4899), Color(0xFF14B8A6), Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFF22C55E))
+private fun crewColor(i: Int) = CREW_COLORS[i % CREW_COLORS.size]
+/** Members with me first (the order used for colours everywhere on the page). */
+private fun crewOrder(crew: IroncueApi.Crew, myId: String?) = crew.members.filter { it.id == myId } + crew.members.filter { it.id != myId }
+private fun firstName(name: String) = name.trim().substringBefore(' ').ifBlank { name }
+
+@Composable
+private fun CrewAvatar(name: String, color: Color, size: Int = 40) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(Brand.Page).padding(2.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = (size * 0.42).sp)
+    }
+}
+
+@Composable
+private fun SubPageTitle(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.IconButton(onClick = onBack) {
+            Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back"))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** "You and Priya" with a gear for Manage crew. */
+@Composable
+private fun CrewTitleRow(crew: IroncueApi.Crew, myId: String?, onManage: () -> Unit) {
+    val others = crewOrder(crew, myId).drop(1).map { firstName(it.name) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(if (others.size == 1) tr("You and {0}", others[0]) else tr("Your crew"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(tr("Crew of {0} · since {1}", crew.members.size, DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).format(Instant.ofEpochMilli(crew.createdAt).atZone(ZoneId.systemDefault()))),
+                color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Surface(onClick = onManage, shape = CircleShape, color = Brand.Card, modifier = Modifier.size(44.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Settings, contentDescription = tr("Manage crew"), tint = Brand.Muted)
+            }
+        }
+    }
+}
+
+/** This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge. */
+@Composable
+private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<IroncueApi.FeedItem>, next: String?) {
+    val p = remember(feed, crew) {
+        CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
+    }
+    val order = crewOrder(crew, myId)
+    Card {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) { order.take(5).forEachIndexed { i, m -> CrewAvatar(m.name, crewColor(i)) } }
+            Text(order.joinToString(" · ") { m -> "${if (m.id == myId) tr("You") else firstName(m.name)} ${p.perMember[m.id] ?: 0}" },
+                color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+            Box(Modifier.size(150.dp).semantics { contentDescription = tr("{0} of {1} sessions together this week", p.total, p.weeklyGoal) }, contentAlignment = Alignment.Center) {
+                val track = Brand.Line
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(7.dp)) {
+                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawArc(track, 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx()))
+                    val goal = maxOf(p.weeklyGoal, 1).toFloat()
+                    var start = 0f
+                    order.forEachIndexed { i, m ->
+                        val n = (p.perMember[m.id] ?: 0).toFloat()
+                        if (n > 0 && start < 1f) {
+                            val end = minOf(1f, start + n / goal)
+                            drawArc(crewColor(i), -90f + start * 360f, (end - start) * 360f, false, style = stroke)
+                            start = end
+                        }
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${p.total}/${p.weeklyGoal}", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(tr("sessions this week"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            // Monday to Sunday: a dot per person who trained.
+            val days = java.time.DayOfWeek.entries
+            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = tr("Days trained this week") }) {
+                days.forEachIndexed { i, d ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(d.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()).uppercase(), style = MaterialTheme.typography.labelSmall,
+                            color = if (i == p.todayIndex) MaterialTheme.colorScheme.onSurface else Brand.Muted)
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val who = p.days.getOrNull(i).orEmpty()
+                            if (who.isEmpty()) Box(Modifier.size(8.dp).clip(CircleShape).background(Brand.Line))
+                            who.forEach { id -> Box(Modifier.size(8.dp).clip(CircleShape).background(crewColor(order.indexOfFirst { it.id == id }.coerceAtLeast(0)))) }
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HeroChip("🔥 ${p.streakWeeks}", if (p.streakWeeks == 0) tr("weeks in a row · hit {0} to start", p.weeklyGoal) else tr("weeks in a row"), Modifier.weight(1f))
+                HeroChip("${p.monthTotal}/${p.monthTarget}", tr("{0} challenge", java.time.YearMonth.now().month.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())), Modifier.weight(1f))
+            }
+            if (p.weekDone) {
+                Text(tr("Goal reached this week: {0} of {1}!", p.total, p.weeklyGoal), color = Brand.Up, style = MaterialTheme.typography.titleSmall)
+            } else {
+                val left = p.weeklyGoal - p.total
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(if (left == 1) tr("1 more to hit your goal.") else tr("{0} more to hit your goal.", left)) }
+                        next?.let { withStyle(androidx.compose.ui.text.SpanStyle(color = Brand.Muted)) { append(" " + tr("Next for you: {0}", it)) } }
+                    },
+                    style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroChip(value: String, label: String, modifier: Modifier) {
+    Surface(shape = RoundedCornerShape(14.dp), color = Brand.BlueSoft, modifier = modifier) {
+        Column(Modifier.padding(10.dp)) {
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk, maxLines = 2)
+        }
+    }
+}
+
+/** Slim plan card: the program you follow together, or an invitation to pick one. */
+@Composable
+private fun CrewPlanRow(crew: IroncueApi.Crew, mine: com.repwise.app.ProgramView?, onOpen: () -> Unit) {
+    val program = com.repwise.app.engine.ProgramCatalog.byId(crew.program?.id)
+    Surface(onClick = onOpen, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.CalendarMonth, contentDescription = null, tint = Brand.BlueInk)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(tr("YOUR PLAN TOGETHER"), style = MaterialTheme.typography.labelSmall, color = Brand.BlueInk, fontWeight = FontWeight.Bold)
+                if (program != null) {
+                    Text(program.name, style = MaterialTheme.typography.titleSmall)
+                    val pr = mine?.takeIf { it.program.id == program.id && it.active.together }?.progress
+                    if (pr != null) Text(pr.weeks?.let { tr("Week {0} of {1} · next: {2}", pr.week, it, pr.day.title) } ?: tr("Next: {0}", pr.day.title),
+                        color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                    else Text(tr("Tap to join in"), color = Brand.Link, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(tr("Pick a plan together"), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("Same exercises, each with your own weights"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+/** "Priya · Pull · your workout · Mon"; tap to see the exercises. */
+@Composable
+private fun CrewRecentRow(item: IroncueApi.FeedItem, crew: IroncueApi.Crew, myId: String?) {
+    var open by remember { mutableStateOf(false) }
+    val order = crewOrder(crew, myId)
+    val i = order.indexOfFirst { it.id == item.userId }.coerceAtLeast(0)
+    val who = if (item.userId == myId) tr("You") else firstName(order.firstOrNull { it.id == item.userId }?.name ?: "")
+    val me = crew.members.firstOrNull { it.id == myId }?.name.orEmpty()
+    val raw = if (item.cardio) (if (item.sport == "ride") tr("Ride") else tr("Run")) else item.title.ifBlank { tr("Workout") }
+    // A session someone did with your exercises is titled with your name: say "your workout".
+    val title = if (me.isNotBlank() && item.userId != myId && raw.startsWith(me)) tr("your workout") else raw
+    Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CrewAvatar(who, crewColor(i), 28)
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(who) }
+                    append(" · $title")
+                },
+                style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            Text(DateTimeFormatter.ofPattern("EEE", Locale.getDefault()).format(Instant.ofEpochMilli(item.startedAt).atZone(ZoneId.systemDefault())),
+                color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+        }
+        if (open) Column(Modifier.padding(start = 38.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (item.cardio) {
+                Text(listOfNotNull(tr("{0} min", item.minutes), item.distanceKm?.let { Units.distance(it) }).joinToString(" · "), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(tr("{0} min · {1} sets", item.minutes, item.sets), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                item.exercises.take(6).forEach { e -> Text("${tr(e.name)} · ${e.best}", style = MaterialTheme.typography.bodySmall) }
+                item.records.take(3).forEach { r -> Text("🏆 $r", color = Brand.Up, style = MaterialTheme.typography.bodySmall) }
+            }
+        }
     }
 }
 

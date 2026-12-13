@@ -68,6 +68,8 @@ class CrewGoalsTest {
         org.junit.Assert.assertEquals(1, p.sharedDays)        // Monday: a and b
         org.junit.Assert.assertEquals(6, p.monthTotal)
         org.junit.Assert.assertEquals(18, p.monthTarget)      // ceil(4 × 30 / 7)
+        org.junit.Assert.assertEquals(listOf(listOf("a", "b"), listOf("c"), emptyList(), listOf("a"), emptyList(), emptyList(), emptyList()), p.days)
+        org.junit.Assert.assertEquals(4, p.todayIndex)
     }
 
     @org.junit.Test

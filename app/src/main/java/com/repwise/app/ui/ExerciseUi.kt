@@ -176,7 +176,7 @@ private fun Modifier.clickableMin(onClick: () -> Unit) = this.clickable(onClick 
 
 // ---------------------------------------------------------------- exercise page
 
-private enum class Jump(val en: String) { NEXT("Next"), PROGRESS("Progress"), RECORDS("Records"), HISTORY("History"), HOWTO("How to") }
+private enum class Jump(val en: String) { HOWTO("How to"), NEXT("Next"), PROGRESS("Progress"), RECORDS("Records"), HISTORY("History") }
 
 /**
  * Everything about one exercise on one scrolling page, with jump buttons: the coach's next weight and why, progress
@@ -200,7 +200,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     val scope = rememberCoroutineScope()
     val perHand = exercise.equipType == com.repwise.app.model.EquipType.DUMBBELL
     // Where each section starts in the list (for the jump buttons).
-    val jumpIndex = mapOf(Jump.NEXT to 1, Jump.PROGRESS to 2, Jump.RECORDS to 3, Jump.HISTORY to 4, Jump.HOWTO to 5 + minOf(st.sessions.size, 50) + (if (st.sessions.isEmpty()) 1 else 0))
+    val jumpIndex = mapOf(Jump.HOWTO to 1, Jump.NEXT to 2, Jump.PROGRESS to 3, Jump.RECORDS to 4, Jump.HISTORY to 5)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
@@ -239,6 +239,35 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     item(key = "top") { Spacer(Modifier.height(0.dp)) }
+
+                    // ---- how to: first, it's what people open this page for
+                    item(key = "howto") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Caps(tr("How to"))
+                            ExercisePoses(exercise.name)
+                            if (how == null) {
+                                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."), style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                (listOf(how.setup) + how.cues).forEachIndexed { i, step ->
+                                    Row {
+                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Blue, modifier = Modifier.width(26.dp))
+                                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+                                    }
+                                }
+                                Text(tr("Avoid: {0}", how.mistake), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                            }
+                            if (perHand) Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft) {
+                                Text(
+                                    tr("Log it: the weight of one dumbbell. Two 35s = 35."),
+                                    style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk, modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                )
+                            }
+                            Text(
+                                tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
+                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                            )
+                        }
+                    }
 
                     // ---- coach's next
                     item(key = "next") {
@@ -370,34 +399,6 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                         Text(tr("Every workout you do it in shows here."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
                     }
 
-                    // ---- how to
-                    item(key = "howto") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Caps(tr("How to"))
-                            ExercisePoses(exercise.name)
-                            if (how == null) {
-                                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."), style = MaterialTheme.typography.bodyMedium)
-                            } else {
-                                (listOf(how.setup) + how.cues).forEachIndexed { i, step ->
-                                    Row {
-                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Blue, modifier = Modifier.width(26.dp))
-                                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
-                                    }
-                                }
-                                Text(tr("Avoid: {0}", how.mistake), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-                            }
-                            if (perHand) Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft) {
-                                Text(
-                                    tr("Log it: the weight of one dumbbell. Two 35s = 35."),
-                                    style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk, modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                )
-                            }
-                            Text(
-                                tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
-                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                            )
-                        }
-                    }
                 }
                 if (onAdd != null) {
                     HorizontalDivider(color = Brand.Line)

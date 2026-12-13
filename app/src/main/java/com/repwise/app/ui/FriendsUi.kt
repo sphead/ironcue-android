@@ -569,6 +569,7 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
  * for today, a routine or an empty workout. With a workout open: replace it (nothing logged yet), keep it, or add their
  * exercises after yours. Friends get a request and say yes or no; your crew (or an invite) lets you straight in.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workoutRunning: Boolean, onDismiss: () -> Unit, onJoined: () -> Unit, crew: Boolean = false) {
     val check = remember(session.id) { vm.joinCheck(session) }
@@ -649,10 +650,10 @@ fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workout
                                     androidx.compose.material3.RadioButton(selected = selected, onClick = { pick = p })
                                 }
                                 if (selected && p == "theirs" && at > 0) {
-                                    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                         listOf(false to tr("Start where they are"), true to tr("From the beginning")).forEachIndexed { i, (v, l) ->
-                                            androidx.compose.material3.SegmentedButton(selected = fromStart == v, onClick = { fromStart = v },
-                                                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(l, maxLines = 1) }
+                                            SegmentedButton(selected = fromStart == v, onClick = { fromStart = v },
+                                                shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(l, maxLines = 1) }
                                         }
                                     }
                                 }
@@ -674,7 +675,7 @@ fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workout
                             }
                         }
                         if (check.recovery.isNotEmpty()) {
-                            Text(tr("You trained {0} yesterday. Go lighter.", check.recovery.joinToString(tr(" and ")) { it.label.lowercase() }), style = MaterialTheme.typography.bodySmall, color = Brand.Behind)
+                            Text(tr("You trained {0} yesterday. Go lighter.", check.recovery.joinToString(tr(" and ")) { it.label.lowercase() }), style = MaterialTheme.typography.bodySmall, color = Color(0xFFC2410C))
                         }
                     }
                     if (!crew && !invited) Text(tr("{0} gets a request and says yes or no.", name), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)

@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -197,6 +198,7 @@ fun ProgressHome(
     lift?.let { id -> exercises.firstOrNull { it.id == id }?.let { ExercisePage(vm, it) { lift = null } } }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () -> Unit) {
     val stats by vm.stats.collectAsStateWithLifecycle()
@@ -219,16 +221,28 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
             }
         }
         item(key = "muscles") {
+            // Big: the picture across the card (front or back), the line under it.
             val line = com.repwise.app.engine.MuscleWeek.line(levels)
-            Surface(onClick = { back = !back }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = tr("Muscles this week") + ". " + (line ?: "") }) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    MuscleWeekPicture(levels, back, Modifier.width(120.dp).height(132.dp))
-                    Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tr("Muscles this week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(line ?: tr("Train and the muscles you work light up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        Text(if (back) tr("Showing the back · tap for the front") else tr("Showing the front · tap for the back"),
-                            style = MaterialTheme.typography.labelSmall, color = Brand.Blue, fontWeight = FontWeight.Bold)
+            Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = false) { contentDescription = tr("Muscles this week") + ". " + (line ?: "") }) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("Muscles this week"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        SingleChoiceSegmentedButtonRow(Modifier.width(170.dp)) {
+                            listOf(false to tr("Front"), true to tr("Back")).forEachIndexed { i, (v, l) ->
+                                SegmentedButton(selected = back == v, onClick = { back = v }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(l, maxLines = 1) }
+                            }
+                        }
+                    }
+                    MuscleWeekPicture(levels, back, Modifier.fillMaxWidth().height(260.dp).clickable { back = !back })
+                    Text(line ?: tr("Train and the muscles you work light up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        listOf(1f to tr("Done this week"), 0.45f to tr("Started")).forEach { (a, l) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(Brand.Blue.copy(alpha = a)))
+                                Text(l, style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
                     }
                 }
             }

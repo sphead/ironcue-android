@@ -311,10 +311,10 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 }
             }
             composable(ROUTE_PROGRAMS) {
-                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.HOME.route) })
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = { nav.switchTab(Tab.HOME.route) }, single = true)
             }
             composable(ROUTE_ROUTINES) {
-                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = goToWorkout, startOnRoutines = true)
+                ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = goToWorkout, startOnRoutines = true, single = true)
             }
             composable(ROUTE_WORKOUT) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly

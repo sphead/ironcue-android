@@ -1,5 +1,11 @@
 package com.repwise.app.ui
 
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -142,6 +148,7 @@ fun FriendRequestBanner(vm: MainViewModel, dark: Boolean = false) {
                             colors = ButtonDefaults.buttonColors(containerColor = Focus.Accent, contentColor = Focus.OnAccent),
                             modifier = Modifier.heightIn(min = 40.dp),
                         ) { Text(tr("Accept")) }
+                        NoMenu(r.name, dark = true) { never -> vm.answerFriend(r.userId, false, never) }
                         IconButton(onClick = { vm.hideFriendRequest(r.userId) }) { Icon(Icons.Filled.Close, tr("Hide request from {0}", r.name), tint = Focus.Muted) }
                     } else {
                         Button(onClick = { vm.showRequests(true) }, modifier = Modifier.heightIn(min = 40.dp).padding(end = 8.dp)) { Text(tr("Answer")) }
@@ -153,15 +160,55 @@ fun FriendRequestBanner(vm: MainViewModel, dark: Boolean = false) {
     }
 }
 
-/** "You said no to Sam · Undo", for a few seconds after saying no. */
+/** "You said no to Sam · Undo" with the seconds left, for 10 seconds after saying no. */
 @Composable
 fun UndoNoBar(vm: MainViewModel, dark: Boolean = false) {
     val fs by vm.friendsState.collectAsStateWithLifecycle()
     val no = fs.lastNo ?: return
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(fs.lastNoAt) { while (true) { now = System.currentTimeMillis(); delay(250) } }
+    val total = com.repwise.app.partner.FriendsManager.UNDO_SECONDS
+    val left = (total - ((now - fs.lastNoAt) / 1000).toInt()).coerceIn(0, total)
+    val ink = if (dark) Focus.Text else Brand.Card
     Surface(shape = RoundedCornerShape(14.dp), color = if (dark) Focus.Control else Brand.Ink) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("You said no to {0}", no.name), color = if (dark) Focus.Text else Brand.Card, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.undoFriendNo(no.userId) }) { Text(tr("Undo"), color = if (dark) Focus.Accent else Brand.BlueSoft, fontWeight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp).semantics { contentDescription = tr("{0} seconds to undo", left) }, contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    progress = { left / total.toFloat() }, modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp,
+                    color = if (dark) Focus.Accent else Brand.BlueSoft, trackColor = ink.copy(alpha = 0.25f),
+                )
+                Text("$left", color = ink, style = MaterialTheme.typography.labelSmall)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(tr("You said no to {0}", no.name), color = ink, style = MaterialTheme.typography.titleSmall)
+                Text(tr("Mistake? You can still let them in later."), color = ink.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton(onClick = { vm.undoFriendNo(no.userId) }, modifier = Modifier.heightIn(min = 44.dp)) {
+                Text(tr("Undo"), color = if (dark) Focus.Accent else Brand.BlueSoft, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** "No ▾": "No, not now" or "No, and don't ask me again" (stops their requests until you turn them back on in Privacy). */
+@Composable
+fun NoMenu(name: String, dark: Boolean = false, onNo: (never: Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = tr("Say no to {0}", name) }) {
+            Text(tr("No") + " ▾", color = if (dark) Focus.Text else Brand.Ink)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(tr("No, not now")) }, onClick = { open = false; onNo(false) })
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(tr("No, and don't ask me again"), color = Brand.Down)
+                        Text(tr("Stops their requests until you turn them back on in Privacy. Not a block."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                },
+                onClick = { open = false; onNo(true) },
+            )
         }
     }
 }
@@ -218,10 +265,11 @@ fun RequestsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
                                     PersonAvatar(r.name, 40)
                                     Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                         Text(r.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(remember(tick, r.at) { askedAgo(r.at) }, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                        Text(if (r.quiet) tr("Arrived quietly: you said no to them a few times lately") else remember(tick, r.at) { askedAgo(r.at) },
+                                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                                     }
                                     Button(onClick = { vm.answerFriend(r.userId, true) }, modifier = Modifier.heightIn(min = 40.dp)) { Text(tr("Accept")) }
-                                    TextButton(onClick = { vm.answerFriend(r.userId, false) }, modifier = Modifier.heightIn(min = 40.dp)) { Text(tr("No")) }
+                                    NoMenu(r.name) { never -> vm.answerFriend(r.userId, false, never) }
                                 }
                             }
                         }
@@ -243,7 +291,7 @@ fun RequestsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
                         }
                     }
                     Text(
-                        tr("Closing a request only hides it. It waits here until you answer or your workout ends. Open this from the bell on your workout screen or Community."),
+                        tr("\"Let in\" works until this workout ends. Closing a request only hides it: it waits here until you answer."),
                         style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
                     )
                     UndoNoBar(vm)
@@ -338,7 +386,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
             Column {
                 TopAppBar(
-                    title = { Text(tr("Friends")) },
+                    title = { Text(tr("Training with friends")) },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                 )
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -402,6 +450,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                                             val asked = live?.let { fs.asked[it.session.id] ?: it.status }
                                             Text(
                                                 when {
+                                                    live != null && asked == "quiet" -> tr("{0} isn't taking anyone right now. They can still let you in.", f.name)
                                                     live != null && asked == "pending" -> tr("Waiting for {0} to accept…", f.name)
                                                     live != null -> listOfNotNull(tr("Training now"), live.session.title.ifBlank { null }).joinToString(" · ")
                                                     f.username != null -> "@${f.username}"
@@ -412,7 +461,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                                                 color = if (live != null) Brand.Up else Brand.Muted,
                                             )
                                         }
-                                        if (f.live != null && (fs.asked[f.live.session.id] ?: f.live.status) == "pending") {
+                                        if (f.live != null && (fs.asked[f.live.session.id] ?: f.live.status).let { it == "pending" || it == "quiet" }) {
                                             TextButton(onClick = { vm.cancelFriendRequest(f.live.session.id) }) { Text(tr("Cancel")) }
                                         } else if (f.live != null && (fs.asked[f.live.session.id] ?: f.live.status) == null) {
                                             TextButton(onClick = { joining = f.live.session }) { Text(tr("Join")) }
@@ -494,7 +543,11 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         PersonAvatar(f.name, 36)
                         Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(liveLine(live.session), style = MaterialTheme.typography.bodySmall, color = Brand.Up, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val st = fs.asked[live.session.id] ?: live.status
+                        Text(
+                            when { st == "quiet" -> tr("Not taking anyone right now"); live.invited -> tr("Invited you"); else -> liveLine(live.session) },
+                            style = MaterialTheme.typography.bodySmall, color = if (st == "quiet") Brand.Muted else Brand.Up, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -512,111 +565,250 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
 }
 
 /**
- * Join a friend: their workout (their exercises, your own weights) or side by side (your plan); where you start, a
- * recovery check, and whether it counts as your program day. They get a request and say yes or no.
+ * Join someone training now: which workout you do. Their workout (from where they are, or the beginning), your plan
+ * for today, a routine or an empty workout. With a workout open: replace it (nothing logged yet), keep it, or add their
+ * exercises after yours. Friends get a request and say yes or no; your crew (or an invite) lets you straight in.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workoutRunning: Boolean, onDismiss: () -> Unit, onJoined: () -> Unit) {
+fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workoutRunning: Boolean, onDismiss: () -> Unit, onJoined: () -> Unit, crew: Boolean = false) {
     val check = remember(session.id) { vm.joinCheck(session) }
-    var theirs by remember { mutableStateOf(!workoutRunning && session.plan.isNotEmpty()) }
-    var fromStart by remember { mutableStateOf(false) }
-    var count by remember { mutableStateOf(check.programDay != null) }
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val sets by vm.activeSets.collectAsStateWithLifecycle()
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val routines by vm.routines.collectAsStateWithLifecycle()
+    val programView by vm.programView.collectAsStateWithLifecycle()
     val name = session.hostName.ifBlank { tr("your friend") }
-    val at = check.hostIndex.coerceIn(0, (session.plan.size - 1).coerceAtLeast(0))
+    val at = if (session.plan.isEmpty()) 0 else check.hostIndex.coerceIn(0, session.plan.size - 1)
+    val logged = sets.count { it.completed }
+    val picks = when {
+        active == null -> if (session.plan.isEmpty()) listOf("plan", "routine", "empty") else listOf("theirs", "plan", "routine", "empty")
+        logged == 0 -> if (session.plan.isEmpty()) listOf("keep") else listOf("theirs", "keep")
+        else -> if (session.plan.isEmpty()) listOf("keep") else listOf("append", "keep")
+    }
+    var pick by remember { mutableStateOf<String?>(null) }
+    var fromStart by remember { mutableStateOf(false) }
+    var count by remember { mutableStateOf(true) }
+    var routineId by remember { mutableStateOf<Long?>(null) }
+    val chosen = pick?.takeIf { it in picks } ?: picks.first()
+    val invited = fs.friends.firstOrNull { it.id == session.hostId }?.live?.invited == true
+    fun choice(p: String): MainViewModel.JoinChoice = when (p) {
+        "theirs" -> MainViewModel.JoinChoice.Theirs(fromStart)
+        "routine" -> (routineId ?: routines.firstOrNull()?.id)?.let { MainViewModel.JoinChoice.Routine(it) } ?: MainViewModel.JoinChoice.Plan
+        "empty" -> MainViewModel.JoinChoice.Empty
+        "keep" -> MainViewModel.JoinChoice.Keep
+        "append" -> MainViewModel.JoinChoice.Append
+        else -> MainViewModel.JoinChoice.Plan
+    }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
             Column {
-                TopAppBar(
-                    title = { Text(tr("Join a friend")) },
-                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Close")) } },
-                )
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // ---- who and what
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Cancel")) }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PersonAvatar(name, 52)
+                        PersonAvatar(name, 48)
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(
-                                listOfNotNull(
-                                    session.title.ifBlank { null },
-                                    if (at > 0 && session.plan.isNotEmpty()) tr("on exercise {0} of {1}", at + 1, session.plan.size) else null,
-                                    tr("{0} min", minutesSince(session.createdAt)),
-                                ).joinToString(" · "),
-                                style = MaterialTheme.typography.bodyMedium, color = Brand.Muted,
-                            )
+                            Text(tr("Join {0}", name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                            Text(listOfNotNull(tr("Training now"), session.title.ifBlank { null }, if (at > 0) tr("exercise {0} of {1}", at + 1, session.plan.size) else null).joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = Brand.Up)
                         }
                     }
-                    if (session.plan.isNotEmpty()) {
-                        Text(buildAnnotatedString {
-                            session.plan.forEachIndexed { i, p ->
-                                if (i > 0) append(" · ")
-                                if (i == at && at > 0) withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Brand.Ink)) { append(tr(p.exercise)) } else append(tr(p.exercise))
-                            }
-                        }, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                    if (active != null && logged > 0) {
+                        Text(tr("You've already started {0}: {1} sets logged. They're never deleted.", active?.title ?: "", logged), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     }
-
-                    // ---- how
-                    JoinOption(
-                        selected = theirs, enabled = !workoutRunning && session.plan.isNotEmpty(),
-                        title = tr("Join their workout"),
-                        sub = if (workoutRunning) tr("Finish or discard your workout first.") else tr("Their exercises, your own weights"),
-                    ) { theirs = true }
-                    JoinOption(selected = !theirs, enabled = true, title = tr("Train side by side"), sub = tr("Your plan, see each other's sets")) { theirs = false }
-
-                    if (theirs) {
-                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                check.programDay?.let { day ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            if (count) tr("Counts as your {0} day", day) else tr("Doesn't count as a program day"),
-                                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = { count = !count }) { Text(tr("Change")) }
+                    Text(tr("WHICH WORKOUT?"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold)
+                    picks.forEach { p ->
+                        val (title, sub, thumbs) = when (p) {
+                            "theirs" -> Triple(tr("{0}'s workout", name) + (if (session.title.isBlank()) "" else " · " + session.title),
+                                if (active != null) tr("Replaces {0}. You haven't logged anything yet.", active?.title ?: "") else tr("Their exercises, your own weights. An extra session: your program waits."),
+                                session.plan.take(3).map { it.exercise })
+                            "plan" -> Triple(tr("Your plan for today") + (plan?.let { " · " + it.title } ?: ""),
+                                listOfNotNull(programView?.takeIf { !it.locked }?.program?.name, tr("you'll see each other's sets")).joinToString(" · "),
+                                plan?.items.orEmpty().take(3).map { it.exercise.name })
+                            "routine" -> Triple(tr("One of your routines"), if (routines.isEmpty()) tr("You don't have any routines yet") else routines.take(3).joinToString(", ") { it.name }, emptyList())
+                            "empty" -> Triple(tr("Empty workout"), tr("Add exercises as you go"), emptyList())
+                            "keep" -> Triple(tr("Keep {0}", active?.title ?: tr("your workout")), tr("The workout you have open. You'll see each other's sets."), emptyList())
+                            else -> Triple(tr("Add their exercises after yours"), tr("Your sets stay. Their exercises come next."), session.plan.take(3).map { it.exercise })
+                        }
+                        val selected = chosen == p
+                        Surface(
+                            onClick = { pick = p }, enabled = p != "routine" || routines.isNotEmpty(),
+                            shape = RoundedCornerShape(18.dp), color = Brand.Card,
+                            border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line),
+                            modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (thumbs.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { thumbs.forEach { n -> ExerciseThumb(n, 26.dp) } }
+                                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 2)
+                                        Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 3)
+                                    }
+                                    androidx.compose.material3.RadioButton(selected = selected, onClick = { pick = p })
+                                }
+                                if (selected && p == "theirs" && at > 0) {
+                                    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                        listOf(false to tr("Start where they are"), true to tr("From the beginning")).forEachIndexed { i, (v, l) ->
+                                            androidx.compose.material3.SegmentedButton(selected = fromStart == v, onClick = { fromStart = v },
+                                                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, 2), icon = {}) { Text(l, maxLines = 1) }
+                                        }
                                     }
                                 }
-                                if (check.recovery.isNotEmpty()) {
-                                    Text(
-                                        tr("You trained {0} yesterday. Go lighter.", check.recovery.joinToString(tr(" and ")) { it.label.lowercase() }),
-                                        color = Brand.Warn, style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                }
-                                if (at > 0) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            if (fromStart) tr("You'll start from the beginning")
-                                            else tr("You'll start at {0}, after a warm-up", tr(session.plan[at].exercise)),
-                                            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = { fromStart = !fromStart }) { Text(if (fromStart) tr("Where they are") else tr("From the start")) }
+                                if (selected && p == "routine" && routines.isNotEmpty()) {
+                                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        routines.forEach { r ->
+                                            androidx.compose.material3.FilterChip(selected = (routineId ?: routines.first().id) == r.id, onClick = { routineId = r.id }, label = { Text(r.name) })
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    Text(tr("{0} gets a request and says yes or no.", name), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    if (chosen == "theirs") {
+                        check.programDay?.let { day ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (count) tr("Counts as your {0} day", day) else tr("Doesn't count as a program day"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { count = !count }) { Text(tr("Change")) }
+                            }
+                        }
+                        if (check.recovery.isNotEmpty()) {
+                            Text(tr("You trained {0} yesterday. Go lighter.", check.recovery.joinToString(tr(" and ")) { it.label.lowercase() }), style = MaterialTheme.typography.bodySmall, color = Brand.Behind)
+                        }
+                    }
+                    if (!crew && !invited) Text(tr("{0} gets a request and says yes or no.", name), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Spacer(Modifier.height(8.dp))
                 }
                 Button(
-                    onClick = { vm.askToJoinFriend(session, theirs, fromStart, theirs && count, onJoined); onDismiss() },
-                    modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 52.dp),
-                ) { Text(tr("Ask to join")) }
+                    onClick = {
+                        val c = choice(chosen)
+                        if (crew) vm.joinTrainTogether(session, c, onJoined)
+                        else vm.askToJoinFriend(session, c, chosen == "theirs" && count && check.programDay != null, onJoined)
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 54.dp),
+                ) {
+                    Text(when (chosen) {
+                        "theirs" -> tr("Join with {0}'s workout", name)
+                        "routine" -> tr("Join with this routine")
+                        "empty" -> tr("Join with an empty workout")
+                        "keep" -> tr("Join with {0}", active?.title ?: tr("your workout"))
+                        "append" -> tr("Join and add their exercises")
+                        else -> tr("Join with your plan")
+                    }, fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
     }
 }
 
+/**
+ * Train together: what you're training (when nothing is open yet), then who's invited: your crew and people you both
+ * follow. Invited people join without asking and can do your workout or their own.
+ */
 @Composable
-private fun JoinOption(selected: Boolean, enabled: Boolean, title: String, sub: String, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) Brand.BlueSoft else Brand.Card,
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line),
-        modifier = Modifier.fillMaxWidth().selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = if (enabled) (if (selected) Brand.BlueInk else Brand.Ink) else Brand.Muted)
-            Text(sub, style = MaterialTheme.typography.bodySmall, color = if (selected) Brand.BlueInk else Brand.Muted)
+fun TrainTogetherScreen(vm: MainViewModel, preselect: Set<String> = emptySet(), onDismiss: () -> Unit, onStarted: () -> Unit) {
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val routines by vm.routines.collectAsStateWithLifecycle()
+    var pick by remember { mutableStateOf("plan") }
+    var routineId by remember { mutableStateOf<Long?>(null) }
+    var chosen by remember { mutableStateOf(preselect) }
+    LaunchedEffect(Unit) { vm.refreshFriends() }
+    val crew = fs.friends.filter { it.crew }
+    val mutual = fs.friends.filter { !it.crew }
+    val names = fs.friends.filter { it.id in chosen }.map { it.name }
+    val what = when (pick) {
+        "plan" -> plan?.title ?: tr("your workout")
+        "empty" -> tr("an empty workout")
+        else -> routines.firstOrNull { it.id == (routineId ?: routines.firstOrNull()?.id) }?.name ?: tr("your routine")
+    }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Cancel")) }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(tr("Train together"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                    Text(if (active == null) tr("Each of you uses your own weights and sees the other's sets live.") else tr("Invite people to join this workout live. Each of you uses your own weights."),
+                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    if (active == null) {
+                        Text(tr("1 · WHAT ARE YOU TRAINING?"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                        listOf(
+                            Triple("plan", tr("Today's plan") + (plan?.let { " · " + it.title } ?: ""), plan?.let { tr("{0} exercises", it.items.size) } ?: ""),
+                            Triple("routine", tr("A routine"), if (routines.isEmpty()) tr("You don't have any routines yet") else tr("Pick one of your {0} routines", routines.size)),
+                            Triple("empty", tr("Empty workout"), tr("Add exercises as you go")),
+                        ).forEach { (k, t, sub) ->
+                            val selected = pick == k
+                            Surface(onClick = { pick = k }, enabled = k != "routine" || routines.isNotEmpty(), shape = RoundedCornerShape(18.dp), color = Brand.Card,
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth().semantics { this.selected = selected }) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (k == "plan") Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { plan?.items.orEmpty().take(3).forEach { ExerciseThumb(it.exercise.name, 26.dp) } }
+                                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                            Text(t, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                        }
+                                        androidx.compose.material3.RadioButton(selected = selected, onClick = { pick = k })
+                                    }
+                                    if (selected && k == "routine" && routines.isNotEmpty()) {
+                                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            routines.forEach { r -> androidx.compose.material3.FilterChip(selected = (routineId ?: routines.first().id) == r.id, onClick = { routineId = r.id }, label = { Text(r.name) }) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(if (active == null) tr("2 · WHO'S INVITED?") else tr("WHO'S INVITED?"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                    if (fs.loaded && fs.friends.isEmpty()) Text(tr("Nobody to invite yet. Your crew and people you both follow show up here."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    @Composable fun person(f: IroncueApi.Friend, sub: String) {
+                        val on = f.id in chosen
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = on, role = Role.Checkbox) {
+                                chosen = if (on) chosen - f.id else if (chosen.size < 5) chosen + f.id else chosen
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PersonAvatar(f.name, 40)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(f.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                            }
+                            androidx.compose.material3.Checkbox(checked = on, onCheckedChange = null)
+                        }
+                    }
+                    if (crew.isNotEmpty()) { Text(tr("YOUR CREW"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted); crew.forEach { person(it, tr("Your crew")) } }
+                    if (mutual.isNotEmpty()) { Text(tr("PEOPLE YOU BOTH FOLLOW"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted); mutual.forEach { person(it, tr("You both follow each other")) } }
+                    Text(tr("They can do your workout or their own. Up to 5 people."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    fs.message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
+                }
+                Button(
+                    onClick = {
+                        val start = when (pick) {
+                            "empty" -> MainViewModel.StartChoice.Empty
+                            "routine" -> (routineId ?: routines.firstOrNull()?.id)?.let { MainViewModel.StartChoice.Routine(it) } ?: MainViewModel.StartChoice.Plan
+                            else -> MainViewModel.StartChoice.Plan
+                        }
+                        vm.inviteToTrain(chosen.toList(), start, onStarted)
+                        onDismiss()
+                    },
+                    enabled = active == null || chosen.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(16.dp).heightIn(min = 54.dp),
+                ) {
+                    Text(when {
+                        active != null -> if (names.size == 1) tr("Invite 1 person") else tr("Invite {0} people", names.size)
+                        names.isEmpty() -> tr("Start {0}", what)
+                        names.size == 1 -> tr("Start {0} and invite {1}", what, names[0])
+                        else -> tr("Start {0} and invite {1} people", what, names.size)
+                    }, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }

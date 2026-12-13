@@ -176,17 +176,21 @@ object IroncueApi {
 
     data class FriendSettings(val visibility: String, val notify: Boolean, val closeAuto: Boolean = false)
     /** [at]: when they asked (server time, ms). */
-    data class FriendRequest(val userId: String, val name: String, val status: String, val at: Long = 0)
-    data class FriendLive(val session: LiveSession, val status: String?)
+    /** [quiet]: arrived without an alert (you said no several times lately, or "don't ask again"). */
+    data class FriendRequest(val userId: String, val name: String, val status: String, val at: Long = 0, val quiet: Boolean = false)
+    /** [status]: null, "pending", "accepted" or "quiet" (not taking anyone right now). [invited]: the host invited you. */
+    data class FriendLive(val session: LiveSession, val status: String?, val invited: Boolean = false)
+    /** Someone you said "don't ask again" to (Privacy, to turn back on). */
+    data class NotAsking(val userId: String, val name: String, val since: Long)
     data class Friend(val id: String, val name: String, val username: String?, val close: Boolean, val crew: Boolean, val live: FriendLive?)
     data class MyFriendSession(val session: LiveSession, val requests: List<FriendRequest>)
-    data class FriendsPage(val settings: FriendSettings, val friends: List<Friend>, val mine: MyFriendSession?)
+    data class FriendsPage(val settings: FriendSettings, val friends: List<Friend>, val mine: MyFriendSession?, val notAsking: List<NotAsking> = emptyList())
     data class FriendSessionView(val session: LiveSession, val role: String, val status: String?, val requests: List<FriendRequest>)
 
     private val UUID = Regex("^[0-9a-f-]{36}$")
     private fun requestsOf(a: org.json.JSONArray?) = a?.objects()?.mapNotNull { r ->
         val id = r.optString("userId").takeIf { UUID.matches(it) } ?: return@mapNotNull null
-        FriendRequest(id, r.optString("name").take(60), r.optString("status"), r.optLong("at"))
+        FriendRequest(id, r.optString("name").take(60), r.optString("status"), r.optLong("at"), r.optBoolean("quiet"))
     }.orEmpty()
     private fun visibilityOf(v: String) = v.takeIf { it == "close" || it == "all" } ?: "nobody"
 
@@ -197,9 +201,13 @@ object IroncueApi {
             b.optJSONArray("friends")?.objects()?.mapNotNull { f ->
                 val id = f.optString("id").takeIf { UUID.matches(it) } ?: return@mapNotNull null
                 Friend(id, f.optString("name").take(60), f.str("username")?.takeIf { USERNAME.matches(it) }, f.optBoolean("close"), f.optBoolean("crew"),
-                    f.optJSONObject("live")?.let { l -> FriendLive(liveSession(l), l.str("status")) })
+                    f.optJSONObject("live")?.let { l -> FriendLive(liveSession(l), l.str("status"), l.optBoolean("invited")) })
             }.orEmpty(),
             b.optJSONObject("mine")?.let { m -> MyFriendSession(liveSession(m), requestsOf(m.optJSONArray("requests"))) },
+            b.optJSONArray("notAsking")?.objects()?.mapNotNull { n ->
+                val id = n.optString("userId").takeIf { UUID.matches(it) } ?: return@mapNotNull null
+                NotAsking(id, n.optString("name").take(60), n.optLong("since"))
+            } ?: emptyList(),
         )
     }
     suspend fun setFriendSettings(token: String, visibility: String? = null, notify: Boolean? = null, closeAuto: Boolean? = null): Result<Unit> =
@@ -211,8 +219,10 @@ object IroncueApi {
     suspend fun setCloseFriend(token: String, userId: String, close: Boolean): Result<Unit> =
         if (!UUID.matches(userId)) Result.Rejected(400) else call("PUT", "/v1/friends/close", token, JSONObject().put("userId", userId).put("close", close)) { }
     /** null = you're hidden (nobody can see you train). */
-    suspend fun startFriendLive(token: String, title: String, plan: List<LivePlanItem>): Result<LiveSession?> =
-        call("POST", "/v1/friends/live", token, JSONObject().put("title", title).put("plan", org.json.JSONArray(plan.map { JSONObject().put("exercise", it.exercise).put("sets", it.sets) }))) {
+    /** [invite]: start it to invite people (made even when you're hidden; then only invitees see it). */
+    suspend fun startFriendLive(token: String, title: String, plan: List<LivePlanItem>, invite: Boolean = false): Result<LiveSession?> =
+        call("POST", "/v1/friends/live", token, JSONObject().put("title", title).put("plan", org.json.JSONArray(plan.map { JSONObject().put("exercise", it.exercise).put("sets", it.sets) }))
+            .apply { if (invite) put("invite", true) }) {
             it.optJSONObject("session")?.let(::liveSession)
         }
     suspend fun friendSession(token: String, id: String): Result<FriendSessionView> =
@@ -223,9 +233,21 @@ object IroncueApi {
     suspend fun askToJoin(token: String, id: String): Result<String> =
         if (!UUID.matches(id)) Result.Rejected(404) else call("POST", "/v1/friends/live/$id/join", token, JSONObject()) { it.optString("status") }
     /** Accept (also after a no: "Let in") or decline; [undo] takes back a no (they're waiting again). */
-    suspend fun answerJoin(token: String, id: String, userId: String, accept: Boolean, undo: Boolean = false): Result<Unit> =
+    /** [never]: "No, and don't ask me again" (until you turn them back on in Privacy). */
+    suspend fun answerJoin(token: String, id: String, userId: String, accept: Boolean, undo: Boolean = false, never: Boolean = false): Result<Unit> =
         if (!UUID.matches(id) || !UUID.matches(userId)) Result.Rejected(400)
-        else call("POST", "/v1/friends/live/$id/answer", token, JSONObject().put("userId", userId).apply { if (undo) put("undo", true) else put("accept", accept) }) { }
+        else call("POST", "/v1/friends/live/$id/answer", token, JSONObject().put("userId", userId).apply {
+            if (undo) put("undo", true) else { put("accept", accept); put("never", !accept && never) }
+        }) { }
+    /** Invite friends to the workout you're doing (they join without asking). Returns how many were invited. */
+    suspend fun inviteToLive(token: String, id: String, userIds: List<String>): Result<Int> {
+        val ids = userIds.filter { UUID.matches(it) }.distinct().take(5)
+        if (!UUID.matches(id) || ids.isEmpty()) return Result.Rejected(400)
+        return call("POST", "/v1/friends/live/$id/invite", token, JSONObject().put("userIds", org.json.JSONArray(ids))) { it.optInt("invited") }
+    }
+    /** Turn someone you said "don't ask again" to back on. */
+    suspend fun askAgain(token: String, userId: String): Result<Unit> =
+        if (!UUID.matches(userId)) Result.Rejected(400) else call("PUT", "/v1/friends/ask-again", token, JSONObject().put("userId", userId)) { }
     /** The host ends the session; a guest leaves (or takes back a request). */
     suspend fun endFriendLive(token: String, id: String): Result<Unit> =
         if (!UUID.matches(id)) Result.Rejected(404) else call("POST", "/v1/friends/live/$id/end", token, JSONObject()) { }

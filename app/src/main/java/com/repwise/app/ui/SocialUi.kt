@@ -592,9 +592,9 @@ private fun storyLine(w: IroncueApi.FeedItem): String {
     val title = w.title.ifBlank { tr("their workout") }
     return when {
         w.volumeKg <= 0 -> tr("{0} sets on {1}.", w.sets, title)
-        w.changePct == null || w.changePct == 0 -> tr("Lifted {0} on {1}.", Units.whole(w.volumeKg), title)
-        w.changePct > 0 -> tr("Lifted {0} on {1}, {2}% more than last time.", Units.whole(w.volumeKg), title, w.changePct)
-        else -> tr("Lifted {0} on {1}, {2}% less than last time.", Units.whole(w.volumeKg), title, -w.changePct)
+        w.changePct == null || w.changePct == 0 -> tr("Lifted {0} on {1}.", com.repwise.app.engine.PostUnits.whole(w.volumeKg, w.unit), title)
+        w.changePct > 0 -> tr("Lifted {0} on {1}, {2}% more than last time.", com.repwise.app.engine.PostUnits.whole(w.volumeKg, w.unit), title, w.changePct)
+        else -> tr("Lifted {0} on {1}, {2}% less than last time.", com.repwise.app.engine.PostUnits.whole(w.volumeKg, w.unit), title, -w.changePct)
     }
 }
 
@@ -681,7 +681,7 @@ private fun StoryPostCard(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
                         Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 34.dp) }
                         Text(tr(e.name), Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(e.best, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(com.repwise.app.engine.PostUnits.best(e.best, w.unit), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -731,7 +731,7 @@ private fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () -
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
                             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 40.dp) }
                             Text(tr(e.name), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                            Text(listOfNotNull(if (e.sets == 1) tr("1 set") else tr("{0} sets", e.sets), e.best.ifBlank { null }?.let { tr("best {0}", it) }).joinToString(" · "),
+                            Text(listOfNotNull(if (e.sets == 1) tr("1 set") else tr("{0} sets", e.sets), e.best.ifBlank { null }?.let { tr("best {0}", com.repwise.app.engine.PostUnits.best(it, w.unit)) }).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                         }
                     }
@@ -783,7 +783,7 @@ private fun PostRadarAndLifts(w: IroncueApi.FeedItem, liftsToo: Boolean = true) 
             lifts.forEach { e ->
                 Row {
                     Text(tr(e.name), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(e.best, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(com.repwise.app.engine.PostUnits.best(e.best, w.unit), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }

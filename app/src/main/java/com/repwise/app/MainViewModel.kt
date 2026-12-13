@@ -1032,17 +1032,17 @@ class MainViewModel(
                     .put("reps", g.map { it.targetReps ?: it.reps }.sorted()[g.size / 2].coerceIn(1, 100))
                     .put("best", bestText(g.first().exerciseId, best))
             }))
-            .put("records", org.json.JSONArray(records.take(10).map { it.text }))
+            .put("records", org.json.JSONArray(records.take(10).map { it.text })).put("unit", com.repwise.app.engine.PostUnits.mine)
             .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
             .put("badges", org.json.JSONArray(badges.map { org.json.JSONObject().put("key", com.repwise.app.engine.PostBadges.key(it)).put("tier", it.tier.coerceIn(0, 5)) }))
             .put("live", com.repwise.app.engine.AntiCheat.loggedLive(minutes, done.size))
             .apply { facts.changePct?.let { put("changePct", it) } }
     }
 
-    /** "80 kg × 8", "12 reps" or, for holds and carries, "45 s". Shared with others, so it isn't translated. */
+    /** "80 kg × 8" / "175 lb × 8" (your unit), "12 reps" or, for holds and carries, "45 s". Shared with others, so it isn't translated. */
     private fun bestText(exerciseId: Long, best: SetEntity): String = when {
         exerciseId in timedIds() -> "${best.reps} s"
-        best.weightKg > 0 -> "${java.math.BigDecimal(best.weightKg).setScale(1, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()} kg × ${best.reps}"
+        best.weightKg > 0 -> com.repwise.app.engine.PostUnits.bestText(best.weightKg, best.reps, com.repwise.app.engine.Units.lbs)
         else -> "${best.reps} reps"
     }
 
@@ -1784,7 +1784,7 @@ class MainViewModel(
                             .put("reps", g.map { it.targetReps ?: it.reps }.sorted()[g.size / 2].coerceIn(1, 100))
                             .put("best", bestText(g.first().exerciseId, best))
                     }))
-                    .put("records", org.json.JSONArray(records.take(10).map { it.text }))
+                    .put("records", org.json.JSONArray(records.take(10).map { it.text })).put("unit", com.repwise.app.engine.PostUnits.mine)
                     .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
                     .apply { facts.changePct?.let { put("changePct", it) } }
                 partner?.postSummary(org.json.JSONObject()
@@ -1795,7 +1795,7 @@ class MainViewModel(
                         org.json.JSONObject().put("name", canonicalName(g.first().exerciseId) ?: "").put("sets", g.size)
                             .put("best", bestText(g.first().exerciseId, best))
                     }))
-                    .put("records", org.json.JSONArray(records.take(10).map { it.text })))
+                    .put("records", org.json.JSONArray(records.take(10).map { it.text })).put("unit", com.repwise.app.engine.PostUnits.mine))
                 syncCommunity(force = true)
                 maybeAskReview(records.size, history.map { it.workoutId }.toSet().size + 1)
                 _celebration.value = Celebration(

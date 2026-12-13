@@ -1047,7 +1047,7 @@ private fun CrewRecentRow(item: IroncueApi.FeedItem, crew: IroncueApi.Crew, myId
                 Text(listOfNotNull(tr("{0} min", item.minutes), item.distanceKm?.let { Units.distance(it) }).joinToString(" · "), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
             } else {
                 Text(tr("{0} min · {1} sets", item.minutes, item.sets), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-                item.exercises.take(6).forEach { e -> Text("${tr(e.name)} · ${e.best}", style = MaterialTheme.typography.bodySmall) }
+                item.exercises.take(6).forEach { e -> Text("${tr(e.name)} · ${com.repwise.app.engine.PostUnits.best(e.best, item.unit)}", style = MaterialTheme.typography.bodySmall) }
                 item.records.take(3).forEach { r -> Text("🏆 $r", color = Brand.Up, style = MaterialTheme.typography.bodySmall) }
             }
         }

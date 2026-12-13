@@ -38,14 +38,17 @@ object Units {
     }
 
     /** Large totals (volume): "12,340 kg". */
-    fun whole(kg: Double): String {
-        val s = String.format(Locale.US, "%,d", Math.round(if (lbs) kg * LB_PER_KG else kg))
+    fun whole(kg: Double): String = whole(kg, lbs)
+
+    /** Large totals in a given unit (a post is shown in the poster's unit). */
+    fun whole(kg: Double, useLbs: Boolean): String {
+        val s = String.format(Locale.US, "%,d", Math.round(if (useLbs) kg * LB_PER_KG else kg))
         val grouped = when (I18n.lang) {
             "fr" -> s.replace(',', '\u202F')
             "es" -> s.replace(',', '.')
             else -> s
         }
-        return "$grouped $label"
+        return "$grouped ${if (useLbs) "lb" else "kg"}"
     }
 
     /** A big total as a short number, no unit: "840", "8.4k", "12k", "1.2M" (current unit). */

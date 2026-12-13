@@ -110,6 +110,8 @@ object IroncueApi {
         val kind: String = "workout", val sport: String? = null, val distanceKm: Double? = null,
         /** Badge keys earned in this workout ("streak_4"), and whether it was logged live (false = added later). */
         val badges: List<String> = emptyList(), val live: Boolean = true, val watch: Boolean = false,
+        /** The poster's unit ("kg" / "lb"): weights on the post are shown in it. Older posts: null. */
+        val unit: String? = null,
     ) {
         val cardio: Boolean get() = kind == "cardio"
     }
@@ -155,6 +157,7 @@ object IroncueApi {
                 kind = if (o.optString("kind") == "cardio") "cardio" else "workout",
                 sport = o.optString("sport").takeIf { it == "run" || it == "ride" },
                 distanceKm = o.optDouble("distanceKm").takeIf { o.has("distanceKm") && it.isFinite() && it > 0 },
+                unit = o.optString("unit").takeIf { it == "kg" || it == "lb" },
             )
         }, body.optJSONArray("scores")?.objects()?.map { s ->
             Score(s.getString("userId"), s.getString("period"), if (s.isNull("pct")) null else s.optDouble("pct"), s.optInt("lifts"), s.optInt("sessions"))
@@ -344,6 +347,7 @@ object IroncueApi {
         o.optJSONArray("muscles")?.objects()?.map { it.optString("key") to it.optInt("sets") }?.filter { it.second > 0 } ?: emptyList(),
         badges = o.optJSONArray("badges")?.objects()?.mapNotNull { b -> b.optString("key").takeIf { BADGE_KEY.matches(it) } }?.take(5) ?: emptyList(),
         live = o.optBoolean("live", true), watch = o.optBoolean("watch", false),
+        unit = o.optString("unit").takeIf { it == "kg" || it == "lb" },
     )
     private val BADGE_KEY = Regex("^[a-z0-9_]{2,40}$")
     private fun postOf(o: JSONObject) = Post(

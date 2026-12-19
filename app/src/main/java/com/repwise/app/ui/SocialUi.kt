@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.imePadding
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
@@ -220,6 +223,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     var editProfile by remember { mutableStateOf(false) }
     var openUser by remember { mutableStateOf<String?>(null) }
     var inbox by remember { mutableStateOf(false) }
+    var showSaved by remember { mutableStateOf(false) }
     val unseen by vm.activityUnseen.collectAsStateWithLifecycle()
     val inboxPending by vm.inboxPending.collectAsStateWithLifecycle()
     LaunchedEffect(ps.pendingCode) { if (ps.pendingCode != null) section = Section.CREW }
@@ -241,6 +245,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             Text(tr(section.labelEn), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (account != null) {
                 IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
+                IconButton(onClick = { showSaved = true }) { Icon(Icons.Filled.BookmarkBorder, tr("Saved")) }
                 IconButton(onClick = { inbox = true }) {
                     BadgedBox(badge = { if (unseen > 0) Badge { Text(if (unseen > 9) "9+" else "$unseen") } }) {
                         Icon(Icons.Filled.Notifications, if (unseen > 0) tr("Activity, {0} new", unseen) else tr("Activity"))
@@ -285,6 +290,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
         }
     }
     if (inbox) ActivityInbox(vm, onUser = { openUser = it }, onChallenges = { inbox = false; section = Section.CHALLENGES }, onDismiss = { inbox = false })
+    if (showSaved) SavedPostsDialog(vm, onGoToWorkout = { showSaved = false; onGoToWorkout() }, onDismiss = { showSaved = false })
     if (search) SearchDialog(vm, onUser = { openUser = it }, onOpenPrograms = { search = false; onOpenPrograms() }, onDismiss = { search = false })
     if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false })
     if (invite) InviteDialog(vm, onDismiss = { invite = false })
@@ -345,6 +351,7 @@ private fun CommunityHome(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Official tools near the top (only the official account sees them).
         if (profile?.official == true) item(key = "official") { OfficialToolsCard(vm, onPosted = { reload++ }) }
+        item(key = "stories") { StoriesRow(posts, vm) }
         item(key = "requests") { FriendRequestBanner(vm) }
         item(key = "now") { TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout) }
         item(key = "duels") { DuelsCard(vm, onUser = onUser) }
@@ -888,6 +895,12 @@ private fun ReactionRow(p: IroncueApi.Post, vm: MainViewModel, doubleTaps: Int, 
             }
         }
         Spacer(Modifier.weight(1f))
+        if (!p.mine) {
+            var saved by remember(p.id, p.saved) { mutableStateOf(p.saved) }
+            IconButton(onClick = { saved = !saved; val on = saved; scope.launch { vm.withAccount { IroncueApi.save(it, p.id, on) } } }) {
+                Icon(if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (saved) tr("Saved") else tr("Save post"), tint = if (saved) Brand.Blue else Brand.Muted)
+            }
+        }
         if (p.canComment || p.comments > 0) TextButton(onClick = onComments) { Text(when (p.comments) { 0 -> tr("Comment"); 1 -> tr("View 1 comment"); else -> tr("View all {0} comments", p.comments) }) }
     }
 }
@@ -1525,6 +1538,7 @@ private fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = t
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit) {
+    var grid by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf<IroncueApi.UserPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableStateOf(0) }
@@ -1628,7 +1642,23 @@ private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: 
                             StoryPostCard(pinnedPost, vm, onUser = {}, onOpen = { opened = pinnedPost }, onCopy = { copying = pinnedPost }, onChanged = { reload++ }, onPin = pinFor(pinnedPost), pinned = true)
                         }
                     }
-                    items(p.posts.filter { it.id != pinId }, key = { it.id }) { post ->
+                    item(key = "gridswitch") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = grid, onClick = { grid = true }, label = { Text(tr("Grid")) })
+                            FilterChip(selected = !grid, onClick = { grid = false }, label = { Text(tr("List")) })
+                        }
+                    }
+                    if (grid) {
+                        // Profile grid (approved Dec 14): one tile per workout; tap to open it.
+                        p.posts.filter { it.id != pinId && it.kind == "workout" }.chunked(3).forEachIndexed { r, row ->
+                            item(key = "grid$r") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { post -> PostTile(post, Modifier.weight(1f)) { opened = post } }
+                                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    } else items(p.posts.filter { it.id != pinId }, key = { it.id }) { post ->
                         StoryPostCard(post, vm, onUser = {}, onOpen = { opened = post }, onCopy = { copying = post }, onChanged = { reload++ }, onPin = pinFor(post))
                     }
                 }
@@ -2170,4 +2200,83 @@ fun FounderBadge(number: Int) {
             style = MaterialTheme.typography.labelMedium, color = Brand.Blue, fontWeight = FontWeight.SemiBold,
         )
     }
+}
+
+
+/** One tile of the profile grid: the workout's muscles, title and date. */
+@Composable
+private fun PostTile(p: IroncueApi.Post, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 110.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                p.extras.muscles.take(3).forEachIndexed { i, _ ->
+                    Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Brand.Blue.copy(alpha = listOf(1f, 0.6f, 0.3f)[i])))
+                }
+            }
+            Text(p.workout.title.ifBlank { tr("Workout") }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2)
+            Text(tr("{0} sets", p.workout.sets), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            Text(shortAgo(p.createdAt), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+    }
+}
+
+/** Training stories (approved Dec 14): people you follow who posted a workout in the last 24 h; ring = not seen yet. */
+@Composable
+internal fun StoriesRow(posts: List<IroncueApi.Post>, vm: MainViewModel) {
+    val now = System.currentTimeMillis()
+    val list = posts.filter { !it.mine && it.kind == "workout" && now - it.createdAt < 86_400_000L }
+        .groupBy { it.username }.map { (_, ps) -> ps.maxBy { it.createdAt } }.sortedByDescending { it.createdAt }
+    if (list.isEmpty()) return
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences("stories", android.content.Context.MODE_PRIVATE) }
+    var seen by remember { mutableStateOf(prefs.getStringSet("seen", emptySet())!!.toSet()) }
+    var open by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        list.forEach { p ->
+            val new = p.id !in seen
+            Column(Modifier.width(66.dp).clickable {
+                open = p
+                if (new) { seen = (seen.toList().takeLast(200) + p.id).toSet(); prefs.edit().putStringSet("seen", seen).apply() }
+            }.semantics(mergeDescendants = true) { contentDescription = tr("{0} trained: {1}", p.displayName, p.workout.title) },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(62.dp).clip(CircleShape).border(if (new) 2.5.dp else 1.dp, if (new) Brand.Blue else Brand.Line, CircleShape).padding(3.dp),
+                    contentAlignment = Alignment.Center) { Avatar(p.displayName, 56) }
+                Text(p.username, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    open?.let { p ->
+        Dialog(onDismissRequest = { open = null }) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Page) {
+                Column(Modifier.padding(12.dp).verticalScroll(rememberScrollState())) {
+                    StoryPostCard(p, vm, onUser = {}, onOpen = null, onCopy = {}, onChanged = {})
+                }
+            }
+        }
+    }
+}
+
+/** Saved posts (bookmarks): open one to copy its workout into a routine (free routine limit still applies). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SavedPostsDialog(vm: MainViewModel, onGoToWorkout: () -> Unit, onDismiss: () -> Unit) {
+    var posts by remember { mutableStateOf<List<IroncueApi.Post>?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    LaunchedEffect(reload) { val r = vm.withAccount { IroncueApi.saved(it) }; posts = if (r is Result.Ok) r.value else posts ?: emptyList() }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+            Column {
+                TopAppBar(title = { Text(tr("Saved")) }, navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } })
+                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item { Text(tr("Posts you saved. Open one to copy its workout into a routine."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
+                    if (posts?.isEmpty() == true) item { EmptyState(title = tr("Nothing saved yet"), body = tr("Tap the bookmark on a post to keep it here.")) }
+                    items(posts ?: emptyList(), key = { it.id }) { p ->
+                        StoryPostCard(p, vm, onUser = {}, onOpen = null, onCopy = { copying = p }, onChanged = { reload++ })
+                    }
+                }
+            }
+        }
+    }
+    copying?.let { p -> CopyWorkoutDialog(vm, p, onStarted = { copying = null; onDismiss(); onGoToWorkout() }, onDismiss = { copying = null }) }
 }

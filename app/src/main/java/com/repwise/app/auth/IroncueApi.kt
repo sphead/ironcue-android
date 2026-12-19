@@ -312,7 +312,7 @@ object IroncueApi {
         val official: Boolean = false,
         /** strong / fire / clap counts, and the ones you gave. */
         val reactions: Map<String, Int> = emptyMap(), val myReactions: Set<String> = emptySet(),
-        val comments: Int = 0, val canComment: Boolean = false,
+        val comments: Int = 0, val canComment: Boolean = false, val saved: Boolean = false,
         /** Only on your own posts: who sees it and who can comment. */
         val audience: String? = null, val commentsMode: String? = null,
     )
@@ -361,7 +361,7 @@ object IroncueApi {
         text = o.str("text")?.take(600), tip = o.intOrNull("tip"), official = o.optBoolean("official", false),
         reactions = o.optJSONObject("reactions")?.let { r -> REACTIONS.associate { (k, _) -> k to r.optInt(k, 0).coerceAtLeast(0) } } ?: emptyMap(),
         myReactions = o.optJSONArray("myReactions")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { k -> REACTIONS.any { it.first == k } }.toSet() } ?: emptySet(),
-        comments = o.optInt("comments", 0).coerceAtLeast(0), canComment = o.optBoolean("canComment", false),
+        comments = o.optInt("comments", 0).coerceAtLeast(0), canComment = o.optBoolean("canComment", false), saved = o.optBoolean("saved", false),
         audience = o.str("audience"), commentsMode = o.str("commentsMode"),
     )
 
@@ -385,6 +385,12 @@ object IroncueApi {
     suspend fun react(token: String, postId: String, emoji: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId) || REACTIONS.none { it.first == emoji }) Result.Rejected(400)
         else call(if (on) "PUT" else "DELETE", "/v1/social/posts/$postId/reactions/$emoji", token, null) { }
+    /** Save (bookmark) a post or unsave it; only you see your saved posts. */
+    suspend fun save(token: String, postId: String, on: Boolean): Result<Unit> =
+        if (!POST_ID.matches(postId)) Result.Rejected(404) else call(if (on) "PUT" else "DELETE", "/v1/social/posts/$postId/save", token, null) { }
+    suspend fun saved(token: String): Result<List<Post>> =
+        call("GET", "/v1/social/saved", token, null) { o -> o.getJSONArray("posts").objects().take(100).mapNotNull { runCatching { postOf(it) }.getOrNull() } }
+
     suspend fun comments(token: String, postId: String): Result<List<Comment>> =
         if (!POST_ID.matches(postId)) Result.Rejected(404) else call("GET", "/v1/social/posts/$postId/comments", token, null) { o ->
             o.getJSONArray("comments").objects().take(200).map {

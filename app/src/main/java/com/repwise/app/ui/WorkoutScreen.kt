@@ -722,7 +722,11 @@ private fun nextSetAfter(sets: List<SetEntity>, current: SetEntity): SetEntity? 
             .sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex }))
         (inGroup.firstOrNull { it.exerciseOrder > current.exerciseOrder } ?: inGroup.firstOrNull())?.let { return it }
     }
-    return remaining.firstOrNull { it.exerciseOrder == current.exerciseOrder } ?: remaining.firstOrNull()
+    remaining.firstOrNull { it.exerciseOrder == current.exerciseOrder }?.let { return it }
+    // Done with this exercise: go on to the next one after it, not back to one you skipped. Skipped ones come last.
+    val after = remaining.filter { it.exerciseOrder > current.exerciseOrder }
+        .sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex })).firstOrNull()
+    return after ?: remaining.sortedWith(compareBy({ it.exerciseOrder }, { it.setIndex })).firstOrNull()
 }
 
 // ------------------------------------------------------------------ rest ring

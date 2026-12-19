@@ -56,10 +56,15 @@ class InSessionTest {
     }
 
     @Test
-    fun youWentHeavierAndItWasHard() {
-        // Coach said 50, you did 60 but only 5 with nothing left: lower than 60 (told as lowered).
-        val n = next(60.0, 5, 0, planned = 50.0)!!
-        assertTrue("got $n", n < 60.0 && n >= 45.0)
-        assertTrue(InSession.why(n, 60.0, false) == InSession.Why.LOWER)
+    fun yourWeightWinsEvenWhenItWasHard() {
+        // Coach said 50, you did 60 but only 5 reps with nothing left: the next sets stay at YOUR 60, not the coach's 50.
+        assertTrue(next(60.0, 5, 0, planned = 50.0) == 60.0)
+        // You went lighter than the coach (40 vs 50) and did fewer reps: stays at 40.
+        assertTrue(next(40.0, 5, 0, planned = 50.0) == 40.0)
+        // Same weight as the coach: the coach may still lower it when it was hard.
+        val n = next(60.0, 5, 0)!!
+        assertTrue(n < 60.0 && InSession.why(n, 60.0, false) == InSession.Why.LOWER)
+        // A set with no reps at all still lowers.
+        assertTrue(next(60.0, 0, 0, planned = 50.0) == 37.5)
     }
 }

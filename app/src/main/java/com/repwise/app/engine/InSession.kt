@@ -43,6 +43,9 @@ object InSession {
         // You chose more than suggested and it went at least as planned: the next sets never drop below it.
         if (loggedKg > plannedKg && loggedReps >= targetReps && rir >= targetRir) next = maxOf(next, loggedKg)
         next = roundDown(next, step)
+        // You chose your own weight (a full step from the coach's): the rest never goes back below what you used, whatever the reps were.
+        // (A set with no reps at all still lowers, above.) Going up from what you lifted is still allowed.
+        if (kotlin.math.abs(loggedKg - plannedKg) >= step - 1e-6 && next < loggedKg) next = roundDown(loggedKg, step)
         // The remaining sets are still at the coach's weight: change them only for at least one full step.
         if (kotlin.math.abs(next - plannedKg) < step - 1e-6) return null
         return next

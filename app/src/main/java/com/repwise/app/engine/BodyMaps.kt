@@ -198,6 +198,10 @@ object BodyMaps {
     val clay = RGB(0.89, 0.86, 0.83)
     val muscleRest = RGB(0.81, 0.785, 0.77)
     val lineRest = RGB(0.60, 0.565, 0.55)
+    /** Untrained muscles: a faint line only. */
+    val lineFaint = RGB(0.72, 0.695, 0.68)
+    /** The shorts and top (graphite, chosen Dec 19). */
+    val graphite = RGB(0.33, 0.35, 0.42)
     /** Recovery colours (no green, approved Dec 13): blue ready, amber almost, red resting. */
     val ready = RGB(0.376, 0.647, 0.98)
     val almost = RGB(0.984, 0.749, 0.141)
@@ -218,19 +222,24 @@ object BodyMaps {
      */
     fun palette(heat: Map<String, Double>, fixed: Map<String, RGB> = emptyMap(), accent: RGB, shown: Set<String>? = null,
                 pulse: Set<String> = emptySet(), phase: Double = 0.0, highlight: String? = null): List<List<RGB>> {
-        val fill = MutableList(16) { clay }; val line = MutableList(16) { lineRest }
+        // Rows: 0 skin, 1 line on skin, 2 clothing (shorts, top), 3 line on clothing. Untrained clothing stays graphite
+        // and its lines vanish; untrained skin gets only a faint line.
+        val fill = MutableList(16) { clay }; val line = MutableList(16) { clay }
+        val cloth = MutableList(16) { graphite }; val clothLine = MutableList(16) { graphite }
         slots.forEachIndexed { i, g ->
             if (i < 3) return@forEachIndexed
             val visible = shown?.contains(g) ?: true
-            var c = muscleRest; var l = lineRest
+            var c = muscleRest; var l = lineFaint; var on = true
             val f = fixed[g]; val h = heat[g] ?: 0.0
             if (visible && f != null) { c = muscleRest.mix(f, 0.85); l = f.times(0.55) }
             else if (visible && h > 0) { c = shade(accent, h); l = accent.times(0.55) }
             else if (g in pulse) c = muscleRest.mix(shade(accent, 0.0), phase.coerceIn(0.0, 1.0) * 0.7)
-            if (highlight == g) c = c.mix(RGB.WHITE, 0.45)
+            else on = false
+            if (highlight == g) { c = c.mix(RGB.WHITE, 0.45); on = true }
             fill[i] = c; line[i] = l
+            cloth[i] = if (on) c else graphite; clothLine[i] = if (on) l else graphite
         }
-        return listOf(fill, line)
+        return listOf(fill, line, cloth, clothLine)
     }
 }
 

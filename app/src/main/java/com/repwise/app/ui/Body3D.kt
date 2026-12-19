@@ -38,8 +38,8 @@ class Body3DCapture { internal var view: Body3DView? = null
 /**
  * The 3D muscle bodies (Meshy man and woman, faces smoothed; approved Dec 13). Drag left or right to turn them; up and
  * down still scrolls the page. Worked muscles take your colour in three shades by sets; `fixed` colours a group outright
- * (recovery, "behind"). Each group has a thin outline. Muscle groups traced from BodyParts3D (CC BY 4.0, credited in
- * About). Same as iOS Body3DView.
+ * (recovery, "behind"). Each group has a thin line cut along its border. Bodies and muscle map are Ironcue's own (new
+ * Meshy bodies Dec 19, map made from body landmarks). Same as iOS Body3DView.
  */
 @Composable
 fun Body3D(
@@ -229,8 +229,8 @@ class Body3DView(context: Context) : GLTextureView(context) {
             val shown = if (still) null else (t / 0.11).toInt().coerceIn(0, ORDER.size).let { if (it >= ORDER.size) null else ORDER.take(it).toSet() }
             val phase = if (still || pulse.isEmpty()) 0.0 else (kotlin.math.sin(System.nanoTime() / 1e9 * 2 * Math.PI / 1.8) + 1) / 2
             val p = BodyMaps.palette(s.heat ?: heat, fixed, accent, shown, pulse, phase, highlight)
-            val out = ByteBuffer.allocateDirect(16 * 2 * 4)
-            for (row in 0..1) for (c in p[row]) {
+            val out = ByteBuffer.allocateDirect(16 * 4 * 4)
+            for (row in 0..3) for (c in p[row]) {
                 out.put((c.r * 255).roundToInt().coerceIn(0, 255).toByte()); out.put((c.g * 255).roundToInt().coerceIn(0, 255).toByte())
                 out.put((c.b * 255).roundToInt().coerceIn(0, 255).toByte()); out.put(255.toByte())
             }
@@ -296,7 +296,7 @@ class Body3DView(context: Context) : GLTextureView(context) {
                 val m = meshes.getOrNull(i) ?: return@forEachIndexed
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, palTex[i])
-                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 16, 2, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, palette(s))
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 16, 4, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, palette(s))
                 val model = model(i, list.size, s.back)
                 val mv = FloatArray(16); val mvp = FloatArray(16)
                 Matrix.multiplyMM(mv, 0, view, 0, model, 0); Matrix.multiplyMM(mvp, 0, proj, 0, mv, 0)
@@ -366,7 +366,7 @@ class Body3DView(context: Context) : GLTextureView(context) {
                 attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;
                 varying vec2 vUv; varying vec3 vN;
                 void main() { vUv = aUv; vN = mat3(uModel) * aNrm; gl_Position = uMvp * vec4(aPos, 1.0); }"""
-            // u = the muscle group's slot, v = fill (row 0) or outline (row 1): this frame's colours come from the palette.
+            // u = the muscle group's slot, v = row: skin, line on skin, clothing, line on clothing (this frame's palette).
             const val FS = """
                 precision mediump float;
                 uniform sampler2D uPal; varying vec2 vUv; varying vec3 vN;

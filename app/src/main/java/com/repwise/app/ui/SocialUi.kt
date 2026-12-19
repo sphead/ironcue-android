@@ -2209,7 +2209,7 @@ private fun PostTile(p: IroncueApi.Post, modifier: Modifier, onClick: () -> Unit
     Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 110.dp)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                p.extras.muscles.take(3).forEachIndexed { i, _ ->
+                p.workout.muscles.take(3).forEachIndexed { i, _ ->
                     Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Brand.Blue.copy(alpha = listOf(1f, 0.6f, 0.3f)[i])))
                 }
             }

@@ -923,7 +923,7 @@ private fun CommentsSheet(vm: MainViewModel, p: IroncueApi.Post, onDismiss: () -
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Avatar(p.displayName, 36)
                         Text(androidx.compose.ui.text.buildAnnotatedString {
-                            withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(p.username) }; append("  "); append(p.caption)
+                            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)); append(p.username); pop(); append("  "); append(p.caption)
                         }, style = MaterialTheme.typography.bodyMedium)
                     }
                     HorizontalDivider(color = Brand.Line)

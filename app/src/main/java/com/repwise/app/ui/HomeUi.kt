@@ -34,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
@@ -438,6 +439,8 @@ fun YouScreen(
     val xp by vm.xpLevel.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
+    var showMine by remember { mutableStateOf<String?>(null) }
+    showMine?.let { u -> UserPageDialog(vm, u, onOpenPrograms = {}, onGoToWorkout = {}, onDismiss = { showMine = null }) }
     // Load your profile here too, so You never stays empty until Community has been opened.
     LaunchedEffect(account != null) { if (account != null) vm.loadSocial() }
     val name = social?.displayName ?: profile?.displayName ?: account?.name ?: tr("You")
@@ -451,17 +454,21 @@ fun YouScreen(
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "me") {
-                Surface(onClick = onProfile, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-                    modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // "My profile" (Dec 19): tap opens your public profile; the pencil edits it. No profile yet: set one up.
+                val username = social?.username
+                Surface(onClick = { if (username != null) showMine = username else onProfile() }, shape = RoundedCornerShape(20.dp), color = Brand.Card,
+                    border = BorderStroke(1.dp, Brand.Line)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
                             Text(name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                             Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val setUp = username == null && account != null
+                            Text(if (setUp) tr("Set up my profile") else sub, style = MaterialTheme.typography.bodySmall, color = if (setUp) Brand.Blue else Brand.Muted,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(tr("Edit"), color = Brand.Blue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        if (account != null) IconButton(onClick = onProfile) { Icon(Icons.Filled.Edit, tr("Edit your profile"), tint = Brand.Blue) }
                     }
                 }
             }

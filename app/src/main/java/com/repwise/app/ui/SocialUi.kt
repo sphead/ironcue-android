@@ -1537,7 +1537,7 @@ private fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = t
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit) {
+internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit) {
     var grid by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf<IroncueApi.UserPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }

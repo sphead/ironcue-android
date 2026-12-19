@@ -114,7 +114,7 @@ internal fun ProgressBar(title: String, onBack: (() -> Unit)?, onOpenAccount: ((
     TopAppBar(
         title = { Text(title) },
         navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
-        actions = { onOpenAccount?.let { AccountButton(it) } },
+        actions = { onOpenAccount?.let { BellButton(); AccountButton(it) } },
         windowInsets = WindowInsets(0, 0, 0, 0),
     )
 }

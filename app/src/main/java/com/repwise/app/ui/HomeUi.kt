@@ -134,11 +134,8 @@ fun HomeScreen(
                 Text(listOfNotNull(day, weekGoal?.let { tr("{0} of {1} this week", it.workouts, it.target) }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
-            IconButton(onClick = onOpenYou) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Brand.Blue), contentAlignment = Alignment.Center) {
-                    Text((first ?: "?").take(1).uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold)
-                }
-            }
+            BellButton()
+            AccountButton(onOpenYou)
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (clearanceAdvised) item {
@@ -442,7 +439,10 @@ fun YouScreen(
         if (pro) tr("Pro") else null, tr("Level {0}", xp.level)).joinToString(" · ")
     val theme = com.repwise.app.ui.theme.ThemePrefs
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        Text(tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            BellButton()
+        }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "me") {
                 Surface(onClick = onProfile, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),

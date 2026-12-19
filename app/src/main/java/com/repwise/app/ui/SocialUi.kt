@@ -215,9 +215,9 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     var openUser by remember { mutableStateOf<String?>(null) }
     var inbox by remember { mutableStateOf(false) }
     val unseen by vm.activityUnseen.collectAsStateWithLifecycle()
-    val openRequest by vm.openCommunity.collectAsStateWithLifecycle()
+    val inboxPending by vm.inboxPending.collectAsStateWithLifecycle()
     LaunchedEffect(ps.pendingCode) { if (ps.pendingCode != null) section = Section.CREW }
-    LaunchedEffect(openRequest) { if (openRequest > 0 && account != null) inbox = true }
+    LaunchedEffect(inboxPending, account) { if (inboxPending && account != null) { inbox = true; vm.inboxOpened() } }
     val openSearch by vm.openSearch.collectAsStateWithLifecycle()
     var searchSeen by rememberSaveable { mutableStateOf(openSearch) }
     LaunchedEffect(openSearch) { if (openSearch > searchSeen && account != null) { section = Section.HUB; search = true }; searchSeen = openSearch }
@@ -1784,67 +1784,105 @@ private fun Toggle2(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
 
 // ---------------------------------------------------------------- activity inbox
 
+/** "2h", "3d": short time for activity rows. Same as iOS ShortAgo. */
+internal fun shortAgo(at: Long, now: Long = System.currentTimeMillis()): String {
+    val m = maxOf(0L, (now - at) / 60_000L)
+    return when {
+        m < 1 -> tr("now"); m < 60 -> tr("{0}m", m); m < 1440 -> tr("{0}h", m / 60); m < 10_080 -> tr("{0}d", m / 1440); else -> tr("{0}w", m / 10_080)
+    }
+}
+
+/** Activity behind the bell (approved Dec 19): filters, Mark all read, NEW/EARLIER, stacked faces, unread rows tinted. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChallenges: () -> Unit, onDismiss: () -> Unit) {
     val list by vm.activity.collectAsStateWithLifecycle()
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
+    val unseen by vm.activityUnseen.collectAsStateWithLifecycle()
+    var seenAtOpen by remember { mutableStateOf(vm.activitySeenNow()) }
+    var filter by remember { mutableStateOf(0) }
+    val followed = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { vm.loadActivity() }
-    LaunchedEffect(list) { vm.markActivitySeen() }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val close = { vm.markActivitySeen(); onDismiss() }
+    val filters = listOf(tr("All"), tr("Reactions"), tr("Comments"), tr("Followers"), tr("Training"))
+    fun matches(k: String) = when (filter) { 1 -> k == "likes"; 2 -> k == "comment"; 3 -> k == "follow"; 4 -> k in setOf("post", "record", "badge"); else -> true }
+    val items = list.filter { matches(it.kind) }.sortedByDescending { it.at }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
             Column {
                 TopAppBar(
                     title = { Text(tr("Activity")) },
-                    navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
+                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
+                    actions = { TextButton(enabled = unseen > 0, onClick = { vm.markActivitySeen(); seenAtOpen = vm.activitySeenNow() }) { Text(tr("Mark all read")) } },
                 )
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (list.isEmpty()) item {
-                        EmptyState(
-                            title = tr("Nothing new yet"),
-                            body = tr("New followers, likes, requests to train together and challenge badges show up here."),
-                            action = tr("Join a challenge"), onAction = onChallenges,
-                        )
-                    }
-                    items(list, key = { "${it.kind}-${it.at}-${it.postId}-${it.username}" }) { i ->
-                        val icon = when (i.kind) {
-                            "follow" -> Icons.Filled.PersonAdd
-                            "likes" -> Icons.Filled.Favorite
-                            "badge", "record" -> Icons.Filled.EmojiEvents
-                            "comment" -> Icons.Filled.Edit
-                            else -> Icons.Filled.FitnessCenter
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    filters.forEachIndexed { i, t ->
+                        Surface(onClick = { filter = i }, shape = RoundedCornerShape(16.dp), color = if (filter == i) Brand.Blue else Color.Transparent,
+                            border = BorderStroke(1.dp, if (filter == i) Brand.Blue else Brand.Line)) {
+                            Text(t, color = if (filter == i) Color.White else Brand.Muted, style = MaterialTheme.typography.labelLarge,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                         }
-                        Surface(
-                            onClick = {
-                                when (i.kind) {
-                                    "badge" -> onChallenges()
-                                    "likes" -> profile?.username?.let(onUser)
-                                    else -> i.username?.let(onUser)
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
-                                    Icon(icon, null, tint = if (i.kind == "likes") Brand.Down else Brand.Blue, modifier = Modifier.size(20.dp))
-                                }
+                    }
+                }
+                LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+                    if (items.isEmpty()) item {
+                        Box(Modifier.padding(16.dp)) {
+                            EmptyState(title = tr("Nothing new yet"), body = tr("New followers, reactions, comments and records show up here."),
+                                action = tr("Join a challenge"), onAction = onChallenges)
+                        }
+                    }
+                    val new = items.filter { it.at > seenAtOpen }; val earlier = items.filter { it.at <= seenAtOpen }
+                    listOf(tr("NEW") to new, tr("EARLIER") to earlier).forEach { (head, rows) ->
+                        if (rows.isNotEmpty()) item(key = head) {
+                            Text(head, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Muted,
+                                modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp))
+                        }
+                        items(rows, key = { "${it.kind}-${it.at}-${it.postId}-${it.username}" }) { i ->
+                            val unread = i.at > seenAtOpen
+                            Row(Modifier.fillMaxWidth().background(if (unread) Brand.BlueSoft.copy(alpha = 0.35f) else Color.Transparent)
+                                .clickable {
+                                    when (i.kind) {
+                                        "badge" -> onChallenges()
+                                        "likes", "comment" -> profile?.username?.let(onUser)
+                                        else -> i.username?.let(onUser)
+                                    }
+                                }.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(if (unread) Brand.Blue else Color.Transparent))
+                                if (i.kind == "likes" && i.names.isNotEmpty()) {
+                                    Box(Modifier.size(width = (40 + (minOf(3, i.names.size) - 1) * 26).dp, height = 40.dp)) {
+                                        i.names.take(3).forEachIndexed { k, n -> Box(Modifier.padding(start = (k * 26).dp)) { Avatar(n) } }
+                                    }
+                                } else if (i.kind == "badge" || i.kind == "record") {
+                                    Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Filled.EmojiEvents, null, tint = Brand.Blue, modifier = Modifier.size(20.dp))
+                                    }
+                                } else Avatar(i.displayName ?: i.username ?: "?")
                                 Column(Modifier.weight(1f)) {
                                     Text(com.repwise.app.notify.CommunityCheck.line(i), style = MaterialTheme.typography.bodyMedium)
-                                    Text(fmtDate(i.at), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                    Text(shortAgo(i.at), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                }
+                                val u = i.username
+                                if (i.kind == "follow" && u != null) {
+                                    val on = u in followed
+                                    FilledTonalButton(onClick = {
+                                        scope.launch { val r = vm.withAccount { IroncueApi.follow(it, u, !on) }; if (r is IroncueApi.Result.Ok) { if (on) followed.remove(u) else followed.add(u) } }
+                                    }) { Text(if (on) tr("Following") else tr("Follow back")) }
                                 }
                                 if (i.kind == "record" && i.postId != null) {
                                     var sent by remember(i.postId) { mutableStateOf(false) }
-                                    val scope2 = rememberCoroutineScope()
                                     FilledTonalButton(enabled = !sent, onClick = {
                                         sent = true
-                                        scope2.launch { vm.withAccount { IroncueApi.react(it, i.postId, "fire", true) } }
+                                        scope.launch { vm.withAccount { IroncueApi.react(it, i.postId, "fire", true) } }
                                     }) { Text(if (sent) "🔥 ✓" else "🔥 " + tr("Kudos")) }
                                 }
                             }
                         }
                     }
                     item {
-                        Text(tr("Choose which of these also notify you in Account → Notifications."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(top = 8.dp))
+                        Text(tr("Choose which of these also notify you in You → Notifications."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+                            modifier = Modifier.padding(18.dp))
                     }
                 }
             }

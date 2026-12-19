@@ -1073,7 +1073,11 @@ class MainViewModel(
     private val _openCommunity = MutableStateFlow(0)
     /** Bumped when a community notification is tapped: the app switches to Community and opens the inbox. */
     val openCommunity: StateFlow<Int> = _openCommunity.asStateFlow()
-    fun requestCommunity() { _openCommunity.value++ }
+    fun requestCommunity() { _openCommunity.value++; _inboxPending.value = true }
+    private val _inboxPending = MutableStateFlow(false)
+    /** The bell (or a notification) asked for Activity; Community opens it once. */
+    val inboxPending: StateFlow<Boolean> = _inboxPending.asStateFlow()
+    fun inboxOpened() { _inboxPending.value = false }
     /** Go to Community and open people search (from Friends' "Find people"). */
     private val _openSearch = MutableStateFlow(0)
     val openSearch: StateFlow<Int> = _openSearch.asStateFlow()
@@ -1090,6 +1094,25 @@ class MainViewModel(
         val r = withAccount { com.repwise.app.auth.IroncueApi.activity(it, null) }
         if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _activity.value = r.value
     }
+    private val _banners = MutableStateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>>(emptyList())
+    /** Live banners waiting to show (newest activity while the app is open), at most 3. */
+    val banners: StateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>> = _banners.asStateFlow()
+    private var bannerSince = System.currentTimeMillis()
+    fun dismissBanner() { _banners.value = _banners.value.drop(1) }
+
+    /** Checks for new activity while the app is open; new items become banners (not while a workout is in progress). */
+    suspend fun pollActivity() {
+        if (_socialProfile.value == null) return
+        val r = withAccount { com.repwise.app.auth.IroncueApi.activity(it, null) }
+        if (r !is com.repwise.app.auth.IroncueApi.Result.Ok) return
+        _activity.value = r.value
+        val fresh = r.value.filter { it.at > bannerSince }.sortedBy { it.at }
+        fresh.lastOrNull()?.let { bannerSince = it.at }
+        if (activeWorkout.value == null && fresh.isNotEmpty()) _banners.value = (_banners.value + fresh).takeLast(3)
+    }
+
+    /** When you last opened Activity (rows newer than this are unread). */
+    fun activitySeenNow(): Long = _activitySeen.value
     fun markActivitySeen() {
         val newest = _activity.value.maxOfOrNull { it.at } ?: return
         training?.activitySeen = newest

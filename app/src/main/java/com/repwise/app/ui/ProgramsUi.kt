@@ -251,7 +251,7 @@ fun ProgramsScreen(
         TopAppBar(
             title = { Text(if (single && mine) tr("My routines") else tr("Programs")) },
             navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
-            actions = { onOpenAccount?.let { AccountButton(it) } },
+            actions = { onOpenAccount?.let { BellButton(); AccountButton(it) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         LazyVerticalGrid(

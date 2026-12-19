@@ -220,6 +220,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     LaunchedEffect(pendingJoin) { if (pendingJoin != null) nav.switchTab(Tab.TOGETHER.route) }
     val openCommunity by vm.openCommunity.collectAsStateWithLifecycle()
     LaunchedEffect(openCommunity) { if (openCommunity > 0) nav.switchTab(Tab.TOGETHER.route) }
+    // The bell on every main screen: unread count, and it opens Activity (in Community).
+    val unseenActivity by vm.activityUnseen.collectAsStateWithLifecycle()
+    SideEffect { ActivityBell.unseen = unseenActivity; ActivityBell.signedIn = account != null; ActivityBell.open = { vm.requestCommunity() } }
+    // Live banners: check for new activity every 2 minutes while the app is open.
+    val socialNow by vm.socialProfile.collectAsStateWithLifecycle()
+    LaunchedEffect(socialNow?.username) { while (true) { vm.pollActivity(); kotlinx.coroutines.delay(120_000) } }
     val openSearch by vm.openSearch.collectAsStateWithLifecycle()
     LaunchedEffect(openSearch) { if (openSearch > 0) nav.switchTab(Tab.TOGETHER.route) }
 
@@ -465,6 +471,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
         }
     }
+    // Live banners for new activity (approved Dec 19): slide down over any screen, not over the live workout.
+    if (!focusMode) ActivityBanner(vm)
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })

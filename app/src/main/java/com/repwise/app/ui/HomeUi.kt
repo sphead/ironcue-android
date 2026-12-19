@@ -12,6 +12,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -556,8 +558,16 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
                 item { Text(tr("WHO CAN"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold) }
                 item { PrivacyCard { DuelSettingRows(vm) } }
                 item {
-                    Text(tr("You choose who can comment each time you post. You can change it later from the post's menu."),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    // Who can comment: one setting for all your posts, old and new (Dec 14).
+                    PrivacyCard {
+                        Text(tr("Who can comment on your posts"), fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("everyone" to tr("Everyone"), "followers" to tr("Followers"), "close" to tr("Close friends"), "off" to tr("Off")).forEach { (k, l) ->
+                                FilterChip(selected = s.commentsMode == k, enabled = !busy, onClick = { save(s.copy(commentsMode = k)) }, label = { Text(l) })
+                            }
+                        }
+                        Text(tr("Applies to all your posts, old and new."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
                 }
             }
             // Who sees you training (your crew and people you both follow), alerts and close friends.

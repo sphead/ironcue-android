@@ -77,12 +77,21 @@ class BodyMapsTest {
         val accent = BodyMaps.RGB(1.0, 0.0, 0.0)
         val p = BodyMaps.palette(mapOf("chest" to 1.0), mapOf("back" to BodyMaps.ready), accent, highlight = "core")
         val chest = BodyMaps.slots.indexOf("chest"); val back = BodyMaps.slots.indexOf("back"); val core = BodyMaps.slots.indexOf("core")
-        assertEquals(2, p.size); assertEquals(16, p[0].size)
+        assertEquals(4, p.size); assertEquals(16, p[0].size)
+        assertEquals(BodyMaps.graphite, p[2][BodyMaps.slots.indexOf("legs")]); close(p[0][chest], p[2][chest])
         close(accent.times(0.92), p[0][chest]); assertEquals(BodyMaps.clay, p[0][1])
         close(BodyMaps.muscleRest.mix(BodyMaps.ready, 0.85), p[0][back])
         assertEquals(BodyMaps.muscleRest.mix(BodyMaps.RGB.WHITE, 0.45), p[0][core])
         assertEquals(BodyMaps.muscleRest, BodyMaps.palette(mapOf("chest" to 1.0), accent = accent, shown = emptySet())[0][chest])
         assertEquals(0xFFFF0000.toInt(), accent.argb())
+    }
+
+    @Test fun focusCard() {
+        val h = 3_600_000L; val now = 100 * 86_400_000L
+        assertEquals(BodyMaps.Focus(100, null, null, 0.0, 0), BodyMaps.focus("chest", emptyList(), muscleOf, now))
+        val f = BodyMaps.focus("chest", listOf(set(1, now - 12 * h), LoggedSet(1, 1, 80.0, 5, null, now - 12 * h)), muscleOf, now)
+        assertEquals(50, f.recovered); assertEquals(0, f.daysAgo); assertEquals(1L, f.topId); assertEquals(80.0, f.topKg, 1e-9); assertEquals(5, f.topReps)
+        assertEquals(100, BodyMaps.focus("chest", listOf(set(1, now - 30 * h)), muscleOf, now).recovered)
     }
 
     @Test fun upNextQueue() {

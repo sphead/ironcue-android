@@ -515,6 +515,7 @@ private fun TodayHeader(
                     Text(line, Modifier.clickable(onClick = onProgram), style = MaterialTheme.typography.bodySmall, color = Brand.Blue, maxLines = 1)
                 }
                 IconButton(onClick = onAsk) { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = tr("Ask the coach"), tint = Brand.Ink) }
+                BellButton()
                 AccountButton(onOpenAccount)
             }
             HorizontalDivider(color = Brand.Line)

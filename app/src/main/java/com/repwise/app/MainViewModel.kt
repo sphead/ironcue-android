@@ -939,11 +939,30 @@ class MainViewModel(
     private val _blocked = MutableStateFlow<List<String>>(emptyList())
     val blockedUsers: StateFlow<List<String>> = _blocked.asStateFlow()
 
+    private val _socialLoaded = MutableStateFlow(false)
+    /** True once your profile has been asked for (so editors never start from an empty name). */
+    val socialLoaded: StateFlow<Boolean> = _socialLoaded.asStateFlow()
+
     fun loadSocial() = viewModelScope.launch {
         val r = withAccount { com.repwise.app.auth.IroncueApi.socialMe(it) }
-        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
+            _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked
+            r.value.profile?.let { syncLocalName(it.displayName) }
+        }
+        _socialLoaded.value = true
     }
-    fun setSocialProfile(p: com.repwise.app.auth.IroncueApi.Profile?) { _socialProfile.value = p }
+    fun setSocialProfile(p: com.repwise.app.auth.IroncueApi.Profile?) {
+        _socialProfile.value = p
+        p?.let { syncLocalName(it.displayName) }
+    }
+
+    /** One name everywhere: the coach welcome and Home read the name on the phone, Community the profile name. */
+    private fun syncLocalName(name: String) {
+        val n = name.trim().take(40)
+        val p = (profile.value as? ProfileLoad.Ready)?.profile ?: return
+        if (n.isEmpty() || p.displayName == n) return
+        viewModelScope.launch { repo.saveProfile(p.copy(displayName = n)) }
+    }
 
     /** "Restore from my posts": your own workout posts whose workout isn't in your history, or a message to show. */
     suspend fun postsMissingFromHistory(): Pair<List<com.repwise.app.engine.PostRestore.PostWorkout>, String?> {
@@ -1054,7 +1073,11 @@ class MainViewModel(
     private val _openCommunity = MutableStateFlow(0)
     /** Bumped when a community notification is tapped: the app switches to Community and opens the inbox. */
     val openCommunity: StateFlow<Int> = _openCommunity.asStateFlow()
-    fun requestCommunity() { _openCommunity.value++ }
+    fun requestCommunity() { _openCommunity.value++; _inboxPending.value = true }
+    private val _inboxPending = MutableStateFlow(false)
+    /** The bell (or a notification) asked for Activity; Community opens it once. */
+    val inboxPending: StateFlow<Boolean> = _inboxPending.asStateFlow()
+    fun inboxOpened() { _inboxPending.value = false }
     /** Go to Community and open people search (from Friends' "Find people"). */
     private val _openSearch = MutableStateFlow(0)
     val openSearch: StateFlow<Int> = _openSearch.asStateFlow()
@@ -1071,6 +1094,25 @@ class MainViewModel(
         val r = withAccount { com.repwise.app.auth.IroncueApi.activity(it, null) }
         if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _activity.value = r.value
     }
+    private val _banners = MutableStateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>>(emptyList())
+    /** Live banners waiting to show (newest activity while the app is open), at most 3. */
+    val banners: StateFlow<List<com.repwise.app.auth.IroncueApi.ActivityItem>> = _banners.asStateFlow()
+    private var bannerSince = System.currentTimeMillis()
+    fun dismissBanner() { _banners.value = _banners.value.drop(1) }
+
+    /** Checks for new activity while the app is open; new items become banners (not while a workout is in progress). */
+    suspend fun pollActivity() {
+        if (_socialProfile.value == null) return
+        val r = withAccount { com.repwise.app.auth.IroncueApi.activity(it, null) }
+        if (r !is com.repwise.app.auth.IroncueApi.Result.Ok) return
+        _activity.value = r.value
+        val fresh = r.value.filter { it.at > bannerSince }.sortedBy { it.at }
+        fresh.lastOrNull()?.let { bannerSince = it.at }
+        if (activeWorkout.value == null && fresh.isNotEmpty()) _banners.value = (_banners.value + fresh).takeLast(3)
+    }
+
+    /** When you last opened Activity (rows newer than this are unread). */
+    fun activitySeenNow(): Long = _activitySeen.value
     fun markActivitySeen() {
         val newest = _activity.value.maxOfOrNull { it.at } ?: return
         training?.activitySeen = newest
@@ -1310,7 +1352,16 @@ class MainViewModel(
 
     // ---------------------------------------------------------------- profile & session options
 
-    fun saveProfile(p: ProfileEntity) = viewModelScope.launch { repo.saveProfile(p) }
+    fun saveProfile(p: ProfileEntity) = viewModelScope.launch {
+        repo.saveProfile(p)
+        // The name changed in the training profile: change it on your public profile too.
+        val n = p.displayName?.trim()?.take(40).orEmpty()
+        val sp = _socialProfile.value
+        if (n.isNotEmpty() && sp != null && sp.displayName != n) {
+            val r = withAccount { com.repwise.app.auth.IroncueApi.setProfile(it, sp.copy(displayName = n)) }
+            if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _socialProfile.value = r.value
+        }
+    }
 
     private val _quickAnswers = MutableStateFlow<com.repwise.app.ui.QuickAnswers?>(null)
     /** The three setup answers, held until the backup check is done (a restored profile wins). */
@@ -1627,8 +1678,18 @@ class MainViewModel(
         }
     }
 
+    private val _recordBurst = MutableStateFlow(0 to "")
+    /** Bumped when a set beats your best on that exercise (before this workout): the record burst plays. */
+    val recordBurst: StateFlow<Pair<Int, String>> = _recordBurst.asStateFlow()
+
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value
+        if (checked && set.weightKg > 0 && set.reps > 0) {
+            val before = loggedSets.value.filter { it.exerciseId == set.exerciseId && it.workoutId != set.workoutId }.maxOfOrNull { it.weightKg }
+            if (before != null && set.weightKg > before && com.repwise.app.engine.AntiCheat.plausibleRecord(set.weightKg, set.reps, before)) {
+                _recordBurst.value = (_recordBurst.value.first + 1) to (exercises.value.firstOrNull { it.id == set.exerciseId }?.name ?: "")
+            }
+        }
         repo.updateSet(set.copy(completed = checked))
         if (firstSet) startClockNow(logged = true)
         if (checked && set.weightKg > 0) adjustRemaining(set)

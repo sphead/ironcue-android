@@ -99,6 +99,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.MainViewModel
 import com.repwise.app.data.ExerciseEntity
@@ -1271,6 +1272,35 @@ internal fun DarkChip(label: String, icon: androidx.compose.ui.graphics.vector.I
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Focus.Text, modifier = Modifier.size(16.dp))
             Text(label, color = Focus.Text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+}
+
+
+/** New record during the workout (approved Dec 13): a gold burst with the exercise name, about 1.6 s. */
+@Composable
+fun RecordBurst(vm: MainViewModel) {
+    val burst by vm.recordBurst.collectAsStateWithLifecycle()
+    var shown by remember { mutableStateOf(false) }
+    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
+    val off = motionOff()
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(burst.first) {
+        if (burst.first == 0) return@LaunchedEffect
+        view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+        view.announceForAccessibility(tr("New record!") + " " + burst.second)
+        shown = true
+        if (!off) { scale.snapTo(0.6f); scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f)) }
+        kotlinx.coroutines.delay(1600); shown = false
+    }
+    androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(RoundedCornerShape(28.dp)).background(Color(0xF2F5B83D)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("🏆", fontSize = 54.sp)
+                Text(tr("New record!"), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                if (burst.second.isNotBlank()) Text(burst.second, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }

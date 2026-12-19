@@ -12,6 +12,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Info
@@ -46,6 +48,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -98,6 +102,8 @@ fun HomeScreen(
     onOpenPlan: () -> Unit,
     onOpenYou: () -> Unit,
     onOpenCommunity: () -> Unit,
+    onOpenPro: () -> Unit = {},
+    onOpenPrograms: () -> Unit = {},
 ) {
     val load by vm.profile.collectAsStateWithLifecycle()
     val profile = (load as? ProfileLoad.Ready)?.profile
@@ -134,13 +140,11 @@ fun HomeScreen(
                 Text(listOfNotNull(day, weekGoal?.let { tr("{0} of {1} this week", it.workouts, it.target) }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
-            IconButton(onClick = onOpenYou) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).background(Brand.Blue), contentAlignment = Alignment.Center) {
-                    Text((first ?: "?").take(1).uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold)
-                }
-            }
+            BellButton()
+            AccountButton(onOpenYou)
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item(key = "paused") { ProgramPausedCard(vm, onOpenPro, onOpenPrograms) }
             if (clearanceAdvised) item {
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.PainBg) {
                     Text(tr("Reminder: your health check suggested talking to a doctor before training hard. ") +
@@ -435,25 +439,36 @@ fun YouScreen(
     val xp by vm.xpLevel.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
+    var showMine by remember { mutableStateOf<String?>(null) }
+    showMine?.let { u -> UserPageDialog(vm, u, onOpenPrograms = {}, onGoToWorkout = {}, onDismiss = { showMine = null }) }
+    // Load your profile here too, so You never stays empty until Community has been opened.
+    LaunchedEffect(account != null) { if (account != null) vm.loadSocial() }
     val name = social?.displayName ?: profile?.displayName ?: account?.name ?: tr("You")
     val sub = listOfNotNull(social?.username?.let { "@$it" }, social?.let { if (it.public) tr("Public") else tr("Private") },
         if (pro) tr("Pro") else null, tr("Level {0}", xp.level)).joinToString(" · ")
     val theme = com.repwise.app.ui.theme.ThemePrefs
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        Text(tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            BellButton()
+        }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "me") {
-                Surface(onClick = onProfile, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-                    modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                // "My profile" (Dec 19): tap opens your public profile; the pencil edits it. No profile yet: set one up.
+                val username = social?.username
+                Surface(onClick = { if (username != null) showMine = username else onProfile() }, shape = RoundedCornerShape(20.dp), color = Brand.Card,
+                    border = BorderStroke(1.dp, Brand.Line)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
                             Text(name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                         }
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                             Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val setUp = username == null && account != null
+                            Text(if (setUp) tr("Set up my profile") else sub, style = MaterialTheme.typography.bodySmall, color = if (setUp) Brand.Blue else Brand.Muted,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(tr("Edit"), color = Brand.Blue, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        if (account != null) IconButton(onClick = onProfile) { Icon(Icons.Filled.Edit, tr("Edit your profile"), tint = Brand.Blue) }
                     }
                 }
             }
@@ -550,8 +565,16 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
                 item { Text(tr("WHO CAN"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold) }
                 item { PrivacyCard { DuelSettingRows(vm) } }
                 item {
-                    Text(tr("You choose who can comment each time you post. You can change it later from the post's menu."),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    // Who can comment: one setting for all your posts, old and new (Dec 14).
+                    PrivacyCard {
+                        Text(tr("Who can comment on your posts"), fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("everyone" to tr("Everyone"), "followers" to tr("Followers"), "close" to tr("Close friends"), "off" to tr("Off")).forEach { (k, l) ->
+                                FilterChip(selected = s.commentsMode == k, enabled = !busy, onClick = { save(s.copy(commentsMode = k)) }, label = { Text(l) })
+                            }
+                        }
+                        Text(tr("Applies to all your posts, old and new."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
                 }
             }
             // Who sees you training (your crew and people you both follow), alerts and close friends.
@@ -694,6 +717,28 @@ private fun TipRow(tip: Int) {
                 Text(if (open) "▴" else "▾", color = Brand.Muted)
             }
             if (open) Text(tr(com.repwise.app.engine.OfficialTips.DISCLAIMER), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+        }
+    }
+}
+
+
+/** Pro ended while a Pro program was on (approved Dec 13): progress is kept; continue with Pro or pick a free program. */
+@Composable
+private fun ProgramPausedCard(vm: MainViewModel, onOpenPro: () -> Unit, onOpenPrograms: () -> Unit) {
+    val pv by vm.programView.collectAsStateWithLifecycle()
+    val v = pv ?: return
+    if (!v.locked) return
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Program paused"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Blue)
+            Text(tr("Your program is paused because Pro ended."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(tr("{0}: your progress and history are kept.", v.program.name), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpenPro, colors = ButtonDefaults.buttonColors(containerColor = Brand.Blue)) {
+                    Text(if (v.progress.weeks != null) tr("Get Pro to continue from week {0}", v.progress.week) else tr("Get Pro to continue"))
+                }
+                OutlinedButton(onClick = onOpenPrograms) { Text(tr("Pick a free program")) }
+            }
         }
     }
 }

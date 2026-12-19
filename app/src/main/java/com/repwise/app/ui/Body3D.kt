@@ -6,11 +6,8 @@ import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
-import android.os.Handler
-import android.os.Looper
 import android.view.Choreographer
 import android.view.MotionEvent
-import android.view.PixelCopy
 import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -41,15 +38,15 @@ class Body3DCapture { internal var view: Body3DView? = null
 /**
  * The 3D muscle bodies (Meshy man and woman, faces smoothed; approved Dec 13). Drag left or right to turn them; up and
  * down still scrolls the page. Worked muscles take your colour in three shades by sets; `fixed` colours a group outright
- * (recovery, "behind"). Each group has a thin outline. Muscle groups traced from BodyParts3D (CC BY 4.0, credited in
- * About). Same as iOS Body3DView.
+ * (recovery, "behind"). Each group has a thin line cut along its border. Bodies and muscle map are Ironcue's own (new
+ * Meshy bodies Dec 19, map made from body landmarks). Same as iOS Body3DView.
  */
 @Composable
 fun Body3D(
     slots: List<BodySlot>, accent: Color, modifier: Modifier = Modifier,
     heat: Map<String, Double> = emptyMap(), fixed: Map<String, Color> = emptyMap(), pulse: Set<String> = emptySet(),
     replay: Int = 0, back: Boolean = false, highlight: String? = null, label: String = tr("Muscles this week"),
-    capture: Body3DCapture? = null, onTap: (String?) -> Unit = {},
+    capture: Body3DCapture? = null, fillOnOpen: Boolean = false, focus: String? = null, onTap: (String?) -> Unit = {},
 ) {
     val still = androidx.compose.ui.platform.LocalContext.current.let {
         android.provider.Settings.Global.getFloat(it.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -59,15 +56,15 @@ fun Body3D(
         update = {
             capture?.view = it
             it.set(slots, heat, fixed.mapValues { (_, c) -> BodyMaps.RGB.of(c.toArgb()) }, pulse, replay, back, highlight,
-                BodyMaps.RGB.of(accent.toArgb()), still, onTap)
+                BodyMaps.RGB.of(accent.toArgb()), still, fillOnOpen, focus, onTap)
         },
-        onRelease = { it.release(); if (capture?.view === it) capture.view = null },
+        onRelease = { it.release(); it.shutdown(); if (capture?.view === it) capture.view = null },
         modifier = modifier.semantics { contentDescription = label },
     )
 }
 
 @SuppressLint("ViewConstructor")
-class Body3DView(context: Context) : GLSurfaceView(context) {
+class Body3DView(context: Context) : GLTextureView(context) {
     private val r = Renderer(context)
     private var lastX = 0f; private var downX = 0f; private var downY = 0f
     private var dir = 0   // 0 undecided, 1 horizontal (ours), 2 vertical (the page's)
@@ -75,14 +72,11 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
     private var lastT = 0L
     private var looping = false
     private var facingBack = false
+    private var lastFocus: String? = null
 
     init {
-        setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 4)
-        holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        setZOrderOnTop(false)
+        // Drawn inside the view layers (TextureView), so there is never a black box behind the bodies.
         setRenderer(r)
-        renderMode = RENDERMODE_WHEN_DIRTY
     }
 
     private var onTap: (String?) -> Unit = {}
@@ -97,9 +91,12 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
     private var tilting = false
 
     fun set(slots: List<BodySlot>, heat: Map<String, Double>, fixed: Map<String, BodyMaps.RGB>, pulse: Set<String>, replay: Int, back: Boolean,
-            highlight: String?, accent: BodyMaps.RGB, still: Boolean, onTap: (String?) -> Unit) {
+            highlight: String?, accent: BodyMaps.RGB, still: Boolean, fillOnOpen: Boolean, focus: String?, onTap: (String?) -> Unit) {
         this.onTap = onTap
-        r.setState(slots, heat, fixed, pulse, replay, highlight, accent, still)
+        r.setState(slots, heat, fixed, pulse, replay, highlight, accent, still, fillOnOpen)
+        if (focus == null && lastFocus != null && slots.size == 1) r.turn(facingBack)
+        lastFocus = focus
+        r.setFocus(focus)
         if (back != facingBack) { facingBack = back; r.turn(back) }
         if (!still && !tilting) {
             sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY)?.let { sensors.registerListener(tiltListener, it, android.hardware.SensorManager.SENSOR_DELAY_UI); tilting = true }
@@ -112,10 +109,7 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
     /** A picture of what's on screen now (transparent where there's no body). */
     fun capture(done: (Bitmap?) -> Unit) {
         if (width <= 0 || height <= 0) { done(null); return }
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        runCatching {
-            PixelCopy.request(this, bmp, { res -> done(if (res == PixelCopy.SUCCESS) bmp else null) }, Handler(Looper.getMainLooper()))
-        }.onFailure { done(null) }
+        done(runCatching { bitmap }.getOrNull())
     }
 
     private val frame = object : Choreographer.FrameCallback {
@@ -156,8 +150,17 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
     override fun onDetachedFromWindow() { Choreographer.getInstance().removeFrameCallback(frame); looping = false; release(); super.onDetachedFromWindow() }
 
     /** A body file (ICB2), loaded once and shared by every view. */
+    /** Loads both bodies once (call early, off the main thread), so colours show at once later. */
+    companion object { fun preload(ctx: Context) { Mesh.get(ctx, false); Mesh.get(ctx, true) } }
+
     private class Mesh(val pos: FloatBuffer, val nrm: FloatBuffer, val uv: FloatBuffer, val idx: ShortBuffer, val count: Int,
                        val posA: FloatArray, val region: ByteArray, val idxA: ShortArray) {
+        /** Centre of each muscle group (by slot), where the camera goes when it is tapped. */
+        val centre: Array<FloatArray?> by lazy {
+            val sum = Array(16) { DoubleArray(4) }
+            for (v in region.indices) { val r = region[v].toInt(); val k = sum[r]; k[0] += posA[v * 3]; k[1] += posA[v * 3 + 1]; k[2] += posA[v * 3 + 2]; k[3] += 1.0 }
+            Array(16) { r -> sum[r].takeIf { it[3] > 0 }?.let { floatArrayOf((it[0] / it[3]).toFloat(), (it[1] / it[3]).toFloat(), (it[2] / it[3]).toFloat()) } }
+        }
         companion object {
             private val cache = HashMap<Boolean, Mesh>()
             @Synchronized fun get(ctx: Context, female: Boolean): Mesh? = cache[female] ?: runCatching { load(ctx, if (female) "female" else "male") }.getOrNull()?.also { cache[female] = it }
@@ -203,6 +206,19 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
         @Volatile private var accent = BodyMaps.RGB(0.23, 0.51, 0.96)
         @Volatile private var still = false
 
+        @Volatile private var focus: String? = null
+        private var zoom = 0f
+        private var focusPt = floatArrayOf(0f, 0.9f, 0f)
+        private var baseD = 4f
+
+        /** Tap zoom: ease the camera to a muscle group; the others dim. null goes back. */
+        fun setFocus(g: String?) {
+            if (g == focus) return
+            focus = g
+            if (g != null && slots.size == 1) turn(g in BACK_GROUPS)
+            if (still) zoom = if (g != null) 1f else 0f
+        }
+
         fun grab() { dragging = true; target = null; velocity = 0f }
         fun drag(d: Float, v: Float) { angle += d; velocity = v }
         fun release() { dragging = false }
@@ -216,7 +232,9 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
         /** One animation step; false when everything has settled. */
         fun step(): Boolean {
             tilt += (tiltWant - tilt) * 0.15f
-            var moving = abs(tiltWant - tilt) > 0.0005f || revealing() || (!still && pulse.isNotEmpty())
+            val zw = if (focus != null) 1f else 0f
+            zoom = if (still) zw else zoom + (zw - zoom) * 0.14f
+            var moving = abs(tiltWant - tilt) > 0.0005f || revealing() || (!still && pulse.isNotEmpty()) || abs(zw - zoom) > 0.002f
             if (dragging) return true
             target?.let { t ->
                 angle += (t - angle) * 0.12f
@@ -228,9 +246,10 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
         }
 
         fun setState(slots: List<BodySlot>, heat: Map<String, Double>, fixed: Map<String, BodyMaps.RGB>, pulse: Set<String>, replay: Int,
-                     highlight: String?, accent: BodyMaps.RGB, still: Boolean) {
+                     highlight: String?, accent: BodyMaps.RGB, still: Boolean, fillOnOpen: Boolean) {
             this.slots = slots; this.heat = heat; this.fixed = fixed; this.pulse = pulse; this.highlight = highlight; this.accent = accent; this.still = still
-            if (replay != this.replay) { this.replay = replay; revealStart = System.nanoTime() }
+            // Colours show at once when a screen opens; only a later change of `replay` (or the screen after a workout) fills them in.
+            if (replay != this.replay) { val first = this.replay == -1; this.replay = replay; if (!first || fillOnOpen) revealStart = System.nanoTime() }
         }
 
         /** This frame's 16 × 2 palette for one body (row 0 = fill, row 1 = outline). */
@@ -238,9 +257,12 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
             val t = (System.nanoTime() - revealStart) / 1e9
             val shown = if (still) null else (t / 0.11).toInt().coerceIn(0, ORDER.size).let { if (it >= ORDER.size) null else ORDER.take(it).toSet() }
             val phase = if (still || pulse.isEmpty()) 0.0 else (kotlin.math.sin(System.nanoTime() / 1e9 * 2 * Math.PI / 1.8) + 1) / 2
-            val p = BodyMaps.palette(s.heat ?: heat, fixed, accent, shown, pulse, phase, highlight)
-            val out = ByteBuffer.allocateDirect(16 * 2 * 4)
-            for (row in 0..1) for (c in p[row]) {
+            val p0 = BodyMaps.palette(s.heat ?: heat, fixed, accent, shown, pulse, phase, highlight)
+            val f = focus; val dim = (zoom * 0.6).toDouble()
+            val p = if (f == null && zoom < 0.01f) p0 else p0.mapIndexed { row, cs -> cs.mapIndexed { i, c ->
+                if (i >= 3 && BodyMaps.slots.getOrNull(i) != f && row % 2 == 0) c.mix(DIM, dim) else c } }
+            val out = ByteBuffer.allocateDirect(16 * 4 * 4)
+            for (row in 0..3) for (c in p[row]) {
                 out.put((c.r * 255).roundToInt().coerceIn(0, 255).toByte()); out.put((c.g * 255).roundToInt().coerceIn(0, 255).toByte())
                 out.put((c.b * 255).roundToInt().coerceIn(0, 255).toByte()); out.put(255.toByte())
             }
@@ -285,6 +307,7 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
             val t = Math.tan(Math.toRadians(11.0)).toFloat()
             val width = maxOf(1, slots.size) * GAP; val height = 1.9f
             val d = maxOf(height / 2 / t, width / 2 / (t * aspect))
+            baseD = d
             Matrix.setLookAtM(view, 0, 0f, 0.9f, d, 0f, 0.88f, 0f, 0f, 1f, 0f)
         }
 
@@ -296,8 +319,25 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
             return m
         }
 
+        /** The camera this frame: the whole bodies, or eased in on the tapped group. */
+        private fun camera() {
+            val g = focus
+            if (g != null) {
+                val list = slots
+                val want = g in BACK_GROUPS
+                val i = list.indexOfFirst { it.back == want }.takeIf { it >= 0 } ?: 0
+                val c = meshes.getOrNull(i)?.centre?.getOrNull(BodyMaps.slots.indexOf(g))
+                if (c != null) { val o = FloatArray(4); Matrix.multiplyMV(o, 0, model(i, list.size, list[i].back), 0, floatArrayOf(c[0], c[1], c[2], 1f), 0); focusPt = floatArrayOf(o[0], o[1], o[2]) }
+            }
+            val z = zoom * zoom * (3 - 2 * zoom)
+            val cx = focusPt[0] * z; val cy = 0.88f + (focusPt[1] - 0.88f) * z
+            val ez = baseD + (focusPt[2] + baseD * 0.34f - baseD) * z
+            Matrix.setLookAtM(view, 0, cx, cy + 0.02f * (1 - z), ez, cx, cy, focusPt[2] * z, 0f, 1f, 0f)
+        }
+
         override fun onDrawFrame(gl: GL10?) {
             ensure()
+            camera()
             GLES20.glClearColor(0f, 0f, 0f, 0f)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             val list = slots
@@ -306,7 +346,7 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
                 val m = meshes.getOrNull(i) ?: return@forEachIndexed
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, palTex[i])
-                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 16, 2, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, palette(s))
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 16, 4, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, palette(s))
                 val model = model(i, list.size, s.back)
                 val mv = FloatArray(16); val mvp = FloatArray(16)
                 Matrix.multiplyMM(mv, 0, view, 0, model, 0); Matrix.multiplyMM(mvp, 0, proj, 0, mv, 0)
@@ -369,6 +409,8 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
 
         companion object {
             const val GAP = 0.95f
+            val BACK_GROUPS = setOf("upperback", "back", "glutes", "legsback", "armsback", "calves")
+            val DIM = BodyMaps.RGB(0.12, 0.13, 0.16)
             /** The order the groups fill in. */
             val ORDER = listOf("chest", "shoulders", "arms", "core", "legs", "calves", "armsback", "upperback", "back", "glutes", "legsback")
             const val VS = """
@@ -376,7 +418,7 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
                 attribute vec3 aPos; attribute vec3 aNrm; attribute vec2 aUv;
                 varying vec2 vUv; varying vec3 vN;
                 void main() { vUv = aUv; vN = mat3(uModel) * aNrm; gl_Position = uMvp * vec4(aPos, 1.0); }"""
-            // u = the muscle group's slot, v = fill (row 0) or outline (row 1): this frame's colours come from the palette.
+            // u = the muscle group's slot, v = row: skin, line on skin, clothing, line on clothing (this frame's palette).
             const val FS = """
                 precision mediump float;
                 uniform sampler2D uPal; varying vec2 vUv; varying vec3 vN;

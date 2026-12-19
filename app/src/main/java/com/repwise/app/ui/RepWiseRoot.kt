@@ -220,6 +220,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     LaunchedEffect(pendingJoin) { if (pendingJoin != null) nav.switchTab(Tab.TOGETHER.route) }
     val openCommunity by vm.openCommunity.collectAsStateWithLifecycle()
     LaunchedEffect(openCommunity) { if (openCommunity > 0) nav.switchTab(Tab.TOGETHER.route) }
+    // The bell on every main screen: unread count, and it opens Activity (in Community).
+    val unseenActivity by vm.activityUnseen.collectAsStateWithLifecycle()
+    SideEffect { ActivityBell.unseen = unseenActivity; ActivityBell.signedIn = account != null; ActivityBell.open = { vm.requestCommunity() } }
+    // Live banners: check for new activity every 2 minutes while the app is open.
+    val socialNow by vm.socialProfile.collectAsStateWithLifecycle()
+    LaunchedEffect(socialNow?.username) { while (true) { vm.pollActivity(); kotlinx.coroutines.delay(120_000) } }
     val openSearch by vm.openSearch.collectAsStateWithLifecycle()
     LaunchedEffect(openSearch) { if (openSearch > 0) nav.switchTab(Tab.TOGETHER.route) }
 
@@ -301,6 +307,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenPlan = { nav.navigate(ROUTE_PLAN) },
                         onOpenYou = { nav.switchTab(Tab.YOU.route) },
                         onOpenCommunity = { nav.switchTab(Tab.TOGETHER.route) },
+                        onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                     )
                 }
             }
@@ -449,7 +457,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
-                    postRestore = { PostRestoreRow(vm) },
                     section = AccountSection.of(e.arguments?.getString("s")),
                 )
             }
@@ -465,6 +472,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
         }
     }
+    // Live banners for new activity (approved Dec 19): slide down over any screen, not over the live workout.
+    if (!focusMode) ActivityBanner(vm)
+    if (route == ROUTE_WORKOUT) RecordBurst(vm)
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })
@@ -503,6 +513,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     var setUpThenPost by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var lastShare by remember { mutableStateOf<ShareSummary?>(null) }
     LaunchedEffect(celebration != null) { if (celebration != null) vm.loadSocial() }
+    val acctNow by vm.account.collectAsStateWithLifecycle()
+    // Your profile is loaded at start, so You, Home and the coach show your name straight away.
+    LaunchedEffect(acctNow != null) { if (acctNow != null) vm.loadSocial() }
+    // Load both bodies once at start, so muscle colours show at once when a body screen opens.
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = {
             lastShare = c.share

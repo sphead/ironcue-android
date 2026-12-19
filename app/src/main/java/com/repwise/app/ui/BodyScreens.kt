@@ -415,7 +415,7 @@ fun WorkoutReveal(vm: MainViewModel, muscleSets: List<Pair<Muscle, Int>>) {
     muscleSets.forEach { (m, n) -> MuscleWeek.bodyGroups(m).forEach { per[it] = (per[it] ?: 0) + n } }
     val top = muscleSets.filter { it.second > 0 }.sortedByDescending { it.second }.take(3)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Body3D(listOf(BodySlot(female)), Brand.Blue, Modifier.fillMaxWidth().height(320.dp), heat = BodyMaps.heat(per, 8), replay = 1, label = tr("Muscles you trained"))
+        Body3D(listOf(BodySlot(female)), Brand.Blue, Modifier.fillMaxWidth().height(320.dp), heat = BodyMaps.heat(per, 8), replay = 1, fillOnOpen = true, label = tr("Muscles you trained"))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             top.forEachIndexed { i, (m, n) ->
                 Text(if (i == 0) tr("{0} · {1} sets", m.label, n) else "${m.label} · $n", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,

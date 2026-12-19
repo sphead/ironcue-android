@@ -291,6 +291,8 @@ object IroncueApi {
         val username: String, val displayName: String, val public: Boolean,
         val discoverable: Boolean = true, val onBoards: Boolean = false, val showProgram: Boolean = true, val gym: String? = null,
         val allowCopy: Boolean = true,
+        /** Who can comment on all your posts: everyone | followers | close | off. */
+        val commentsMode: String = "followers",
         /** The official Ironcue account (set by the server only). */
         val official: Boolean = false,
         /** Founding member number (set by the server only). */
@@ -310,11 +312,11 @@ object IroncueApi {
         val official: Boolean = false,
         /** strong / fire / clap counts, and the ones you gave. */
         val reactions: Map<String, Int> = emptyMap(), val myReactions: Set<String> = emptySet(),
-        val comments: Int = 0, val canComment: Boolean = false,
+        val comments: Int = 0, val canComment: Boolean = false, val saved: Boolean = false,
         /** Only on your own posts: who sees it and who can comment. */
         val audience: String? = null, val commentsMode: String? = null,
     )
-    data class Comment(val id: String, val username: String, val displayName: String, val text: String, val at: Long, val mine: Boolean, val canDelete: Boolean)
+    data class Comment(val id: String, val username: String, val displayName: String, val text: String, val at: Long, val mine: Boolean, val canDelete: Boolean, val official: Boolean = false)
     val REACTIONS = listOf("strong" to "💪", "fire" to "🔥", "clap" to "👏")
     data class UserPage(
         val username: String, val displayName: String, val mine: Boolean, val followers: Int, val following: Int,
@@ -336,7 +338,8 @@ object IroncueApi {
     private fun profileOf(o: JSONObject) = Profile(
         o.getString("username"), o.optString("displayName"), o.optBoolean("public"),
         o.optBoolean("discoverable", true), o.optBoolean("onBoards", false), o.optBoolean("showProgram", true), o.str("gym"),
-        o.optBoolean("allowCopy", true), o.optBoolean("official", false), o.intOrNull("founder")?.takeIf { it in 1..1000 },
+        o.optBoolean("allowCopy", true), o.optString("commentsMode").takeIf { it in setOf("everyone", "followers", "close", "off") } ?: "followers",
+        o.optBoolean("official", false), o.intOrNull("founder")?.takeIf { it in 1..1000 },
     )
     private fun feedItemOf(o: JSONObject) = FeedItem(
         o.optString("userId"), o.optLong("startedAt"), o.optLong("finishedAt"), o.optString("title"), o.optInt("minutes"), o.optInt("sets"),
@@ -358,7 +361,7 @@ object IroncueApi {
         text = o.str("text")?.take(600), tip = o.intOrNull("tip"), official = o.optBoolean("official", false),
         reactions = o.optJSONObject("reactions")?.let { r -> REACTIONS.associate { (k, _) -> k to r.optInt(k, 0).coerceAtLeast(0) } } ?: emptyMap(),
         myReactions = o.optJSONArray("myReactions")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { k -> REACTIONS.any { it.first == k } }.toSet() } ?: emptySet(),
-        comments = o.optInt("comments", 0).coerceAtLeast(0), canComment = o.optBoolean("canComment", false),
+        comments = o.optInt("comments", 0).coerceAtLeast(0), canComment = o.optBoolean("canComment", false), saved = o.optBoolean("saved", false),
         audience = o.str("audience"), commentsMode = o.str("commentsMode"),
     )
 
@@ -368,7 +371,7 @@ object IroncueApi {
     suspend fun setProfile(token: String, p: Profile): Result<Profile> =
         call("PUT", "/v1/social/profile", token, JSONObject().put("username", p.username).put("displayName", p.displayName).put("public", p.public)
             .put("discoverable", p.discoverable).put("onBoards", p.onBoards).put("showProgram", p.showProgram).put("gym", p.gym ?: "")
-            .put("allowCopy", p.allowCopy)) {
+            .put("allowCopy", p.allowCopy).put("commentsMode", p.commentsMode)) {
             profileOf(it.getJSONObject("profile"))
         }
     /** Shows your top 3 lifts on your public profile, or hides them (null). */
@@ -382,11 +385,17 @@ object IroncueApi {
     suspend fun react(token: String, postId: String, emoji: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId) || REACTIONS.none { it.first == emoji }) Result.Rejected(400)
         else call(if (on) "PUT" else "DELETE", "/v1/social/posts/$postId/reactions/$emoji", token, null) { }
+    /** Save (bookmark) a post or unsave it; only you see your saved posts. */
+    suspend fun save(token: String, postId: String, on: Boolean): Result<Unit> =
+        if (!POST_ID.matches(postId)) Result.Rejected(404) else call(if (on) "PUT" else "DELETE", "/v1/social/posts/$postId/save", token, null) { }
+    suspend fun saved(token: String): Result<List<Post>> =
+        call("GET", "/v1/social/saved", token, null) { o -> o.getJSONArray("posts").objects().take(100).mapNotNull { runCatching { postOf(it) }.getOrNull() } }
+
     suspend fun comments(token: String, postId: String): Result<List<Comment>> =
         if (!POST_ID.matches(postId)) Result.Rejected(404) else call("GET", "/v1/social/posts/$postId/comments", token, null) { o ->
             o.getJSONArray("comments").objects().take(200).map {
                 Comment(it.getString("id"), it.optString("username"), it.optString("displayName"), it.optString("text").take(300),
-                    it.optLong("at"), it.optBoolean("mine"), it.optBoolean("canDelete"))
+                    it.optLong("at"), it.optBoolean("mine"), it.optBoolean("canDelete"), it.optBoolean("official"))
             }
         }
     suspend fun addComment(token: String, postId: String, text: String): Result<String> =

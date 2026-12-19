@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -246,6 +248,7 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
                         Body3D(listOf(BodySlot(female), BodySlot(female, back = true)), Brand.Blue, Modifier.fillMaxWidth().height(340.dp), heat = heat,
                             pulse = if (lastWeek) emptySet() else com.repwise.app.engine.MuscleWeek.behind(heat, stats.workoutsThisWeek),
                             replay = if (lastWeek) 1 else 0, highlight = tapped, focus = tapped, onTap = { tapped = it })
+                        WeekWipe(lastWeek, Modifier.matchParentSize())
                     }
                     // Tap a muscle: the camera eases in and a data card slides up; tap beside the body to go back.
                     androidx.compose.animation.AnimatedVisibility(tapped != null,
@@ -758,5 +761,24 @@ fun MuscleFocusCard(vm: MainViewModel, g: String, setsThisWeek: Int, pro: Boolea
             }
             TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text(tr("Exercises for it") + " ›") }
         }
+    }
+}
+
+
+/** Wipe between weeks (approved Dec 13): a band sweeps across when the week changes. */
+@Composable
+private fun WeekWipe(trigger: Boolean, modifier: Modifier) {
+    val off = motionOff()
+    val x = remember { androidx.compose.animation.core.Animatable(-1.2f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(trigger) {
+        if (first) { first = false; return@LaunchedEffect }
+        if (off) return@LaunchedEffect
+        x.snapTo(-0.5f); x.animateTo(1.1f, androidx.compose.animation.core.tween(450))
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.clipToBounds()) {
+        val w = maxWidth
+        Box(Modifier.fillMaxHeight().width(w * 0.5f).offset(x = w * x.value)
+            .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Brand.Blue.copy(alpha = 0f), Brand.Blue.copy(alpha = 0.18f), Brand.Blue.copy(alpha = 0f)))))
     }
 }

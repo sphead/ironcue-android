@@ -1678,8 +1678,18 @@ class MainViewModel(
         }
     }
 
+    private val _recordBurst = MutableStateFlow(0 to "")
+    /** Bumped when a set beats your best on that exercise (before this workout): the record burst plays. */
+    val recordBurst: StateFlow<Pair<Int, String>> = _recordBurst.asStateFlow()
+
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value
+        if (checked && set.weightKg > 0 && set.reps > 0) {
+            val before = loggedSets.value.filter { it.exerciseId == set.exerciseId && it.workoutId != set.workoutId }.maxOfOrNull { it.weightKg }
+            if (before != null && set.weightKg > before && com.repwise.app.engine.AntiCheat.plausibleRecord(set.weightKg, set.reps, before)) {
+                _recordBurst.value = (_recordBurst.value.first + 1) to (exercises.value.firstOrNull { it.id == set.exerciseId }?.name ?: "")
+            }
+        }
         repo.updateSet(set.copy(completed = checked))
         if (firstSet) startClockNow(logged = true)
         if (checked && set.weightKg > 0) adjustRemaining(set)

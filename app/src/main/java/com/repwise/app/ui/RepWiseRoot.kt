@@ -474,6 +474,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     }
     // Live banners for new activity (approved Dec 19): slide down over any screen, not over the live workout.
     if (!focusMode) ActivityBanner(vm)
+    if (route == ROUTE_WORKOUT) RecordBurst(vm)
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)
     if (showInvite) InviteDialog(vm, onDismiss = { showInvite = false })

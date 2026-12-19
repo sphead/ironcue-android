@@ -151,7 +151,8 @@ object StatsCalculator {
         val changes = thisWeek.groupBy { it.set.exerciseId }.mapNotNull { (id, rows) ->
             val prior = best(before.filter { it.set.exerciseId == id })
             val now1 = best(rows)
-            if (prior > 0 && now1 > 0) LiftChange(id, byId[id]?.name ?: tr("Exercise"), prior, now1) else null
+            // A week-to-week jump of more than double (or less than half) is a typo (e.g. 140 logged as 1,501.8): leave it out.
+            if (prior > 0 && now1 > 0 && now1 / prior in 0.5..2.0) LiftChange(id, byId[id]?.name ?: tr("Exercise"), prior, now1) else null
         }.sortedByDescending { abs(it.pct) }.take(4)
 
         val target = ProgressionEngine.weeklyTarget(profile?.goal)

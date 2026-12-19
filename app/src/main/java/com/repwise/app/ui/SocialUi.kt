@@ -54,6 +54,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -626,6 +627,8 @@ private fun StoryPostCard(
     preview: Boolean = false, onOpen: (() -> Unit)? = null,
     /** The official account's own posts: pin to / unpin from the top of its page. */
     onPin: (() -> Unit)? = null, pinned: Boolean = false,
+    /** Your profile only: your 30-day average per group, drawn behind this workout's spider chart. */
+    avg30: List<Float>? = null,
 ) {
     var doubleTaps by remember { mutableStateOf(0) }
     var menu by remember { mutableStateOf(false) }
@@ -696,6 +699,7 @@ private fun StoryPostCard(
                         }
                     }
                 }
+                if (avg30 != null) OwnSpider(w, avg30)
                 if (onOpen != null) w.exercises.filter { it.best.isNotBlank() }.take(3).forEach { e ->
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
                         Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 34.dp) }
@@ -1537,7 +1541,9 @@ private fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = t
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit) {
+internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit,
+    /** Embedded = your own profile as the You tab: no dialog and no top bar (the tab has its own). */
+    embedded: Boolean = false, onEdit: (() -> Unit)? = null) {
     var grid by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf<IroncueApi.UserPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1552,10 +1558,8 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
         val r = vm.withAccount { IroncueApi.userPage(it, username) }
         if (r is Result.Ok) page = r.value else error = if (r is Result.Rejected && r.code == 404) tr("This profile isn't available.") else r.problem()
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
-            Column {
-                TopAppBar(
+    UserPageShell(embedded, onDismiss) shell@{
+                if (!embedded) TopAppBar(
                     title = { Text("@$username") },
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                     actions = { if (page?.mine == false) TextButton(onClick = { reporting = true }) { Text(tr("Report")) } },
@@ -1563,8 +1567,10 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                 val p = page
                 if (p == null) {
                     Text(error ?: tr("Loading…"), Modifier.padding(16.dp), color = Brand.Muted)
-                    return@Column
+                    return@shell
                 }
+                // Your own posts only: the average of the last 30 days, drawn faintly behind each workout's chart.
+                val avg30 = if (p.mine && embedded) ownAverage(p.posts) else null
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     p.founder?.let { n -> item(key = "founder") { FounderBadge(n) } }
                     if (p.official) item {
@@ -1602,6 +1608,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                                     }
                                 }
                             }
+                            if (p.mine && onEdit != null) OutlinedButton(onClick = onEdit, Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(tr("Edit profile")) }
                             if (!p.mine) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (p.isFollowing) OutlinedButton(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, false) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Following")) }
                                 else Button(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, true) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Follow")) }
@@ -1634,12 +1641,12 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                     }
                     val pinId = p.pinned?.id
                     val pinFor: (IroncueApi.Post) -> (() -> Unit)? = { post ->
-                        if (p.mine && p.official) ({ scope.launch { vm.withAccount { IroncueApi.pinPost(it, if (pinId == post.id) null else post.id) }; reload++ } })
+                        if (p.mine) ({ scope.launch { vm.withAccount { IroncueApi.pinPost(it, if (pinId == post.id) null else post.id) }; reload++ } })
                         else null
                     }
                     p.pinned?.let { pinnedPost ->
                         item(key = "pinned") {
-                            StoryPostCard(pinnedPost, vm, onUser = {}, onOpen = { opened = pinnedPost }, onCopy = { copying = pinnedPost }, onChanged = { reload++ }, onPin = pinFor(pinnedPost), pinned = true)
+                            StoryPostCard(pinnedPost, vm, onUser = {}, onOpen = { opened = pinnedPost }, onCopy = { copying = pinnedPost }, onChanged = { reload++ }, onPin = pinFor(pinnedPost), pinned = true, avg30 = avg30)
                         }
                     }
                     item(key = "gridswitch") {
@@ -1659,11 +1666,9 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                             }
                         }
                     } else items(p.posts.filter { it.id != pinId }, key = { it.id }) { post ->
-                        StoryPostCard(post, vm, onUser = {}, onOpen = { opened = post }, onCopy = { copying = post }, onChanged = { reload++ }, onPin = pinFor(post))
+                        StoryPostCard(post, vm, onUser = {}, onOpen = { opened = post }, onCopy = { copying = post }, onChanged = { reload++ }, onPin = pinFor(post), avg30 = avg30)
                     }
                 }
-            }
-        }
     }
     if (reporting) ReportDialog(onDismiss = { reporting = false }) { reason ->
         scope.launch { vm.withAccount { IroncueApi.report(it, null, username, reason) } }
@@ -2317,5 +2322,48 @@ internal fun ActivityThumb(muscles: List<String>) {
             }
             Text(muscleLabel(muscles.first()), style = MaterialTheme.typography.labelSmall, maxLines = 1, color = Brand.Muted)
         }
+    }
+}
+
+// ---------------------------------------------------------------- your profile as a page (You tab)
+
+@Composable
+private fun UserPageShell(embedded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    if (embedded) Column(Modifier.fillMaxSize().background(Brand.Page), content = content)
+    else Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = Brand.Page) { Column(content = content) }
+    }
+}
+
+/** Sets per chart axis (chest, back, shoulders, arms, legs, core) in a fixed order. */
+private fun groupRaw(w: IroncueApi.FeedItem): List<Int> {
+    val by = w.muscles.toMap()
+    fun g(vararg keys: String) = keys.sumOf { by[it] ?: 0 }
+    return listOf(g("chest"), g("back"), g("shoulders"), g("biceps", "triceps", "arms"), g("quads", "hamstrings", "glutes", "calves", "legs"), g("core"))
+}
+
+/** Average sets per axis over your workout posts in the last 30 days; null when there are none. */
+private fun ownAverage(posts: List<IroncueApi.Post>): List<Float>? {
+    val since = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
+    val mine = posts.filter { it.kind == "workout" && it.createdAt >= since }
+    if (mine.isEmpty()) return null
+    val sums = FloatArray(6)
+    mine.forEach { p -> groupRaw(p.workout).forEachIndexed { i, v -> sums[i] += v.toFloat() } }
+    return sums.map { it / mine.size }
+}
+
+/** Spider chart of this workout over a faint outline of your 30-day average, with a top-muscles line under it. Tap = the post opens (its body view). */
+@Composable
+private fun OwnSpider(w: IroncueApi.FeedItem, avg: List<Float>) {
+    val raw = remember(w.muscles) { groupRaw(w) }
+    if (!com.repwise.app.engine.Radar.worthShowing(raw)) return
+    val top = remember(raw, avg) { maxOf(raw.max().toFloat(), avg.max()).coerceAtLeast(1f) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        RadarChart(
+            listOf(RadarSeries(avg.map { (it / top).coerceIn(0.04f, 1f) }, Brand.Muted.copy(alpha = 0.5f), dashed = true, filled = false),
+                   RadarSeries(raw.map { (it / top).coerceIn(0.06f, 1f) }, Brand.Blue)),
+            size = 170.dp, description = w.muscles.joinToString { (k, n) -> "${muscleLabel(k)} $n" },
+        )
+        Text(w.muscles.take(3).joinToString(" · ") { (k, n) -> "${muscleLabel(k)} $n" }, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
     }
 }

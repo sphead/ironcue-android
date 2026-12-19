@@ -92,6 +92,7 @@ private const val ROUTE_PLAN = "coach"
 private const val ROUTE_PROGRAMS = "programs"
 private const val ROUTE_ROUTINES = "routines"
 private const val ROUTE_PRIVACY = "privacy"
+private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_NOTIFICATIONS = "notifications"
 private const val ROUTE_PROFILE = "profile"
 
@@ -358,6 +359,13 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 YouScreen(
                     vm,
                     onProfile = { if (account != null) nav.navigate(ROUTE_PROFILE) else nav.navigate(ROUTE_TRAINING_SETTINGS) },
+                    onSettings = { nav.navigate(ROUTE_SETTINGS) },
+                )
+            }
+            composable(ROUTE_SETTINGS) {
+                SettingsScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
                     onTraining = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onNotifications = { nav.navigate(ROUTE_NOTIFICATIONS) },
                     onPrivacy = { nav.navigate(ROUTE_PRIVACY) },
@@ -385,7 +393,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 }
             }
             composable(ProgressRoutes.STRENGTH) { key(useLbs) { ProgressStrengthScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) } }
-            composable(ProgressRoutes.MUSCLES) { ProgressMusclesScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }) }
+            composable(ProgressRoutes.MUSCLES) { ProgressMusclesScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onOpenDetails = { nav.navigate(ProgressRoutes.MUSCLE_DETAILS) }) }
+            composable(ProgressRoutes.MUSCLE_DETAILS) { MuscleDetailsScreen(vm, onBack = { nav.popBackStack() }) }
             composable(ProgressRoutes.RECORDS) {
                 key(useLbs) {
                     ProgressRecordsScreen(vm, onBack = { nav.popBackStack() }, onOpenWorkout = { nav.navigate("workout/$it") }, onOpenBadges = { nav.navigate(ProgressRoutes.BADGES) })

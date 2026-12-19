@@ -458,7 +458,7 @@ object IroncueApi {
         call("POST", "/v1/official/announce", token, JSONObject().put("text", text.take(500))) { it.getString("id") }
     suspend fun pinPost(token: String, postId: String?): Result<Unit> =
         if (postId != null && !POST_ID.matches(postId)) Result.Rejected(400)
-        else call("POST", "/v1/official/pin", token, JSONObject().put("postId", postId ?: JSONObject.NULL)) { }
+        else call("POST", "/v1/social/pin", token, JSONObject().put("postId", postId ?: JSONObject.NULL)) { }
 
     // ---------------------------------------------------------------- invite a friend
 

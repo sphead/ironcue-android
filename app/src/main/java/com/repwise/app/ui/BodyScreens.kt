@@ -462,20 +462,9 @@ fun BodyBalanceCard(vm: MainViewModel, onOpenPro: () -> Unit, onOpenMuscle: (Str
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Dot(Brand.Blue, tr("Trained")); if (b.behind.isNotEmpty()) Dot(behindColour, tr("Behind"))
             }
-            Row(Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (b.push > 0) Box(Modifier.weight(b.push.toFloat()).fillMaxHeight().background(Brand.Blue))
-                if (b.pull > 0) Box(Modifier.weight(b.pull.toFloat()).fillMaxHeight().background(if ("back" in b.behind) behindColour else Brand.Blue.copy(alpha = 0.6f)))
-                if (b.legs > 0) Box(Modifier.weight(b.legs.toFloat()).fillMaxHeight().background(if ("legs" in b.behind) behindColour else Brand.Blue.copy(alpha = 0.35f)))
-            }
-            Row {
-                Text(tr("Push {0}%", Math.round(b.push * 100)), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.weight(1f))
-                Text(tr("Pull {0}%", Math.round(b.pull * 100)), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text(tr("Legs {0}%", Math.round(b.legs * 100)), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-            }
             val h = b.headline
             if (h != null) {
                 Text(h, fontWeight = FontWeight.Bold)
-                b.detail?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
                 val ex = b.fix?.let { m -> BodyMaps.exercisesFor(MuscleWeek.bodyGroups(m).first(), exercises.map { it.toInfo() }, timesDone, 1).firstOrNull() }
                 if (ex != null) {
                     val done = queued || ex.id in upNext

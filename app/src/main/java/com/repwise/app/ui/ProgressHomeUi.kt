@@ -90,6 +90,7 @@ import kotlin.math.roundToInt
 object ProgressRoutes {
     const val STRENGTH = "progress/strength"
     const val MUSCLES = "progress/muscles"
+    const val MUSCLE_DETAILS = "progress/muscles/details"
     const val RECORDS = "progress/records"
     const val GOALS = "progress/goals"
     const val BADGES = "progress/badges"
@@ -497,13 +498,22 @@ fun ProgressStrengthScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () 
 // ------------------------------------------------------------------ muscles
 
 @Composable
-fun ProgressMusclesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit) {
-    val stats by vm.stats.collectAsStateWithLifecycle()
-    val pro by vm.pro.collectAsStateWithLifecycle()
-    val logged by vm.loggedSets.collectAsStateWithLifecycle()
-    val muscleOf by vm.muscleOf.collectAsStateWithLifecycle()
+fun ProgressMusclesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit, onOpenDetails: () -> Unit = {}) {
+    // Short version (approved Dec 19): the map, the 7/30/90 switch, one sentence and one button. The numbers live on a details screen.
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         ProgressBar(tr("Muscle balance"), onBack)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { BodyBalanceCard(vm, onOpenPro) }
+            item { NavLine(tr("See details"), tr("Sets per muscle and your week")) { onOpenDetails() } }
+        }
+    }
+}
+
+@Composable
+fun MuscleDetailsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val stats by vm.stats.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+        ProgressBar(tr("Details"), onBack)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
@@ -533,8 +543,18 @@ fun ProgressMusclesScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -
                     }
                 }
             }
-            stats.review?.let { r -> item { WeeklyReviewCard(r) } }
-            item { BodyBalanceCard(vm, onOpenPro) }
+            stats.review?.let { r ->
+                item {
+                    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(tr("Your week in review"), style = MaterialTheme.typography.titleSmall)
+                            Text(tr("{0}/{1} sessions · {2} volume", r.sessions, r.targetSessions, Units.whole(r.volumeKg)) +
+                                (if (r.prevVolumeKg > 0) tr(" ({0} vs last week)", pctChange(r.volumeKg, r.prevVolumeKg)) else ""), style = MaterialTheme.typography.bodyMedium)
+                            if (r.undertrained.isNotEmpty()) Text(tr("Under target: {0}", r.undertrained.joinToString { it.label }), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -418,10 +418,42 @@ private fun BigTile(icon: ImageVector, title: String, sub: String, modifier: Mod
 
 // ------------------------------------------------------------------ You
 
+/** You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar. */
 @Composable
-fun YouScreen(
+fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit) {
+    val social by vm.socialProfile.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    val profileLoad by vm.profile.collectAsStateWithLifecycle()
+    LaunchedEffect(account != null) { if (account != null) vm.loadSocial() }
+    val username = social?.username
+    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(username?.let { "@$it" } ?: tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            BellButton()
+            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, tr("Settings"), tint = Brand.Ink) }
+        }
+        if (username != null) {
+            UserPageDialog(vm, username, onOpenPrograms = {}, onGoToWorkout = {}, onDismiss = {}, embedded = true, onEdit = onProfile)
+        } else {
+            val name = (profileLoad as? ProfileLoad.Ready)?.profile?.displayName ?: account?.name ?: tr("You")
+            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(72.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
+                    Text(name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                }
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                if (account != null) {
+                    Text(tr("Set up a profile to post your workouts and follow friends."), color = Brand.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Button(onClick = onProfile) { Text(tr("Set up my profile")) }
+                } else Text(tr("Sign in to get a profile."), color = Brand.Muted)
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
     vm: MainViewModel,
-    onProfile: () -> Unit,
+    onBack: () -> Unit,
     onTraining: () -> Unit,
     onNotifications: () -> Unit,
     onPrivacy: () -> Unit,
@@ -448,30 +480,11 @@ fun YouScreen(
         if (pro) tr("Pro") else null, tr("Level {0}", xp.level)).joinToString(" · ")
     val theme = com.repwise.app.ui.theme.ThemePrefs
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
-        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            BellButton()
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
+            Text(tr("Settings"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item(key = "me") {
-                // "My profile" (Dec 19): tap opens your public profile; the pencil edits it. No profile yet: set one up.
-                val username = social?.username
-                Surface(onClick = { if (username != null) showMine = username else onProfile() }, shape = RoundedCornerShape(20.dp), color = Brand.Card,
-                    border = BorderStroke(1.dp, Brand.Line)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
-                            Text(name.trim().take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                        }
-                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val setUp = username == null && account != null
-                            Text(if (setUp) tr("Set up my profile") else sub, style = MaterialTheme.typography.bodySmall, color = if (setUp) Brand.Blue else Brand.Muted,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (account != null) IconButton(onClick = onProfile) { Icon(Icons.Filled.Edit, tr("Edit your profile"), tint = Brand.Blue) }
-                    }
-                }
-            }
             item(key = "tiles") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

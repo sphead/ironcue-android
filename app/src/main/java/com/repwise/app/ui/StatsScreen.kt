@@ -263,7 +263,7 @@ internal fun LineChart(points: List<E1rmPoint>, modifier: Modifier = Modifier) {
 
 private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).withZone(ZoneId.systemDefault())
 
-private fun pctChange(now: Double, before: Double): String {
+internal fun pctChange(now: Double, before: Double): String {
     if (before <= 0) return ""
     val pct = ((now - before) / before * 100).roundToInt()
     return if (pct >= 0) "+$pct%" else "$pct%"

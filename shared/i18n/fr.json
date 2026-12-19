@@ -3935,5 +3935,9 @@
  "{0} also commented": "{0} a aussi commenté",
  "{0} commented on your workout": "{0} a commenté ta séance",
  "{0} reacted to your workout": "{0} a réagi à ta séance",
- "{0} started following you": "{0} te suit maintenant"
+ "{0} started following you": "{0} te suit maintenant",
+ "Set up a profile to post your workouts and follow friends.": "Créez un profil pour publier vos séances et suivre vos amis.",
+ "Sign in to get a profile.": "Connectez-vous pour avoir un profil.",
+ "See details": "Voir les détails",
+ "Sets per muscle and your week": "Séries par muscle et votre semaine"
 }

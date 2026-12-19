@@ -6,11 +6,8 @@ import android.graphics.Bitmap
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
-import android.os.Handler
-import android.os.Looper
 import android.view.Choreographer
 import android.view.MotionEvent
-import android.view.PixelCopy
 import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -61,13 +58,13 @@ fun Body3D(
             it.set(slots, heat, fixed.mapValues { (_, c) -> BodyMaps.RGB.of(c.toArgb()) }, pulse, replay, back, highlight,
                 BodyMaps.RGB.of(accent.toArgb()), still, onTap)
         },
-        onRelease = { it.release(); if (capture?.view === it) capture.view = null },
+        onRelease = { it.release(); it.shutdown(); if (capture?.view === it) capture.view = null },
         modifier = modifier.semantics { contentDescription = label },
     )
 }
 
 @SuppressLint("ViewConstructor")
-class Body3DView(context: Context) : GLSurfaceView(context) {
+class Body3DView(context: Context) : GLTextureView(context) {
     private val r = Renderer(context)
     private var lastX = 0f; private var downX = 0f; private var downY = 0f
     private var dir = 0   // 0 undecided, 1 horizontal (ours), 2 vertical (the page's)
@@ -77,12 +74,8 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
     private var facingBack = false
 
     init {
-        setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 4)
-        holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
-        setZOrderOnTop(false)
+        // Drawn inside the view layers (TextureView), so there is never a black box behind the bodies.
         setRenderer(r)
-        renderMode = RENDERMODE_WHEN_DIRTY
     }
 
     private var onTap: (String?) -> Unit = {}
@@ -112,10 +105,7 @@ class Body3DView(context: Context) : GLSurfaceView(context) {
     /** A picture of what's on screen now (transparent where there's no body). */
     fun capture(done: (Bitmap?) -> Unit) {
         if (width <= 0 || height <= 0) { done(null); return }
-        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        runCatching {
-            PixelCopy.request(this, bmp, { res -> done(if (res == PixelCopy.SUCCESS) bmp else null) }, Handler(Looper.getMainLooper()))
-        }.onFailure { done(null) }
+        done(runCatching { bitmap }.getOrNull())
     }
 
     private val frame = object : Choreographer.FrameCallback {

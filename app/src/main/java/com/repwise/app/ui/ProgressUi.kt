@@ -191,7 +191,7 @@ fun ProgramCard(status: BlockStatus?, onStart: (Int) -> Unit, onEnd: () -> Unit)
     var confirmEnd by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tr("Program"), style = MaterialTheme.typography.titleMedium)
+            Text(tr("Training block"), style = MaterialTheme.typography.titleMedium)
             if (status == null) {
                 Text(
                     tr("Run a 4–8 week block: build weeks, a planned lighter week to recover, then a test week to set new bests."),

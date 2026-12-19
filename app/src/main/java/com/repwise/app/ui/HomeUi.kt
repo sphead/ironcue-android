@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -98,6 +99,8 @@ fun HomeScreen(
     onOpenPlan: () -> Unit,
     onOpenYou: () -> Unit,
     onOpenCommunity: () -> Unit,
+    onOpenPro: () -> Unit = {},
+    onOpenPrograms: () -> Unit = {},
 ) {
     val load by vm.profile.collectAsStateWithLifecycle()
     val profile = (load as? ProfileLoad.Ready)?.profile
@@ -138,6 +141,7 @@ fun HomeScreen(
             AccountButton(onOpenYou)
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item(key = "paused") { ProgramPausedCard(vm, onOpenPro, onOpenPrograms) }
             if (clearanceAdvised) item {
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.PainBg) {
                     Text(tr("Reminder: your health check suggested talking to a doctor before training hard. ") +
@@ -696,6 +700,28 @@ private fun TipRow(tip: Int) {
                 Text(if (open) "▴" else "▾", color = Brand.Muted)
             }
             if (open) Text(tr(com.repwise.app.engine.OfficialTips.DISCLAIMER), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+        }
+    }
+}
+
+
+/** Pro ended while a Pro program was on (approved Dec 13): progress is kept; continue with Pro or pick a free program. */
+@Composable
+private fun ProgramPausedCard(vm: MainViewModel, onOpenPro: () -> Unit, onOpenPrograms: () -> Unit) {
+    val pv by vm.programView.collectAsStateWithLifecycle()
+    val v = pv ?: return
+    if (!v.locked) return
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Program paused"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Blue)
+            Text(tr("Your program is paused because Pro ended."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(tr("{0}: your progress and history are kept.", v.program.name), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpenPro, colors = ButtonDefaults.buttonColors(containerColor = Brand.Blue)) {
+                    Text(if (v.progress.weeks != null) tr("Get Pro to continue from week {0}", v.progress.week) else tr("Get Pro to continue"))
+                }
+                OutlinedButton(onClick = onOpenPrograms) { Text(tr("Pick a free program")) }
+            }
         }
     }
 }

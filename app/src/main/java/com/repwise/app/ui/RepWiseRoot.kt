@@ -307,6 +307,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenPlan = { nav.navigate(ROUTE_PLAN) },
                         onOpenYou = { nav.switchTab(Tab.YOU.route) },
                         onOpenCommunity = { nav.switchTab(Tab.TOGETHER.route) },
+                        onOpenPro = { nav.navigate(ROUTE_PRO) },
+                        onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
                     )
                 }
             }
@@ -455,7 +457,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
-                    postRestore = { PostRestoreRow(vm) },
                     section = AccountSection.of(e.arguments?.getString("s")),
                 )
             }

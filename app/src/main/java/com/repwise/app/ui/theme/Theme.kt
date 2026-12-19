@@ -231,7 +231,10 @@ private val AppType = Typography(
 
 /** Big condensed numbers (weights, timers). */
 fun numberStyle(size: Int, weight: FontWeight = FontWeight.ExtraBold) =
-    TextStyle(fontFamily = Condensed, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.05).sp)
+    // A roomier line with no trimming: the condensed digits' tops were cut off ("0" looked like "U").
+    TextStyle(fontFamily = Condensed, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.2).sp,
+        lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+            androidx.compose.ui.text.style.LineHeightStyle.Trim.None))
 
 @Composable
 fun RepWiseTheme(content: @Composable () -> Unit) {

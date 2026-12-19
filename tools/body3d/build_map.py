@@ -72,7 +72,8 @@ def build(which,V,F,Q=None):
     fr=front
     lo=ytr-0.05-0.07*(1-fr);hi=ytr+0.03+0.03*(1-fr);ain=0.035*fr
     trap=sm(a,ain,ain+0.012)*(1-sm(a,c['S'][0]+0.0,c['S'][0]+0.06))*sm(y,lo,lo+0.03)*(1-sm(y,hi,hi+0.025))*(y>0.5)
-    R['upperback']=np.maximum(back*(1-sm(dia,0.95,1.08)),trap)*nosh*(1-armmask)
+    # the colour stops at the base of the neck: the neck (narrowest at y about 0.70) and the head stay plain skin
+    R['upperback']=np.maximum(back*(1-sm(dia,0.95,1.08)),trap)*nosh*(1-armmask)*(1-sm(y,0.655,0.68))
     # lats: wing, narrow low, wide high, to the torso edge; lower back (erectors) strip along the spine
     ytl=0.27+1.5*np.clip(a-0.05*k,0,0.2)           # medial top edge slants up toward the armpit
     ytl=np.minimum(0.54-0.24*np.clip(1-a/(0.2*max(k,0.95)),0,1)+0.035,0.49)

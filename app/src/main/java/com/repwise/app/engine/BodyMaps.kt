@@ -86,6 +86,20 @@ object BodyMaps {
         }
     }
 
+    /** What the data card shows for a tapped muscle: % recovered (100 = ready), days since last trained, and the
+     *  heaviest set on an exercise for it in the last 30 days. Same as iOS. */
+    data class Focus(val recovered: Int, val daysAgo: Int?, val topId: Long?, val topKg: Double, val topReps: Int)
+
+    fun focus(g: String, sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, now: Long): Focus {
+        val hit = sets.filter { it.startedAt <= now && hits(g, it, muscleOf) }
+        val t = hit.maxOfOrNull { it.startedAt } ?: return Focus(100, null, null, 0.0, 0)
+        val n = hit.count { it.startedAt > t - 43_200_000L }
+        val need = minOf(72, 24 + 4 * maxOf(0, n - 3)) * HOUR.toDouble()
+        val pct = ((now - t) / need * 100).coerceIn(0.0, 100.0).toInt()
+        val best = hit.filter { it.startedAt > now - 30 * DAY && it.weightKg > 0 }.maxWithOrNull(compareBy({ it.weightKg }, { it.reps }))
+        return Focus(pct, ((now - t) / DAY).toInt(), best?.exerciseId, best?.weightKg ?: 0.0, best?.reps ?: 0)
+    }
+
     /** Hours until a group is ready (0 when ready). */
     fun hoursToReady(g: String, sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, now: Long): Int {
         val hit = sets.filter { it.startedAt <= now && hits(g, it, muscleOf) }

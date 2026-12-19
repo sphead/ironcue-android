@@ -38,6 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -244,16 +245,15 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         Body3D(listOf(BodySlot(female), BodySlot(female, back = true)), Brand.Blue, Modifier.fillMaxWidth().height(340.dp), heat = heat,
                             pulse = if (lastWeek) emptySet() else com.repwise.app.engine.MuscleWeek.behind(heat, stats.workoutsThisWeek),
-                            replay = if (lastWeek) 1 else 0, highlight = tapped, onTap = { tapped = it })
-                        // Tap a muscle: its name and sets; tap the label to find exercises for it.
-                        androidx.compose.animation.AnimatedVisibility(tapped != null, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-                            val g = tapped ?: ""
-                            val n = week.filter { g in com.repwise.app.engine.MuscleWeek.bodyGroups(it.first) }.maxOfOrNull { it.second } ?: 0
-                            Text(tr("{0} · {1} sets", com.repwise.app.engine.BodyMaps.label(g), n) + "  ›", color = Color.White, style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onOpen(ProgressRoutes.explore(g)) }
-                                    .background(Brand.Ink.copy(alpha = 0.85f)).padding(horizontal = 12.dp, vertical = 8.dp))
-                        }
-                        LaunchedEffect(tapped) { if (tapped != null) { kotlinx.coroutines.delay(3000); tapped = null } }
+                            replay = if (lastWeek) 1 else 0, highlight = tapped, focus = tapped, onTap = { tapped = it })
+                    }
+                    // Tap a muscle: the camera eases in and a data card slides up; tap beside the body to go back.
+                    androidx.compose.animation.AnimatedVisibility(tapped != null,
+                        enter = androidx.compose.animation.slideInVertically { it / 2 } + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.slideOutVertically { it / 2 } + androidx.compose.animation.fadeOut()) {
+                        val g = tapped ?: ""
+                        val n = week.filter { g in com.repwise.app.engine.MuscleWeek.bodyGroups(it.first) }.maxOfOrNull { it.second } ?: 0
+                        MuscleFocusCard(vm, g, n, pro, onOpenPro = { onOpen(ProgressRoutes.RECOVERY) }, onOpen = { onOpen(ProgressRoutes.explore(g)) }, onClose = { tapped = null })
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BodyShortcut(tr("Muscles"), false, pro) { onOpen(ProgressRoutes.explore(null)) }
@@ -723,4 +723,40 @@ private fun groupName(g: String): String = when (g) {
     "chest" -> tr("Chest"); "shoulders" -> tr("Shoulders"); "arms" -> tr("Biceps"); "armsback" -> tr("Triceps"); "core" -> tr("Core")
     "upperback" -> tr("Upper back"); "back" -> tr("Back"); "glutes" -> tr("Glutes"); "legs" -> tr("Quads"); "legsback" -> tr("Hamstrings")
     "calves" -> tr("Calves"); else -> g
+}
+
+
+/** The data card for a tapped muscle (approved Dec 19): recovery ring (Pro), last trained, sets this week, top lift. */
+@Composable
+fun MuscleFocusCard(vm: MainViewModel, g: String, setsThisWeek: Int, pro: Boolean, onOpenPro: () -> Unit, onOpen: () -> Unit, onClose: () -> Unit) {
+    val sets by vm.loggedSets.collectAsStateWithLifecycle()
+    val muscleOf by vm.muscleOf.collectAsStateWithLifecycle()
+    val exercises by vm.exercises.collectAsStateWithLifecycle()
+    val now = System.currentTimeMillis()
+    val f = remember(g, sets, muscleOf, now / 600_000L) { com.repwise.app.engine.BodyMaps.focus(g, sets, muscleOf, now) }
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(com.repwise.app.engine.BodyMaps.label(g), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClose) { Text(tr("Close")) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.size(64.dp).clickable(enabled = !pro, onClick = onOpenPro), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = { if (pro) f.recovered / 100f else 0f }, modifier = Modifier.fillMaxSize(), color = Brand.Blue, trackColor = Brand.Line, strokeWidth = 6.dp)
+                    Text(if (pro) "${f.recovered}%" else tr("Pro"), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(if (pro) (if (f.recovered >= 100) tr("Recovered") else tr("Recovering")) else tr("Recovery details are Pro"), fontWeight = FontWeight.Bold)
+                    Text(when (val d = f.daysAgo) { null -> tr("Not trained yet"); 0 -> tr("Last trained today"); 1 -> tr("Last trained yesterday"); else -> tr("Last trained {0} days ago", d) },
+                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    Text(if (setsThisWeek == 1) tr("1 set this week") else tr("{0} sets this week", setsThisWeek), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    f.topId?.let { id ->
+                        val name = exercises.firstOrNull { it.id == id }?.displayName ?: ""
+                        Text(tr("Top lift: {0}", "$name · ${Units.w(f.topKg)} × ${f.topReps}"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                    }
+                }
+            }
+            TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) { Text(tr("Exercises for it") + " ›") }
+        }
+    }
 }

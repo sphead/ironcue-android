@@ -86,6 +86,14 @@ class BodyMapsTest {
         assertEquals(0xFFFF0000.toInt(), accent.argb())
     }
 
+    @Test fun focusCard() {
+        val h = 3_600_000L; val now = 100 * 86_400_000L
+        assertEquals(BodyMaps.Focus(100, null, null, 0.0, 0), BodyMaps.focus("chest", emptyList(), muscleOf, now))
+        val f = BodyMaps.focus("chest", listOf(set(1, now - 12 * h), LoggedSet(1, 1, 80.0, 5, null, now - 12 * h)), muscleOf, now)
+        assertEquals(50, f.recovered); assertEquals(0, f.daysAgo); assertEquals(1L, f.topId); assertEquals(80.0, f.topKg, 1e-9); assertEquals(5, f.topReps)
+        assertEquals(100, BodyMaps.focus("chest", listOf(set(1, now - 30 * h)), muscleOf, now).recovered)
+    }
+
     @Test fun upNextQueue() {
         var q = emptyList<Long>()
         q = UpNext.add(q, 1)!!

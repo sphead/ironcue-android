@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -342,6 +343,8 @@ private fun CommunityHome(
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Official tools near the top (only the official account sees them).
+        if (profile?.official == true) item(key = "official") { OfficialToolsCard(vm, onPosted = { reload++ }) }
         item(key = "requests") { FriendRequestBanner(vm) }
         item(key = "now") { TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout) }
         item(key = "duels") { DuelsCard(vm, onUser = onUser) }
@@ -371,7 +374,6 @@ private fun CommunityHome(
                 }
             }
         }
-        if (profile?.official == true) item(key = "official") { OfficialToolsCard(vm, onPosted = { reload++ }) }
         item(key = "tiles") {
             val crew = ps.crew
             val main = challenges?.list?.firstOrNull { it.kind == "workouts" } ?: challenges?.list?.firstOrNull()
@@ -2049,13 +2051,20 @@ private fun PickToFollowDialog(vm: MainViewModel, onDone: () -> Unit) {
 private fun OfficialToolsCard(vm: MainViewModel, onPosted: () -> Unit) {
     var announcing by remember { mutableStateOf(false) }
     var tips by remember { mutableStateOf(false) }
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OfficialBadge()
-                Text(tr("Official tools"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
+    // Restyled to the new design (canvas F18Official), shown near the top of Community.
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Campaign, null, tint = Brand.Blue, modifier = Modifier.size(22.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr("Official tools"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); OfficialBadge()
+                    }
+                    Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                }
             }
-            Text(tr("Weekly tips post themselves once a week. Pin a post from your profile page."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { announcing = true }) { Text(tr("New announcement")) }
                 OutlinedButton(onClick = { tips = true }) { Text(tr("Upcoming tips")) }
@@ -2088,7 +2097,12 @@ private fun AnnounceDialog(vm: MainViewModel, onDone: (Boolean) -> Unit) {
                 scope.launch {
                     val r = vm.withAccount { IroncueApi.announce(it, text.trim()) }
                     busy = false
-                    if (r is Result.Ok) onDone(true) else error = r.problem()
+                    error = when {
+                        r is Result.Ok -> { onDone(true); null }
+                        r is Result.Rejected && r.code == 403 -> tr("For safety, sign out and sign in again to post as Ironcue.")
+                        r is Result.Rejected && r.code == 429 -> tr("Up to 3 announcements a day. Try again tomorrow.")
+                        else -> r.problem()
+                    }
                 }
             }) { Text(tr("Post")) }
         },

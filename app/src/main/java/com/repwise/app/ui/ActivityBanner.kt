@@ -52,7 +52,12 @@ fun ActivityBanner(vm: MainViewModel) {
             LaunchedEffect(item) { delay(4_000); if (vm.banners.value.firstOrNull() == item) vm.dismissBanner() }
             val who = item.displayName ?: item.names.firstOrNull() ?: tr("Ironcue")
             Surface(
-                onClick = { vm.dismissBanner(); ActivityBell.open() },
+                onClick = {
+                    vm.dismissBanner()
+                    if (item.postId != null && item.kind in setOf("comment", "likes", "record", "post")) vm.openTarget(item.postId, null, item.kind == "comment")
+                    else if (item.kind == "follow" && item.username != null) vm.openTarget(null, item.username, false)
+                    else ActivityBell.open()
+                },
                 shape = RoundedCornerShape(22.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), shadowElevation = 8.dp,
                 modifier = Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
                     .pointerInput(item) { detectVerticalDragGestures { _, dy -> if (dy < -12) vm.dismissBanner() } },
@@ -68,6 +73,7 @@ fun ActivityBanner(vm: MainViewModel) {
                         Text(com.repwise.app.notify.CommunityCheck.line(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    if (item.muscles.isNotEmpty()) ActivityThumb(item.muscles)
                 }
             }
         }

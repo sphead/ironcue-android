@@ -562,6 +562,7 @@ object IroncueApi {
     data class ActivityItem(
         val kind: String, val at: Long, val username: String? = null, val displayName: String? = null,
         val postId: String? = null, val title: String? = null, val count: Int = 0, val names: List<String> = emptyList(), val challengeId: String? = null,
+        val muscles: List<String> = emptyList(),
     )
     suspend fun activity(token: String, since: Long?): Result<List<ActivityItem>> =
         call("GET", "/v1/social/activity${since?.let { "?since=$it" } ?: ""}", token, null) { b ->
@@ -569,9 +570,17 @@ object IroncueApi {
                 val kind = it.optString("kind").takeIf { k -> k in setOf("follow", "likes", "badge", "post", "record", "comment") } ?: return@mapNotNull null
                 ActivityItem(kind, it.optLong("at"), it.str("username"), it.str("displayName"), it.str("postId"), it.str("title"),
                     it.optInt("count"), it.optJSONArray("names")?.let { a -> (0 until a.length()).map { i -> a.optString(i) } } ?: emptyList(),
-                    it.str("challengeId"))
+                    it.str("challengeId"), it.optJSONArray("muscles")?.let { m -> (0 until m.length()).map { i -> m.optString(i) } } ?: emptyList())
             }
         }
+
+    /** One post by id (what a notification opens). */
+    suspend fun post(token: String, id: String): Result<Post> = call("GET", "/v1/social/post/$id", token, null) { postOf(it.getJSONObject("post")) }
+
+    /** Which phone notifications are on: comments, reactions, follows, invites, announce, quiet. */
+    suspend fun pushPrefs(token: String): Result<Map<String, Boolean>> = call("GET", "/v1/push/prefs", token, null) { prefsOf(it) }
+    suspend fun setPushPrefs(token: String, key: String, on: Boolean): Result<Map<String, Boolean>> = call("PUT", "/v1/push/prefs", token, JSONObject().put(key, on)) { prefsOf(it) }
+    private fun prefsOf(b: JSONObject): Map<String, Boolean> = b.getJSONObject("prefs").let { p -> p.keys().asSequence().associateWith { k -> p.optBoolean(k) } }
 
     /** A post built from a summary on the phone, for the composer's preview. */
     fun previewPost(summary: JSONObject, username: String, displayName: String, caption: String): Post =

@@ -732,9 +732,9 @@ private fun StoryPostCard(
  * and comments. Everything the feed card leaves out lives here.
  */
 @Composable
-private fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit, onDismiss: () -> Unit) {
+internal fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit, onDismiss: () -> Unit, startComments: Boolean = false) {
     val w = p.workout
-    var comments by remember { mutableStateOf(false) }
+    var comments by remember { mutableStateOf(startComments) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Brand.Page) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1916,7 +1916,7 @@ private fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChallen
                                 .clickable {
                                     when (i.kind) {
                                         "badge" -> onChallenges()
-                                        "likes", "comment" -> profile?.username?.let(onUser)
+                                        "likes", "comment", "record", "post" -> if (i.postId != null) vm.openTarget(i.postId, null, i.kind == "comment") else i.username?.let(onUser)
                                         else -> i.username?.let(onUser)
                                     }
                                 }.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1935,6 +1935,7 @@ private fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChallen
                                     Text(com.repwise.app.notify.CommunityCheck.line(i), style = MaterialTheme.typography.bodyMedium)
                                     Text(shortAgo(i.at), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                                 }
+                                if (i.muscles.isNotEmpty()) ActivityThumb(i.muscles)
                                 val u = i.username
                                 if (i.kind == "follow" && u != null) {
                                     val on = u in followed
@@ -2279,4 +2280,42 @@ internal fun SavedPostsDialog(vm: MainViewModel, onGoToWorkout: () -> Unit, onDi
         }
     }
     copying?.let { p -> CopyWorkoutDialog(vm, p, onStarted = { copying = null; onDismiss(); onGoToWorkout() }, onDismiss = { copying = null }) }
+}
+
+
+/** Opens what a notification is for: that post with its comments, or that profile. Sits at the root so it works from any tab. */
+@Composable
+internal fun OpenTargetHost(vm: MainViewModel, onGoToWorkout: () -> Unit) {
+    val target by vm.openTarget.collectAsStateWithLifecycle()
+    val t = target ?: return
+    var post by remember(t.n) { mutableStateOf<IroncueApi.Post?>(null) }
+    var missing by remember(t.n) { mutableStateOf(false) }
+    LaunchedEffect(t.n) {
+        val id = t.postId ?: return@LaunchedEffect
+        when (val r = vm.withAccount { IroncueApi.post(it, id) }) {
+            is IroncueApi.Result.Ok -> post = r.value
+            else -> missing = true
+        }
+    }
+    val done = { vm.clearTarget() }
+    if (t.postId == null && t.username != null) { UserPageDialog(vm, t.username, onOpenPrograms = { done() }, onGoToWorkout = { done(); onGoToWorkout() }, onDismiss = done); return }
+    post?.let { p -> PostDetailDialog(vm, p, onUser = { done(); vm.openTarget(null, p.username, false) }, onCopy = { done() }, onChanged = {}, onDismiss = done, startComments = t.comments) }
+    if (missing) AlertDialog(onDismissRequest = done, confirmButton = { TextButton(onClick = done) { Text(tr("OK")) } },
+        text = { Text(tr("This post is no longer available.")) })
+}
+
+
+/** The small picture on a notification row: the workout's top muscles as bars, the most worked one named. */
+@Composable
+internal fun ActivityThumb(muscles: List<String>) {
+    Surface(shape = RoundedCornerShape(10.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.size(44.dp)) {
+        Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                muscles.take(3).forEachIndexed { k, _ ->
+                    Box(Modifier.weight(1f).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Brand.Blue.copy(alpha = listOf(1f, 0.6f, 0.3f)[k])))
+                }
+            }
+            Text(muscleLabel(muscles.first()), style = MaterialTheme.typography.labelSmall, maxLines = 1, color = Brand.Muted)
+        }
+    }
 }

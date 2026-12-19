@@ -81,6 +81,14 @@ class MainActivity : ComponentActivity() {
 
     /** Opened from a "friend is training" notification: show that session. */
     private fun handlePush(intent: android.content.Intent?) {
+        val post = intent?.getStringExtra(com.repwise.app.push.Push.EXTRA_POST)
+        val user = intent?.getStringExtra(com.repwise.app.push.Push.EXTRA_USER)
+        if (post != null || user != null) {
+            val comments = intent.getBooleanExtra(com.repwise.app.push.Push.EXTRA_COMMENTS, false)
+            intent.removeExtra(com.repwise.app.push.Push.EXTRA_POST); intent.removeExtra(com.repwise.app.push.Push.EXTRA_USER)
+            vm.openTarget(post, user, comments)
+            return
+        }
         val id = intent?.getStringExtra(com.repwise.app.push.Push.EXTRA_SESSION) ?: return
         intent.removeExtra(com.repwise.app.push.Push.EXTRA_SESSION)
         vm.openFriendSession(id)

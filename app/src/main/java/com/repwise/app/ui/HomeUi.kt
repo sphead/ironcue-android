@@ -650,14 +650,17 @@ private fun PrivacySwitch(title: String, sub: String, on: Boolean, enabled: Bool
 /** Notifications on their own page (from You). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NotificationsScreen(onBack: () -> Unit) {
+fun NotificationsScreen(vm: MainViewModel, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
             title = { Text(tr("Notifications")) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         )
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { NotificationSettingsContent() }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            CommunityPushSettings(vm)
+            NotificationSettingsContent()
+        }
     }
 }
 
@@ -741,4 +744,31 @@ private fun ProgramPausedCard(vm: MainViewModel, onOpenPro: () -> Unit, onOpenPr
             }
         }
     }
+}
+
+
+/** Phone notifications for community news: one switch per kind (saved on the server, which does the sending). */
+@Composable
+private fun CommunityPushSettings(vm: MainViewModel) {
+    var prefs by remember { mutableStateOf<Map<String, Boolean>?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { (vm.withAccount { IroncueApi.pushPrefs(it) } as? IroncueApi.Result.Ok)?.let { prefs = it.value } }
+    val p = prefs ?: return
+    fun set(k: String, on: Boolean) {
+        prefs = p + (k to on); busy = true
+        scope.launch {
+            val r = vm.withAccount { IroncueApi.setPushPrefs(it, k, on) }
+            if (r is IroncueApi.Result.Ok) prefs = r.value else prefs = p
+            busy = false
+        }
+    }
+    Text(tr("COMMUNITY"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Muted, modifier = Modifier.padding(bottom = 4.dp))
+    PrivacySwitch(tr("Comments and replies"), tr("When someone comments on your workout or after you."), p["comments"] == true, !busy) { set("comments", it) }
+    PrivacySwitch(tr("Reactions"), tr("When someone reacts to your workout."), p["reactions"] == true, !busy) { set("reactions", it) }
+    PrivacySwitch(tr("New followers"), tr("When someone starts following you."), p["follows"] == true, !busy) { set("follows", it) }
+    PrivacySwitch(tr("Training together"), tr("Invites and requests to train together."), p["invites"] == true, !busy) { set("invites", it) }
+    PrivacySwitch(tr("Ironcue announcements"), tr("News from Ironcue."), p["announce"] == true, !busy) { set("announce", it) }
+    PrivacySwitch(tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), p["quiet"] == true, !busy) { set("quiet", it) }
+    HorizontalDivider(color = Brand.Divider, modifier = Modifier.padding(vertical = 12.dp))
 }

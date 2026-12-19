@@ -223,9 +223,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // The bell on every main screen: unread count, and it opens Activity (in Community).
     val unseenActivity by vm.activityUnseen.collectAsStateWithLifecycle()
     SideEffect { ActivityBell.unseen = unseenActivity; ActivityBell.signedIn = account != null; ActivityBell.open = { vm.requestCommunity() } }
-    // Live banners: check for new activity every 2 minutes while the app is open.
+    // Live banners: check for new activity every 30 seconds (push does the real-time part) while the app is open.
     val socialNow by vm.socialProfile.collectAsStateWithLifecycle()
-    LaunchedEffect(socialNow?.username) { while (true) { vm.pollActivity(); kotlinx.coroutines.delay(120_000) } }
+    LaunchedEffect(socialNow?.username) { while (true) { vm.pollActivity(); kotlinx.coroutines.delay(30_000) } }
     val openSearch by vm.openSearch.collectAsStateWithLifecycle()
     LaunchedEffect(openSearch) { if (openSearch > 0) nav.switchTab(Tab.TOGETHER.route) }
 
@@ -372,7 +372,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
             composable(ROUTE_PROFILE) { ProfileEditor(vm, asPage = true) { nav.popBackStack() } }
             composable(ROUTE_PRIVACY) { PrivacyScreen(vm, onBack = { nav.popBackStack() }, onSetUpProfile = { editingProfile = true }) }
-            composable(ROUTE_NOTIFICATIONS) { NotificationsScreen(onBack = { nav.popBackStack() }) }
+            composable(ROUTE_NOTIFICATIONS) { NotificationsScreen(vm, onBack = { nav.popBackStack() }) }
             composable(Tab.STATS.route) {
                 key(useLbs) {
                     ProgressHome(
@@ -474,6 +474,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     }
     // Live banners for new activity (approved Dec 19): slide down over any screen, not over the live workout.
     if (!focusMode) ActivityBanner(vm)
+    OpenTargetHost(vm, onGoToWorkout = {})
     if (route == ROUTE_WORKOUT) RecordBurst(vm)
     // Emoji reactions from your crew float up over whatever screen you're on.
     LiveReactionsOverlay(vm)

@@ -31,6 +31,9 @@ import kotlin.coroutines.resume
 object Push {
     const val CHANNEL = "friends"
     const val EXTRA_SESSION = "friend_session"
+    const val EXTRA_POST = "open_post"
+    const val EXTRA_COMMENTS = "open_comments"
+    const val EXTRA_USER = "open_user"
     private const val PREFS = "push"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var ready = false
@@ -89,15 +92,27 @@ object Push {
     fun show(context: Context, data: Map<String, String>) {
         val name = data["name"]?.take(40)?.ifBlank { null } ?: tr("A friend")
         val session = data["session"]?.takeIf { Regex("^[0-9a-f-]{36}$").matches(it) }
+        val post = data["postId"]?.takeIf { Regex("^[0-9a-f-]{36}$").matches(it) }
+        val user = data["username"]?.takeIf { Regex("^[A-Za-z0-9_.-]{3,40}$").matches(it) }
+        val kind = data["kind"]
         val (title, body) = when (data["kind"]) {
             "friend_live" -> tr("{0} is training now", name) to tr("Tap to ask to join them.")
             "join_request" -> tr("{0} wants to train with you", name) to tr("Open Ironcue to accept or decline.")
             "join_accepted" -> tr("{0} said yes", name) to tr("Tap to start training together.")
             "friend_joined" -> tr("{0} joined your workout", name) to tr("You're training together now.")
+            "comment" -> tr("{0} commented on your workout", name) to tr("Tap to read it.")
+            "reply" -> tr("{0} also commented", name) to tr("Tap to see the conversation.")
+            "reaction" -> tr("{0} reacted to your workout", name) to tr("Tap to see it.")
+            "follow" -> tr("{0} started following you", name) to tr("Tap to see their profile.")
+            "announce" -> tr("Ironcue") to tr("There is news. Tap to read it.")
             else -> return
         }
         val open = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .apply { session?.let { putExtra(EXTRA_SESSION, it) } }
+            .apply {
+                session?.let { putExtra(EXTRA_SESSION, it) }
+                post?.let { putExtra(EXTRA_POST, it); putExtra(EXTRA_COMMENTS, kind == "comment" || kind == "reply") }
+                if (post == null && kind == "follow") user?.let { putExtra(EXTRA_USER, it) }
+            }
         val pi = PendingIntent.getActivity(context, (data["tag"] ?: title).hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)

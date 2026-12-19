@@ -1074,6 +1074,13 @@ class MainViewModel(
     /** Bumped when a community notification is tapped: the app switches to Community and opens the inbox. */
     val openCommunity: StateFlow<Int> = _openCommunity.asStateFlow()
     fun requestCommunity() { _openCommunity.value++; _inboxPending.value = true }
+
+    /** A notification (push or the Activity list) opens this: one post (with its comments), or one profile. */
+    data class OpenTarget(val postId: String?, val username: String?, val comments: Boolean, val n: Long = System.nanoTime())
+    private val _openTarget = MutableStateFlow<OpenTarget?>(null)
+    val openTarget: StateFlow<OpenTarget?> = _openTarget.asStateFlow()
+    fun openTarget(postId: String?, username: String?, comments: Boolean) { _openTarget.value = OpenTarget(postId, username, comments) }
+    fun clearTarget() { _openTarget.value = null }
     private val _inboxPending = MutableStateFlow(false)
     /** The bell (or a notification) asked for Activity; Community opens it once. */
     val inboxPending: StateFlow<Boolean> = _inboxPending.asStateFlow()

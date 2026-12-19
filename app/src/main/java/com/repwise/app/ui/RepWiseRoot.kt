@@ -503,6 +503,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     var setUpThenPost by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var lastShare by remember { mutableStateOf<ShareSummary?>(null) }
     LaunchedEffect(celebration != null) { if (celebration != null) vm.loadSocial() }
+    val acctNow by vm.account.collectAsStateWithLifecycle()
+    // Your profile is loaded at start, so You, Home and the coach show your name straight away.
+    LaunchedEffect(acctNow != null) { if (acctNow != null) vm.loadSocial() }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = {
             lastShare = c.share

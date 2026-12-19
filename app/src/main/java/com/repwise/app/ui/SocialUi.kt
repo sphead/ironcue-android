@@ -1368,6 +1368,13 @@ fun ProfileEditor(vm: MainViewModel, asPage: Boolean = false, onDismiss: () -> U
     val current by vm.socialProfile.collectAsStateWithLifecycle()
     val blocked by vm.blockedUsers.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
+    val socialLoaded by vm.socialLoaded.collectAsStateWithLifecycle()
+    if (account != null && !socialLoaded) {
+        // Wait for your profile, so the editor never starts (or saves) with an empty name.
+        LaunchedEffect(Unit) { vm.loadSocial() }
+        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
     var username by remember { mutableStateOf(current?.username ?: "") }
     var name by remember { mutableStateOf(current?.displayName ?: account?.name?.split(" ")?.firstOrNull().orEmpty()) }
     var gym by remember { mutableStateOf(current?.gym ?: "") }
@@ -1436,7 +1443,7 @@ fun ProfileEditor(vm: MainViewModel, asPage: Boolean = false, onDismiss: () -> U
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
                 Text(tr("Profile"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                TextButton(enabled = !busy && agreed, onClick = save) { Text(tr("Save"), fontWeight = FontWeight.ExtraBold) }
+                TextButton(enabled = !busy && agreed && name.isNotBlank(), onClick = save) { Text(tr("Save"), fontWeight = FontWeight.ExtraBold) }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { PersonAvatar(name.ifBlank { username.ifBlank { "?" } }, 84) }
@@ -1447,7 +1454,7 @@ fun ProfileEditor(vm: MainViewModel, asPage: Boolean = false, onDismiss: () -> U
         onDismissRequest = onDismiss,
         title = { Text(tr("Your public profile")) },
         text = { form() },
-        confirmButton = { TextButton(enabled = !busy && agreed, onClick = save) { Text(tr("Save")) } },
+        confirmButton = { TextButton(enabled = !busy && agreed && name.isNotBlank(), onClick = save) { Text(tr("Save")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
     )
     if (confirmDelete) AlertDialog(

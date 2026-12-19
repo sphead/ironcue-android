@@ -435,6 +435,8 @@ fun YouScreen(
     val xp by vm.xpLevel.collectAsStateWithLifecycle()
     val pro by vm.pro.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
+    // Load your profile here too, so You never stays empty until Community has been opened.
+    LaunchedEffect(account != null) { if (account != null) vm.loadSocial() }
     val name = social?.displayName ?: profile?.displayName ?: account?.name ?: tr("You")
     val sub = listOfNotNull(social?.username?.let { "@$it" }, social?.let { if (it.public) tr("Public") else tr("Private") },
         if (pro) tr("Pro") else null, tr("Level {0}", xp.level)).joinToString(" · ")

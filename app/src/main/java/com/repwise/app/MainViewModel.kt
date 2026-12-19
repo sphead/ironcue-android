@@ -939,11 +939,30 @@ class MainViewModel(
     private val _blocked = MutableStateFlow<List<String>>(emptyList())
     val blockedUsers: StateFlow<List<String>> = _blocked.asStateFlow()
 
+    private val _socialLoaded = MutableStateFlow(false)
+    /** True once your profile has been asked for (so editors never start from an empty name). */
+    val socialLoaded: StateFlow<Boolean> = _socialLoaded.asStateFlow()
+
     fun loadSocial() = viewModelScope.launch {
         val r = withAccount { com.repwise.app.auth.IroncueApi.socialMe(it) }
-        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
+            _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked
+            r.value.profile?.let { syncLocalName(it.displayName) }
+        }
+        _socialLoaded.value = true
     }
-    fun setSocialProfile(p: com.repwise.app.auth.IroncueApi.Profile?) { _socialProfile.value = p }
+    fun setSocialProfile(p: com.repwise.app.auth.IroncueApi.Profile?) {
+        _socialProfile.value = p
+        p?.let { syncLocalName(it.displayName) }
+    }
+
+    /** One name everywhere: the coach welcome and Home read the name on the phone, Community the profile name. */
+    private fun syncLocalName(name: String) {
+        val n = name.trim().take(40)
+        val p = (profile.value as? ProfileLoad.Ready)?.profile ?: return
+        if (n.isEmpty() || p.displayName == n) return
+        viewModelScope.launch { repo.saveProfile(p.copy(displayName = n)) }
+    }
 
     /** "Restore from my posts": your own workout posts whose workout isn't in your history, or a message to show. */
     suspend fun postsMissingFromHistory(): Pair<List<com.repwise.app.engine.PostRestore.PostWorkout>, String?> {
@@ -1310,7 +1329,16 @@ class MainViewModel(
 
     // ---------------------------------------------------------------- profile & session options
 
-    fun saveProfile(p: ProfileEntity) = viewModelScope.launch { repo.saveProfile(p) }
+    fun saveProfile(p: ProfileEntity) = viewModelScope.launch {
+        repo.saveProfile(p)
+        // The name changed in the training profile: change it on your public profile too.
+        val n = p.displayName?.trim()?.take(40).orEmpty()
+        val sp = _socialProfile.value
+        if (n.isNotEmpty() && sp != null && sp.displayName != n) {
+            val r = withAccount { com.repwise.app.auth.IroncueApi.setProfile(it, sp.copy(displayName = n)) }
+            if (r is com.repwise.app.auth.IroncueApi.Result.Ok) _socialProfile.value = r.value
+        }
+    }
 
     private val _quickAnswers = MutableStateFlow<com.repwise.app.ui.QuickAnswers?>(null)
     /** The three setup answers, held until the backup check is done (a restored profile wins). */

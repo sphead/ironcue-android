@@ -506,6 +506,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val acctNow by vm.account.collectAsStateWithLifecycle()
     // Your profile is loaded at start, so You, Home and the coach show your name straight away.
     LaunchedEffect(acctNow != null) { if (acctNow != null) vm.loadSocial() }
+    // Load both bodies once at start, so muscle colours show at once when a body screen opens.
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = {
             lastShare = c.share

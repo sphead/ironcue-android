@@ -46,7 +46,7 @@ fun Body3D(
     slots: List<BodySlot>, accent: Color, modifier: Modifier = Modifier,
     heat: Map<String, Double> = emptyMap(), fixed: Map<String, Color> = emptyMap(), pulse: Set<String> = emptySet(),
     replay: Int = 0, back: Boolean = false, highlight: String? = null, label: String = tr("Muscles this week"),
-    capture: Body3DCapture? = null, onTap: (String?) -> Unit = {},
+    capture: Body3DCapture? = null, fillOnOpen: Boolean = false, onTap: (String?) -> Unit = {},
 ) {
     val still = androidx.compose.ui.platform.LocalContext.current.let {
         android.provider.Settings.Global.getFloat(it.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -56,7 +56,7 @@ fun Body3D(
         update = {
             capture?.view = it
             it.set(slots, heat, fixed.mapValues { (_, c) -> BodyMaps.RGB.of(c.toArgb()) }, pulse, replay, back, highlight,
-                BodyMaps.RGB.of(accent.toArgb()), still, onTap)
+                BodyMaps.RGB.of(accent.toArgb()), still, fillOnOpen, onTap)
         },
         onRelease = { it.release(); it.shutdown(); if (capture?.view === it) capture.view = null },
         modifier = modifier.semantics { contentDescription = label },
@@ -90,9 +90,9 @@ class Body3DView(context: Context) : GLTextureView(context) {
     private var tilting = false
 
     fun set(slots: List<BodySlot>, heat: Map<String, Double>, fixed: Map<String, BodyMaps.RGB>, pulse: Set<String>, replay: Int, back: Boolean,
-            highlight: String?, accent: BodyMaps.RGB, still: Boolean, onTap: (String?) -> Unit) {
+            highlight: String?, accent: BodyMaps.RGB, still: Boolean, fillOnOpen: Boolean, onTap: (String?) -> Unit) {
         this.onTap = onTap
-        r.setState(slots, heat, fixed, pulse, replay, highlight, accent, still)
+        r.setState(slots, heat, fixed, pulse, replay, highlight, accent, still, fillOnOpen)
         if (back != facingBack) { facingBack = back; r.turn(back) }
         if (!still && !tilting) {
             sensors?.getDefaultSensor(android.hardware.Sensor.TYPE_GRAVITY)?.let { sensors.registerListener(tiltListener, it, android.hardware.SensorManager.SENSOR_DELAY_UI); tilting = true }
@@ -146,6 +146,9 @@ class Body3DView(context: Context) : GLTextureView(context) {
     override fun onDetachedFromWindow() { Choreographer.getInstance().removeFrameCallback(frame); looping = false; release(); super.onDetachedFromWindow() }
 
     /** A body file (ICB2), loaded once and shared by every view. */
+    /** Loads both bodies once (call early, off the main thread), so colours show at once later. */
+    companion object { fun preload(ctx: Context) { Mesh.get(ctx, false); Mesh.get(ctx, true) } }
+
     private class Mesh(val pos: FloatBuffer, val nrm: FloatBuffer, val uv: FloatBuffer, val idx: ShortBuffer, val count: Int,
                        val posA: FloatArray, val region: ByteArray, val idxA: ShortArray) {
         companion object {
@@ -218,9 +221,10 @@ class Body3DView(context: Context) : GLTextureView(context) {
         }
 
         fun setState(slots: List<BodySlot>, heat: Map<String, Double>, fixed: Map<String, BodyMaps.RGB>, pulse: Set<String>, replay: Int,
-                     highlight: String?, accent: BodyMaps.RGB, still: Boolean) {
+                     highlight: String?, accent: BodyMaps.RGB, still: Boolean, fillOnOpen: Boolean) {
             this.slots = slots; this.heat = heat; this.fixed = fixed; this.pulse = pulse; this.highlight = highlight; this.accent = accent; this.still = still
-            if (replay != this.replay) { this.replay = replay; revealStart = System.nanoTime() }
+            // Colours show at once when a screen opens; only a later change of `replay` (or the screen after a workout) fills them in.
+            if (replay != this.replay) { val first = this.replay == -1; this.replay = replay; if (!first || fillOnOpen) revealStart = System.nanoTime() }
         }
 
         /** This frame's 16 × 2 palette for one body (row 0 = fill, row 1 = outline). */

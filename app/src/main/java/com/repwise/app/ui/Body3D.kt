@@ -21,7 +21,7 @@ import com.repwise.app.engine.tr
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.nio.ShortBuffer
+import java.nio.IntBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -149,12 +149,12 @@ class Body3DView(context: Context) : GLTextureView(context) {
 
     override fun onDetachedFromWindow() { Choreographer.getInstance().removeFrameCallback(frame); looping = false; release(); super.onDetachedFromWindow() }
 
-    /** A body file (ICB2), loaded once and shared by every view. */
+    /** A body file (ICB3: 32-bit indices), loaded once and shared by every view. */
     /** Loads both bodies once (call early, off the main thread), so colours show at once later. */
     companion object { fun preload(ctx: Context) { Mesh.get(ctx, false); Mesh.get(ctx, true) } }
 
-    private class Mesh(val pos: FloatBuffer, val nrm: FloatBuffer, val uv: FloatBuffer, val idx: ShortBuffer, val count: Int,
-                       val posA: FloatArray, val region: ByteArray, val idxA: ShortArray) {
+    private class Mesh(val pos: FloatBuffer, val nrm: FloatBuffer, val uv: FloatBuffer, val idx: IntBuffer, val count: Int,
+                       val posA: FloatArray, val region: ByteArray, val idxA: IntArray) {
         /** Centre of each muscle group (by slot), where the camera goes when it is tapped. */
         val centre: Array<FloatArray?> by lazy {
             val sum = Array(16) { DoubleArray(4) }
@@ -168,15 +168,15 @@ class Body3DView(context: Context) : GLTextureView(context) {
             private fun load(ctx: Context, name: String): Mesh {
                 val bytes = ctx.assets.open("body3d/$name.bin").use { it.readBytes() }
                 val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                require(bytes.size > 12 && String(bytes, 0, 4) == "ICB2")
+                require(bytes.size > 12 && String(bytes, 0, 4) == "ICB3")
                 val n = bb.getInt(4); val c = bb.getInt(8)
-                require(n in 1..65536 && c > 0 && c % 3 == 0 && bytes.size >= 12 + n * 32 + c * 2)
+                require(n in 1..400_000 && c > 0 && c % 3 == 0 && bytes.size >= 12 + n * 32 + c * 4)
                 fun arr(off: Int, count: Int) = FloatArray(count) { bb.getFloat(off + it * 4) }
                 fun buf(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
                 val posA = arr(12, n * 3); val nrmA = arr(12 + n * 12, n * 3); val uvA = arr(12 + n * 24, n * 2)
                 val io = 12 + n * 32
-                val idxA = ShortArray(c) { bb.getShort(io + it * 2) }
-                val idx = ByteBuffer.allocateDirect(c * 2).order(ByteOrder.nativeOrder()).asShortBuffer().apply { put(idxA); position(0) }
+                val idxA = IntArray(c) { bb.getInt(io + it * 4) }
+                val idx = ByteBuffer.allocateDirect(c * 4).order(ByteOrder.nativeOrder()).asIntBuffer().apply { put(idxA); position(0) }
                 val region = ByteArray(n) { (uvA[it * 2] * 16).toInt().coerceIn(0, 15).toByte() }
                 return Mesh(buf(posA), buf(nrmA), buf(uvA), idx, c, posA, region, idxA)
             }
@@ -359,7 +359,7 @@ class Body3DView(context: Context) : GLTextureView(context) {
                 }
                 attr("aPos", m.pos, 3); attr("aNrm", m.nrm, 3); attr("aUv", m.uv, 2)
                 m.idx.position(0)
-                GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, m.idx)
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_INT, m.idx)
             }
         }
 
@@ -378,8 +378,8 @@ class Body3DView(context: Context) : GLTextureView(context) {
                 val p = m.posA; val ix = m.idxA
                 var k = 0
                 while (k < ix.size) {
-                    val ia = ix[k].toInt() and 0xFFFF
-                    val a = ia * 3; val b = (ix[k + 1].toInt() and 0xFFFF) * 3; val c = (ix[k + 2].toInt() and 0xFFFF) * 3
+                    val ia = ix[k]
+                    val a = ia * 3; val b = ix[k + 1] * 3; val c = ix[k + 2] * 3
                     val e1x = p[b] - p[a]; val e1y = p[b + 1] - p[a + 1]; val e1z = p[b + 2] - p[a + 2]
                     val e2x = p[c] - p[a]; val e2y = p[c + 1] - p[a + 1]; val e2z = p[c + 2] - p[a + 2]
                     val hx = d[1] * e2z - d[2] * e2y; val hy = d[2] * e2x - d[0] * e2z; val hz = d[0] * e2y - d[1] * e2x

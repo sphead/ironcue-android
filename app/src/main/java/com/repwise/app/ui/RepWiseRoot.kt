@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
@@ -241,9 +242,13 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val barScroll = remember { TabBarScroll() }
+    val onTab = Tab.entries.any { it.route == route }
+    LaunchedEffect(route) { barScroll.compact = false }
+    val noMotion = motionOff()
+    Box(Modifier.fillMaxSize().background(if (focusMode) Focus.Bg else Brand.Page).tabGlow(onTab && !focusMode, Brand.Blue)) {
     Scaffold(
-        containerColor = if (focusMode) Focus.Bg else Brand.Page,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (showTabs) Column {
                 // A workout is running but minimized: one tap brings it back.
@@ -255,51 +260,52 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         }
                     }
                 }
-                NavigationBar(containerColor = if (focusMode) Focus.Card else Brand.Card) {
-                    Tab.entries.forEach { tab ->
-                        NavigationBarItem(
+                FloatingTabBar(
+                    tabs = Tab.entries.map { tab ->
+                        BarTab(
+                            key = tab.route,
+                            label = tab.label,
+                            icon = tab.icon,
                             selected = route == tab.route,
                             onClick = { nav.switchTab(tab.route) },
-                            icon = {
-                                // You: your initial in a ring (tab bar option A).
-                                if (tab == Tab.YOU) {
-                                    val c = androidx.compose.material3.LocalContentColor.current
-                                    Box(Modifier.size(24.dp).border(2.dp, c, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                                        Text(AccountInitial.letter, color = c, fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1)
-                                    }
-                                } else {
-                                    // Tab switch: the icon gives a small bounce when chosen.
-                                    val sel = route == tab.route
-                                    val b = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
-                                    androidx.compose.runtime.LaunchedEffect(sel) { if (sel) { b.snapTo(0.8f); b.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 600f)) } }
-                                    Icon(tab.icon, contentDescription = null, modifier = Modifier.graphicsLayer { scaleX = b.value; scaleY = b.value; translationY = (1 - b.value) * 20f })
-                                }
-                            },
-                            label = { Text(tab.label) },
-                            colors = if (focusMode) {
-                                NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Focus.Accent,
-                                    selectedTextColor = Focus.Accent,
-                                    indicatorColor = Focus.Control,
-                                    unselectedIconColor = Focus.Muted,
-                                    unselectedTextColor = Focus.Muted,
+                            lift = tab == Tab.TRAIN,
+                            initial = if (tab == Tab.YOU) AccountInitial.letter else null,
+                            // Long press: quick actions for that tab.
+                            shortcuts = when (tab) {
+                                Tab.TRAIN -> listOfNotNull(
+                                    if (active == null) tr("Start today's workout") to { vm.startPlannedWorkout(goToWorkout) } else tr("Resume workout") to goToWorkout,
+                                    if (active == null) tr("Empty workout") to { vm.startEmptyWorkout(); goToWorkout() } else null,
+                                    tr("My routines") to { nav.navigate(ROUTE_ROUTINES) },
                                 )
-                            } else {
-                                NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Brand.Blue,
-                                    selectedTextColor = Brand.Blue,
-                                    indicatorColor = Brand.BlueSoft,
-                                    unselectedIconColor = Brand.Muted,
-                                    unselectedTextColor = Brand.Muted,
+                                Tab.STATS -> listOf(
+                                    tr("History") to { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.HISTORY) },
+                                    tr("Muscle balance") to { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.MUSCLES) },
                                 )
+                                Tab.TOGETHER -> listOf(tr("Find people") to { vm.openCommunitySearch() })
+                                Tab.YOU -> listOf(tr("Settings") to { nav.switchTab(Tab.YOU.route); nav.navigate(ROUTE_SETTINGS) })
+                                else -> emptyList()
                             },
                         )
-                    }
-                }
+                    },
+                    compact = barScroll.compact,
+                    card = Brand.Card,
+                    line = Brand.Line,
+                    accent = Brand.Blue,
+                    muted = Brand.Muted,
+                    selectedBg = Brand.Page,
+                )
             }
         },
     ) { padding ->
-        NavHost(nav, startDestination = Tab.HOME.route, modifier = Modifier.padding(padding)) {
+        NavHost(
+            nav, startDestination = Tab.HOME.route,
+            modifier = Modifier.padding(padding).nestedScroll(barScroll),
+            // Screens rise in a little as they open. Off with Reduce Motion.
+            enterTransition = { if (noMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 30 } },
+            exitTransition = { if (noMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+            popEnterTransition = { if (noMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
+            popExitTransition = { if (noMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+        ) {
             composable(Tab.HOME.route) {
                 key(useLbs) {
                     HomeScreen(

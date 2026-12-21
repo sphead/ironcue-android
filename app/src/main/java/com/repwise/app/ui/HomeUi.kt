@@ -131,7 +131,7 @@ fun HomeScreen(
     val first = profile?.displayName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
     val hello = when (LocalTime.now().hour) { in 0..11 -> tr("Good morning"); in 12..17 -> tr("Good afternoon"); else -> tr("Good evening") }
 
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (first == null) hello else tr("Hi {0}", first), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
@@ -321,7 +321,7 @@ fun TrainScreen(
     val load by vm.profile.collectAsStateWithLifecycle()
     var browse by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<com.repwise.app.data.ExerciseEntity?>(null) }
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize()) {
         Text(tr("Train"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "today") {
@@ -426,7 +426,7 @@ fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit) 
     val profileLoad by vm.profile.collectAsStateWithLifecycle()
     LaunchedEffect(account != null) { if (account != null) vm.loadSocial() }
     val username = social?.username
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(username?.let { "@$it" } ?: tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             BellButton()

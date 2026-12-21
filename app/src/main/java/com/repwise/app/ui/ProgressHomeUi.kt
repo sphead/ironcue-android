@@ -191,7 +191,7 @@ fun ProgressHome(
     var tab by rememberSaveable { mutableStateOf(0) }
     var lift by remember { mutableStateOf<Long?>(null) }
     val exercises by vm.exercises.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize()) {
         ProgressBar(tr("Progress"), onBack = null, onOpenAccount = onOpenAccount)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
             listOf(tr("This week"), tr("Lifts"), tr("History")).forEachIndexed { i, label ->

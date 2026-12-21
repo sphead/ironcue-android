@@ -238,7 +238,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
 
     // One page (the hub); everything else opens from it and comes back with Back.
     androidx.activity.compose.BackHandler(enabled = section != Section.HUB) { section = Section.HUB }
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(start = if (section == Section.HUB) 16.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (section != Section.HUB) {
                 IconButton(onClick = { section = Section.HUB }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }

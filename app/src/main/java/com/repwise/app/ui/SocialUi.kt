@@ -94,7 +94,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -127,7 +126,7 @@ import kotlinx.coroutines.launch
 /** Level N and the bar to the next one. */
 @Composable
 fun LevelCard(level: Xp.Level, gained: Int? = null) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Level {0}", level.level), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -368,7 +367,7 @@ private fun CommunityHome(
         item(key = "me") {
             val p = profile
             if (p?.public == true) {
-                Surface(onClick = { onUser(p.username) }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Surface(onClick = { onUser(p.username) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Avatar(p.displayName, 52, p.username)
                         Column(Modifier.weight(1f)) {
@@ -445,7 +444,7 @@ private fun CommunityHome(
         val tip = posts.firstOrNull { it.kind == "tip" && it.official }
         tip?.let { t ->
             item(key = "tip") {
-                Surface(onClick = { onUser(t.username) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Surface(onClick = { onUser(t.username) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OfficialBadge(14)
@@ -493,7 +492,7 @@ private fun CommunityHome(
 @Composable
 private fun SignedOut(onSignIn: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr("Sign in to see the community"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Text(tr("Follow people, see boards and join monthly challenges. Your workouts stay private unless you post them."), color = Brand.Muted)
@@ -556,7 +555,7 @@ private fun FeedSection(
             }
         }
         if (suggested.isNotEmpty()) item {
-            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Suggested for you"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -644,7 +643,7 @@ private fun StoryPostCard(
     var confirmBlock by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val w = p.workout
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable(onClick = onUser), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1243,7 +1242,7 @@ private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSetting
                     val top = b.entries.take(3)
                     if (top.size == 3) Podium(top, improvers) { onUser(it) }
                     val rest = if (top.size == 3) b.entries.drop(3) else b.entries
-                    if (rest.isNotEmpty()) Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    if (rest.isNotEmpty()) Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                         Column(Modifier.fillMaxWidth().padding(8.dp)) {
                             rest.forEach { e ->
                                 BoardRow(e.rank, e.displayName, if (improvers) "" else tr("Goal {0}×/week", e.goal), boardValue(e.value, improvers), e.mine,
@@ -1395,7 +1394,7 @@ private fun ChallengesSection(vm: MainViewModel) {
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tr("Also this month"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     d.list.filter { it.kind != "workouts" }.forEach { c ->
@@ -1416,7 +1415,7 @@ private fun ChallengesSection(vm: MainViewModel) {
             }
         }
         item {
-            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(tr("Your badges"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     if (d.badges.isEmpty()) Text(tr("Finish a challenge to earn its badge."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -1808,7 +1807,7 @@ fun PostComposer(vm: MainViewModel, summary: org.json.JSONObject, share: com.rep
                             label = { Text(tr("Caption (optional)")) }, minLines = 2, maxLines = 4,
                             supportingText = { Text("${caption.length}/140") },
                         )
-                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                                 Text(tr("Show on the post"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
                                 Toggle2(tr("Exercises and best sets"), showExercises) { showExercises = it }
@@ -2272,7 +2271,7 @@ fun FounderBadge(number: Int) {
 /** One tile of the profile grid: the workout's muscles, title and date. */
 @Composable
 private fun PostTile(p: IroncueApi.Post, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 110.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 110.dp)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 p.workout.muscles.take(3).forEachIndexed { i, _ ->

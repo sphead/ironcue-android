@@ -70,7 +70,7 @@ fun ChoiceCard(icon: ImageVector, title: String, sub: String, selected: Boolean,
 /** A row of short options in one capsule (days, Yes/No). */
 @Composable
 fun <T> Segments(options: List<Pair<T, String>>, selected: T?, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.fillMaxWidth()) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEach { (v, label) ->
                 val on = v == selected

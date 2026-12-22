@@ -55,7 +55,7 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
     val list = data?.list.orEmpty()
     if (list.isEmpty()) return
     val now = System.currentTimeMillis()
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(tr("DUELS"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
             list.forEach { d ->
@@ -215,7 +215,7 @@ fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean, showEmpty: Boolean
         val l = list.orEmpty()
         if (l.isEmpty() && showEmpty) Text(tr("Make a challenge for you and your friends. People who follow you can join."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         l.forEach { c ->
-            Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(c.title, fontWeight = FontWeight.Bold)
                     Text(listOf(metricLabel(c.metric, c.target), tr("{0} days left", ((c.endsAt - now) / DAY + 1).coerceAtLeast(0)), tr("by {0}", c.ownerName), tr("{0} joined", c.members)).joinToString(" · "),
@@ -289,7 +289,7 @@ fun StreakBoardCard(vm: MainViewModel, onUser: (String) -> Unit, onMore: () -> U
     }
     val b = board ?: return
     if (b.entries.size < 2) return
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("STREAKS · FRIENDS"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, modifier = Modifier.weight(1f))

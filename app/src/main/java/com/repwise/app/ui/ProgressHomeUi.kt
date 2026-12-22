@@ -43,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -161,7 +160,7 @@ private fun Sparkline(values: List<Double>, color: Color, modifier: Modifier) {
 
 @Composable
 private fun NavLine(title: String, sub: String?, locked: Boolean = false, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
@@ -388,7 +387,7 @@ private fun LiftsTab(vm: MainViewModel, onOpen: (String) -> Unit, onLift: (Long)
             val series = remember(l.exerciseId, stats) { (stats.e1rmSeries[l.exerciseId] ?: vm.exerciseStats(l.exerciseId).maxSeries).takeLast(10).map { it.value } }
             val up = series.size >= 2 && series.last() > series.first() * 1.005
             val bestText = if (l.bodyweightOnly) tr("Best {0} reps", l.reps) else tr("Best {0}", Units.num(l.weightKg) + " × ${l.reps}")
-            Surface(onClick = { onLift(l.exerciseId) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+            Surface(onClick = { onLift(l.exerciseId) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                     contentDescription = l.name + ", " + bestText + if (series.size >= 2) ", " + (if (up) tr("going up") else tr("steady")) else ""
                 }) {
@@ -435,7 +434,7 @@ private fun HistoryTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenWorkou
                 val date = Instant.ofEpochMilli(h.workout.startedAt).atZone(zone).toLocalDate()
                 val n = recs[h.workout.id] ?: 0
                 val line = tr("{0} min · {1} sets", h.durationMin, h.setCount) + if (n == 0) "" else " · 🏆 " + (if (n == 1) tr("1 record") else tr("{0} records", n))
-                Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                     modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                         contentDescription = h.workout.title + ", " + date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", loc)) + ", " + line + ", " + h.exercises.take(4).joinToString(", ")
                     }) {

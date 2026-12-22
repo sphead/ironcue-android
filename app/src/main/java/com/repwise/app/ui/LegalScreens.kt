@@ -50,7 +50,7 @@ import com.repwise.app.ui.theme.Brand
 /** The health and safety notice, the Terms and the Privacy Policy in one small box that scrolls on its own. */
 @Composable
 fun LegalScrollBox(modifier: Modifier = Modifier, showSafety: Boolean = true) {
-    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -180,7 +180,7 @@ fun HealthCheckScreen(
                 StepHeader(step = 2, title = tr("Health check"))
             }
             Text(tr("Does any of this apply to you?"), style = MaterialTheme.typography.headlineMedium)
-            Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LegalText.healthSigns.forEach { sign ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

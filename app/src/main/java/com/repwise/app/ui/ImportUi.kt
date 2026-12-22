@@ -113,7 +113,7 @@ fun rememberCsvImport(vm: MainViewModel, onFinished: (Int) -> Unit = {}): () -> 
     }
     if (busy) {
         Dialog(onDismissRequest = {}) {
-            Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card) {
                 Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.height(28.dp))
                     Text(tr("Reading your workouts…"), Modifier.padding(start = 16.dp))

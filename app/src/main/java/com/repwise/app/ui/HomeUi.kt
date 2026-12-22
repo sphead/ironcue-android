@@ -66,7 +66,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -185,7 +184,7 @@ fun HomeScreen(
                 }
             } else {
                 item(key = "week") {
-                    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(tr("This week"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -312,7 +311,7 @@ internal fun CrewHomeRow(vm: MainViewModel, onOpen: () -> Unit) {
         }
         tr("{0} trained {1}", who, day)
     } else if (others.size == 1) tr("You and {0}", others.first().name.substringBefore(' ')) else tr("Your crew")
-    Surface(onClick = onOpen, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { others.take(3).forEach { PersonAvatar(it.name, 34) } }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -424,7 +423,7 @@ fun TrainScreen(
                 item(key = "recent-head") { Text(tr("RECENT"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
                 history.take(2).forEach { h ->
                     item(key = "recent" + h.workout.id) {
-                        Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                        Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                             modifier = Modifier.semantics(mergeDescendants = true) {}) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(h.exercises.firstOrNull() ?: h.workout.title, 40.dp) }
@@ -453,7 +452,7 @@ fun TrainScreen(
 @Composable
 private fun TrainTile(icon: ImageVector, title: String, modifier: Modifier, enabled: Boolean = true, label: String = title, onClick: () -> Unit) {
     val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), interactionSource = press,
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), interactionSource = press,
         modifier = modifier.squish(press).heightIn(min = 84.dp).semantics(mergeDescendants = true) { contentDescription = label }) {
         Column(Modifier.padding(horizontal = 2.dp, vertical = 14.dp).alpha(if (enabled) 1f else 0.5f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon, contentDescription = null, tint = Brand.Link, modifier = Modifier.size(26.dp))
@@ -700,7 +699,7 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
 
 @Composable
 private fun PrivacyCard(content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
@@ -776,7 +775,7 @@ object TipCache {
 @Composable
 private fun TipRow(tip: Int) {
     var open by remember { mutableStateOf(false) }
-    Surface(onClick = { open = !open }, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+    Surface(onClick = { open = !open }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
         modifier = Modifier.fillMaxWidth().semantics { stateDescription = if (open) tr("Shows less") else tr("Shows the whole tip") }) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.Top) {

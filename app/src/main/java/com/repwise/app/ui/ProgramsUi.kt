@@ -46,7 +46,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -128,7 +127,7 @@ private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, 
         else -> tr("Pro")
     }
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(18.dp), color = Brand.Card,
+        onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
         border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -160,7 +159,7 @@ private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, 
 @Composable
 fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
     if (view == null) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("Follow a program"), style = MaterialTheme.typography.titleSmall)
@@ -438,7 +437,7 @@ private fun ProgramDetailSheet(
             p.weeks?.takeIf { !isCurrent }?.let { w ->
                 val finish = java.time.LocalDate.now().plusWeeks(w.toLong())
                 val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale(com.repwise.app.engine.I18n.lang))
-                Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row {
                             Text(tr("Start today"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -466,7 +465,7 @@ private fun ProgramDetailSheet(
             val full = if (canFollow) Int.MAX_VALUE else ProgramCatalog.previewFullDays(p, pro)
             p.rotation(days).distinct().forEachIndexed { n, idx ->
                 val day = p.days[idx]
-                Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(day.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -534,7 +533,7 @@ private fun ProgramDetailSheet(
 /** Why Pro: what the coach does that a copied list can't. */
 @Composable
 private fun WhatProAdds() {
-    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("WHAT PRO ADDS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
             listOf(

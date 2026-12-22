@@ -118,7 +118,7 @@ fun CommunityTop(
 
 @Composable
 private fun HubChip(emoji: String, title: String, badge: String?, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 44.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 44.dp)) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(emoji, modifier = Modifier.clearAndSetSemantics {})
             Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
@@ -151,7 +151,7 @@ fun CompeteScreen(vm: MainViewModel, onUser: (String) -> Unit, onMonthly: () -> 
         if (!duels?.list.isNullOrEmpty()) item(key = "duels") { DuelsCard(vm, onUser) }
         item(key = "own") { OwnChallengesBlock(vm, canCreate = false, showEmpty = false) }
         item(key = "make") {
-            Surface(onClick = { making = true }, enabled = me?.public == true, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+            Surface(onClick = { making = true }, enabled = me?.public == true, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Box(contentAlignment = Alignment.Center) { Text("+ " + tr("Challenge someone"), color = if (me?.public == true) Brand.Blue else Brand.Muted, fontWeight = FontWeight.Bold) }
             }
@@ -192,7 +192,7 @@ fun ChallengeMakerDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val maxTarget = (if (metric == "sets") 90 else 3) * days
     val withName = if (group) tr("a group") else who?.second ?: ""
     @Composable fun choice(emoji: String?, avatar: String?, t: String, sub: String, selected: Boolean, onClick: () -> Unit) {
-        Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = Brand.Card,
+        Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
             border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (avatar != null) PersonAvatar(avatar, 40) else if (emoji != null) Text(emoji, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.width(40.dp).clearAndSetSemantics {})
@@ -329,7 +329,7 @@ private fun FirstStep(n: Int, title: String, sub: String, button: String, primar
 
 @Composable
 private fun MoreButton(title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 64.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 2)

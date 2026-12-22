@@ -2,9 +2,6 @@ package com.repwise.app.widget
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -24,12 +21,9 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -83,48 +77,33 @@ object WidgetData {
     suspend fun refresh(ctx: Context) = runCatching { TodayWidget().updateAll(ctx) }
 }
 
-/** The weekly ring as a bitmap (Glance can't draw arcs itself). */
-private fun ringBitmap(progress: Float, px: Int = 180): Bitmap {
-    val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
-    val stroke = px * 0.11f
-    val rect = RectF(stroke / 2, stroke / 2, px - stroke / 2, px - stroke / 2)
-    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke; strokeCap = Paint.Cap.ROUND }
-    p.color = 0x40FFFFFF
-    c.drawArc(rect, 0f, 360f, false, p)
-    if (progress > 0f) {
-        p.color = android.graphics.Color.WHITE
-        c.drawArc(rect, -90f, 360f * progress.coerceIn(0f, 1f), false, p)
-    }
-    return bmp
-}
+/** The barbell on the right side of the widget, small enough for a widget's memory limit. */
+private fun barbell(ctx: Context): Bitmap? = runCatching {
+    ctx.assets.open("bar/face.webp").use { android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 }) }
+}.getOrNull()
 
 class TodayWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val s = WidgetData.load(context)
-        provideContent { Content(s) }
+        val bar = barbell(context)
+        provideContent { Content(s, bar) }
     }
 
     @Composable
-    private fun Content(s: WidgetSnapshot) {
+    private fun Content(s: WidgetSnapshot, bar: Bitmap?) {
         val white = ColorProvider(Color.White)
-        val pale = ColorProvider(Color(0xFFC9DAFF))
-        Row(
-            GlanceModifier.fillMaxSize().background(Color(0xFFB82A43)).cornerRadius(22.dp).padding(16.dp)
-                .clickable(actionStartActivity<MainActivity>()),
-            verticalAlignment = Alignment.CenterVertically,
+        val rose = ColorProvider(Color(0xFFF0637A))
+        val muted = ColorProvider(Color(0xFFA8A9B2))
+        Box(
+            GlanceModifier.fillMaxSize().background(Color(0xFF16171B)).cornerRadius(24.dp).clickable(actionStartActivity<MainActivity>()),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Column(GlanceModifier.defaultWeight()) {
-                Text(s.label, style = TextStyle(color = pale, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-                Text(s.title, style = TextStyle(color = white, fontSize = 20.sp, fontWeight = FontWeight.Bold), maxLines = 2)
-                if (s.muscles.isNotEmpty()) Text(s.muscles, style = TextStyle(color = pale, fontSize = 12.sp), maxLines = 1)
-            }
-            if (s.target > 0) {
-                Spacer(GlanceModifier.width(10.dp))
-                Box(GlanceModifier.size(64.dp), contentAlignment = Alignment.Center) {
-                    Image(ImageProvider(ringBitmap(s.workouts.toFloat() / s.target)), contentDescription = tr("{0} of {1} workouts this week", s.workouts, s.target), modifier = GlanceModifier.size(64.dp))
-                    Text("${s.workouts}/${s.target}", style = TextStyle(color = white, fontSize = 15.sp, fontWeight = FontWeight.Bold))
-                }
+            if (bar != null) Image(ImageProvider(bar), contentDescription = null, modifier = GlanceModifier.size(width = 150.dp, height = 135.dp))
+            Column(GlanceModifier.fillMaxSize().padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 96.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.label, style = TextStyle(color = rose, fontSize = 11.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                Text(s.title, style = TextStyle(color = white, fontSize = 21.sp, fontWeight = FontWeight.Bold), maxLines = 2)
+                if (s.target > 0) Text(tr("{0} of {1} this week", s.workouts, s.target), style = TextStyle(color = muted, fontSize = 13.sp), maxLines = 1)
+                else if (s.muscles.isNotEmpty()) Text(s.muscles, style = TextStyle(color = muted, fontSize = 12.sp), maxLines = 1)
             }
         }
     }

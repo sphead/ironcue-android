@@ -50,6 +50,18 @@ class LaunchSafetyTest {
         assertEquals(100.0, small.sets.first().weightKg!!, 0.0)
     }
 
+    @Test fun poundReason_namesTheWeightOnTheCard() {
+        val before = Units.lbs
+        Units.lbs = true
+        try {
+            // Weights logged in kg don't land on 5 lb steps: the words must still match the planned weight.
+            for (top in listOf(51.0, 52.0, 53.3)) {
+                val p = ProgressionEngine.prescribe(squat, scheme, listOf(session(2, top, 8), session(1, 57.5, 8)))
+                assertTrue(p.reason, p.reason.contains(Units.w(p.sets.first().weightKg!!)))
+            }
+        } finally { Units.lbs = before }
+    }
+
     @Test fun firstTimeBarbell_withoutEstimate_isTheEmptyBar() = kg {
         val p = ProgressionEngine.prescribe(squat, scheme, emptyList())
         assertEquals(20.0, p.sets.first().weightKg!!, 0.0)

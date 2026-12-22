@@ -1,6 +1,7 @@
 package com.repwise.app.engine
 
 import com.repwise.app.model.EquipType
+import com.repwise.app.model.Muscle
 import kotlin.math.max
 
 // ============================================================================
@@ -8,7 +9,7 @@ import kotlin.math.max
 // Same rules as iOS Achievements.swift.
 // ============================================================================
 
-enum class BadgeKind { WORKOUTS, STREAK, VOLUME, RECORDS, PLATE_CLUB }
+enum class BadgeKind { WORKOUTS, STREAK, VOLUME, RECORDS, PLATE_CLUB, EXPLORER, LEG_DAYS, CHIN_UP, COMEBACK, YEAR }
 
 /** One badge. [threshold] is workouts, streak weeks, kg lifted, PR count, or plates per side. */
 data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
@@ -19,7 +20,9 @@ data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
         BadgeKind.WORKOUTS, BadgeKind.RECORDS -> "$threshold"
         BadgeKind.STREAK -> tr("{0} wk", threshold)
         BadgeKind.VOLUME -> if (lbs) "${Math.round(threshold * Units.LB_PER_KG / 1000.0)}k" else "${threshold / 1000}t"
-        BadgeKind.PLATE_CLUB -> "$threshold"
+        BadgeKind.PLATE_CLUB, BadgeKind.EXPLORER, BadgeKind.LEG_DAYS, BadgeKind.CHIN_UP -> "$threshold"
+        BadgeKind.COMEBACK -> tr("{0} wk", threshold / 7)
+        BadgeKind.YEAR -> tr("1 yr")
     }
 
     fun title(lbs: Boolean = Units.lbs): String = when (kind) {
@@ -29,6 +32,11 @@ data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
             else tr("{0} tonnes lifted", threshold / 1000)
         BadgeKind.RECORDS -> if (threshold == 1L) tr("First personal record") else tr("{0} personal records", threshold)
         BadgeKind.PLATE_CLUB -> tr("{0}-plate club", threshold)
+        BadgeKind.EXPLORER -> tr("Explorer")
+        BadgeKind.LEG_DAYS -> tr("Leg day")
+        BadgeKind.CHIN_UP -> tr("First chin-up")
+        BadgeKind.COMEBACK -> tr("Comeback")
+        BadgeKind.YEAR -> tr("One year")
     }
 
     fun description(lbs: Boolean = Units.lbs): String = when (kind) {
@@ -38,6 +46,11 @@ data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
             else tr("Every set you've logged adds up to {0} tonnes.", threshold / 1000)
         BadgeKind.RECORDS -> if (threshold == 1L) tr("You beat one of your own bests.") else tr("You've beaten your own bests {0} times.", threshold)
         BadgeKind.PLATE_CLUB -> tr("You lifted {0} on a barbell: {1} big plates on each side.", Units.w(Achievements.plateClubKg(threshold.toInt(), lbs)), threshold)
+        BadgeKind.EXPLORER -> tr("You've logged {0} different exercises.", threshold)
+        BadgeKind.LEG_DAYS -> tr("You've finished {0} leg workouts.", threshold)
+        BadgeKind.CHIN_UP -> tr("You logged your first chin-up.")
+        BadgeKind.COMEBACK -> tr("You came back after {0} weeks off.", threshold / 7)
+        BadgeKind.YEAR -> tr("You've trained with Ironcue for a year.")
     }
 }
 
@@ -51,12 +64,19 @@ data class BadgeProgress(val def: BadgeDef, val current: Double, val target: Dou
 data class Trophies(val earned: List<EarnedBadge>, val next: List<BadgeProgress>)
 
 object Achievements {
+    private const val DAY_MS = 86_400_000L
+    private val CHIN_UPS = setOf("Chin-Up", "Chin Ups", "Weighted Chin Ups")
     val all: List<BadgeDef> = buildList {
         listOf(1L, 10, 25, 50, 100, 250, 500).forEachIndexed { i, n -> add(BadgeDef(BadgeKind.WORKOUTS, n, i)) }
         listOf(2L, 4, 8, 12, 26, 52).forEachIndexed { i, n -> add(BadgeDef(BadgeKind.STREAK, n, i)) }
         listOf(10_000L, 50_000, 100_000, 250_000, 500_000, 1_000_000).forEachIndexed { i, n -> add(BadgeDef(BadgeKind.VOLUME, n, i)) }
         listOf(1L, 10, 25, 50, 100).forEachIndexed { i, n -> add(BadgeDef(BadgeKind.RECORDS, n, i)) }
         listOf(1L, 2, 3, 4).forEachIndexed { i, n -> add(BadgeDef(BadgeKind.PLATE_CLUB, n, i + 1)) }
+        add(BadgeDef(BadgeKind.EXPLORER, 25, 0))
+        add(BadgeDef(BadgeKind.LEG_DAYS, 10, 1))
+        add(BadgeDef(BadgeKind.CHIN_UP, 1, 2))
+        add(BadgeDef(BadgeKind.COMEBACK, 14, 0))
+        add(BadgeDef(BadgeKind.YEAR, 365, 4))
     }
 
     /** Bar + n big plates per side: 20 kg bar with 20 kg plates, or 45 lb bar with 45 lb plates. */
@@ -87,6 +107,11 @@ object Achievements {
         var bestStreak = 0L
         val perWeek = mutableMapOf<Long, Int>()
         val before = mutableListOf<LoggedSet>()
+        val tried = HashSet<Long>()
+        val legs = setOf(Muscle.QUADS, Muscle.HAMSTRINGS, Muscle.GLUTES, Muscle.CALVES)
+        var legDays = 0L
+        var lastAt: Long? = null
+        val firstAt = workouts.firstOrNull()?.first ?: 0L
 
         fun award(kind: BadgeKind, value: Double, at: Long) {
             all.filter { it.kind == kind && it.id !in earned }.forEach { d ->
@@ -115,6 +140,15 @@ object Achievements {
             award(BadgeKind.RECORDS, records.toDouble(), at)
             award(BadgeKind.STREAK, bestStreak.toDouble(), at)
             award(BadgeKind.PLATE_CLUB, heaviestBarbell, at)
+            tried += w.map { it.exerciseId }
+            // A leg workout: at least half of its sets train legs.
+            if (w.count { infos[it.exerciseId]?.muscle in legs } * 2 >= w.size) legDays++
+            award(BadgeKind.EXPLORER, tried.size.toDouble(), at)
+            award(BadgeKind.LEG_DAYS, legDays.toDouble(), at)
+            if (w.any { infos[it.exerciseId]?.name in CHIN_UPS && it.reps > 0 }) award(BadgeKind.CHIN_UP, 1.0, at)
+            lastAt?.let { award(BadgeKind.COMEBACK, ((at - it) / DAY_MS).toDouble(), at) }
+            award(BadgeKind.YEAR, ((at - firstAt) / DAY_MS).toDouble(), at)
+            lastAt = at
             before += w
         }
 
@@ -126,6 +160,10 @@ object Achievements {
                 BadgeKind.RECORDS -> BadgeProgress(d, records.toDouble(), d.threshold.toDouble())
                 BadgeKind.STREAK -> BadgeProgress(d, bestStreak.toDouble(), d.threshold.toDouble())
                 BadgeKind.PLATE_CLUB -> BadgeProgress(d, heaviestBarbell, plateClubKg(d.threshold.toInt(), lbs))
+                BadgeKind.EXPLORER -> BadgeProgress(d, tried.size.toDouble(), d.threshold.toDouble())
+                BadgeKind.LEG_DAYS -> BadgeProgress(d, legDays.toDouble(), d.threshold.toDouble())
+                // Surprises: not listed as something to work toward (nobody should stop training for a badge).
+                BadgeKind.CHIN_UP, BadgeKind.COMEBACK, BadgeKind.YEAR -> null
             }
         }
         return Trophies(earned.values.sortedByDescending { it.earnedAt }, next)

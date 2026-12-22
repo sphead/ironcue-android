@@ -152,7 +152,8 @@ object ShareCards {
     }
 
     fun record(context: Context, r: BestLift): Bitmap {
-        val k = begin(context)
+        val k = begin(context, 0xFF5A1626.toInt(), 0xFF16090D.toInt())
+        BarbellArt.load(context, "face")?.asAndroidBitmap()?.let { m -> k.canvas.drawBitmap(m, null, RectF(-60f, 190f, 1140f, 190f + 1200f * m.height / m.width), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 110 }) }
         centered(k, tr("PERSONAL RECORD"), 520f, 46f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, r.name, 650f, 96f, k.heavy)
         val main = if (r.bodyweightOnly) tr("{0} reps", r.reps) else "${Units.num(r.weightKg)} ${Units.label} × ${r.reps}"

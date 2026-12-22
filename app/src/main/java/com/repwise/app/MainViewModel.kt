@@ -155,6 +155,8 @@ class MainViewModel(
     fun leaveCrew() { partner?.leaveCrew() }
     fun removeCrewMember(id: String) { partner?.removeMember(id) }
     fun setCrewGoal(goal: Int) { partner?.setWeeklyGoal(goal) }
+    /** On: the crew sees your workouts left this week. It follows your own weekly goal. */
+    fun setCrewStatus(on: Boolean) { partner?.setCrewStatus(if (on) (currentProfile?.daysPerWeek ?: 3).coerceIn(1, 7) else null) }
     fun setPendingJoinCode(code: String?) { partner?.setPendingCode(code) }
     fun clearPartnerMessage() { partner?.clearMessage() }
     fun cheer(emoji: String) { partner?.cheer(emoji) }

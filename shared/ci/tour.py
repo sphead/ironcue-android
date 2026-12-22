@@ -5,6 +5,7 @@ tap("You", last=True); tap("Settings"); tap("Account", scroll=1); shot("account"
 tap("Add sample workouts", exact=False, scroll=3); time.sleep(5); shot("samples"); back(); back(); tap("Home", last=True)
 for t in ("Home", "Train", "Progress", "You"):
     tap(t, last=True); shot(t.lower(), 3); down(); shot(t.lower() + "-2")
+tap("Home", last=True); shot("turn-a", 2); shot("turn-b", 1); tap("You", last=True)
 tap("See all"); shot("badges", 2); down(); shot("badges-2"); back()
 tap("Progress", last=True); tap("Lifts"); shot("lifts", 2); tap("History"); shot("history", 2)
 tap("Lifts"); tap("Barbell Bench Press"); shot("exercise", 3); tap("Next"); shot("exercise-next", 1); back()

@@ -500,7 +500,7 @@ object ProgressionEngine {
                 if (est != null) {
                     return PlannedExercise(
                         ex, sets(est, sch.repMax),
-                        tr("First time: about {0}", Units.w(est)) + (if (ex.equipType == EquipType.DUMBBELL) tr(" per dumbbell") else "") +
+                        tr("First time: about {0}", planned(est, stepOf(ex))) + (if (ex.equipType == EquipType.DUMBBELL) tr(" per dumbbell") else "") +
                             tr(", estimated from people with your build and experience, and set on the light side on purpose. ") +
                             tr("If {0} reps feel easy, go up a step. Ironcue calibrates after this session.", sch.repMax),
                     )
@@ -552,8 +552,8 @@ object ProgressionEngine {
             val back = minOf(prevTop, top + maxJump(top, step))
             return PlannedExercise(
                 ex, sets(back, sch.repMin),
-                if (back >= prevTop) tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", Units.w(prevTop), sch.repMin)
-                else tr("Deload done. Heading back to {0}: {1} today for {2} reps (at most about 10% more than last time).", Units.w(prevTop), Units.w(back), sch.repMin),
+                if (back >= prevTop) tr("Deload done. Back to {0} for {1} reps; you should feel fresher.", planned(prevTop, step), sch.repMin)
+                else tr("Deload done. Heading back to {0}: {1} today for {2} reps (at most about 10% more than last time).", Units.w(prevTop), planned(back, step), sch.repMin),
             )
         }
 
@@ -569,7 +569,7 @@ object ProgressionEngine {
                 return PlannedExercise(
                     ex, sets(w, sch.repMin + 1),
                     tr("Estimated 1RM hasn't improved in 3 sessions ({0} → {1}). ", Units.num(before), Units.w(recent)) +
-                        tr("Deload ~10% to {0} this session, then build back up.", Units.w(w)),
+                        tr("Deload ~10% to {0} this session, then build back up.", planned(w, step)),
                 )
             }
         }
@@ -584,7 +584,7 @@ object ProgressionEngine {
                 val w = lower(roundTo(top * 0.95, step), top, step)
                 PlannedExercise(
                     ex, sets(w, sch.repMin),
-                    tr("Missed {0} reps at {1} two sessions in a row → drop to {2} and rebuild.", sch.repMin, Units.w(top), Units.w(w)),
+                    tr("Missed {0} reps at {1} two sessions in a row → drop to {2} and rebuild.", sch.repMin, Units.w(top), planned(w, step)),
                 )
             } else {
                 PlannedExercise(
@@ -650,6 +650,9 @@ object ProgressionEngine {
         val next = if (target >= current) current - step else minOf(target, current - step)
         return max(step, next)
     }
+
+    /** The weight as [prescribe] will plan it, so the coach's words and the plan show the same number. */
+    private fun planned(kg: Double, step: Double): String = Units.w(if (Units.lbs && kg > 0) roundTo(kg, step) else kg)
 
     fun roundTo(value: Double, step: Double): Double =
         if (step <= 0) value else max(0.0, round(value / step) * step)

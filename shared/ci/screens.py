@@ -6,6 +6,7 @@ n = 0
 
 
 def sh(c): return subprocess.run(["adb", "shell", c], capture_output=True, text=True).stdout
+sh("settings put global hide_error_dialogs 1")  # the emulator's own home app sometimes freezes and its pop-up covers ours
 
 
 def shot(name, wait=1.2):

@@ -20,6 +20,11 @@ class TrainingStore(context: Context) {
         get() = if (prefs.contains("first_week_start")) prefs.getLong("first_week_start", -1) else null
         set(v) { prefs.edit().apply { if (v == null) remove("first_week_start") else putLong("first_week_start", v) }.apply() }
 
+    private val _badgeFacts = MutableStateFlow(com.repwise.app.engine.BadgeFacts.decode(prefs.getString("badge_facts", null)))
+    /** Counts some badges need (warm-ups, sessions together, duels, programs). */
+    val badgeFacts: StateFlow<com.repwise.app.engine.BadgeFacts> = _badgeFacts.asStateFlow()
+    fun setBadgeFacts(f: com.repwise.app.engine.BadgeFacts) { if (f != _badgeFacts.value) { _badgeFacts.value = f; prefs.edit().putString("badge_facts", f.encode()).apply() } }
+
     /** Exercises picked for the next workout (at most 6). */
     var upNext: List<Long>
         get() = prefs.getString("up_next", "").orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.distinct().take(6)

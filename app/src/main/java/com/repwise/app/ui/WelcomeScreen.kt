@@ -89,7 +89,7 @@ private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Un
             Text(tr("Sign in so you can back up your workouts and train with friends. It's optional."), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted,
                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
             message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) }
-            Button(
+            androidx.compose.material3.Button(
                 onClick = onGoogle, enabled = !signingIn, shape = RoundedCornerShape(17.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF111216), disabledContainerColor = Color.White.copy(alpha = 0.7f), disabledContentColor = Color(0xFF111216)),
                 border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth().height(56.dp),

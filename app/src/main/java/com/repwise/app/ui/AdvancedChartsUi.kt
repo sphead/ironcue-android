@@ -98,24 +98,8 @@ fun AdvancedChartsSection(vm: MainViewModel, stats: StatsState) {
                             }
                         }
                     }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ChartMetric.entries.forEachIndexed { i, m ->
-                            SegmentedButton(
-                                selected = metric == m, onClick = { metric = m },
-                                shape = SegmentedButtonDefaults.itemShape(i, ChartMetric.entries.size),
-                                icon = {},
-                            ) { Text(m.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) }
-                        }
-                    }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        ChartRange.entries.forEachIndexed { i, r ->
-                            SegmentedButton(
-                                selected = range == r, onClick = { range = r },
-                                shape = SegmentedButtonDefaults.itemShape(i, ChartRange.entries.size),
-                                icon = {},
-                            ) { Text(r.label, style = MaterialTheme.typography.labelMedium) }
-                        }
-                    }
+                    Chips(ChartMetric.entries.map { it to it.label }, { it == metric }) { metric = it }
+                    Segments(ChartRange.entries.map { it to it.label }, range) { range = it }
                     val pts = AdvancedCharts.series(sets, ex.id, metric, range, now)
                     if (pts.size < 2) {
                         Text(tr("Not enough sessions in this range yet. Try a longer range."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -141,15 +125,14 @@ fun AdvancedChartsSection(vm: MainViewModel, stats: StatsState) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(tr("Your rep maxes"), style = MaterialTheme.typography.titleMedium)
                         Text(tr("Estimated from your best set in the last 90 days."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        Row(Modifier.fillMaxWidth()) {
-                            rm.forEach { r ->
-                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(tr("{0} RM", r.reps), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                                    Text(Units.num(r.kg), style = numberStyle(24))
-                                }
+                        val top = rm.maxOf { it.kg }.coerceAtLeast(1.0)
+                        rm.forEach { r ->
+                            Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                                Text(if (r.reps == 1) tr("1 rep") else tr("{0} reps", r.reps), Modifier.width(76.dp), style = MaterialTheme.typography.titleSmall)
+                                Meter((r.kg / top).toFloat(), Modifier.weight(1f))
+                                Text(Units.w(r.kg), Modifier.width(84.dp), style = numberStyle(24), textAlign = androidx.compose.ui.text.style.TextAlign.End)
                             }
                         }
-                        Text(Units.label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.align(Alignment.End))
                     }
                 }
             }
@@ -231,18 +214,14 @@ internal fun ValueChart(points: List<ChartPoint>, bars: Boolean, target: Double?
         listOf(0.05f, 0.5f, 0.95f).forEach { f -> drawLine(grid, Offset(0f, size.height * f), Offset(size.width, size.height * f), 1.dp.toPx()) }
         if (bars) {
             val slot = size.width / points.size
-            val w = slot * 0.6f
+            val w = slot * 0.78f
             points.forEachIndexed { i, p ->
                 val top = y(p.value)
-                val color = if (target != null && p.value >= target) good else line
-                drawRoundRect(color, Offset(i * slot + (slot - w) / 2, top), Size(w, size.height - top), CornerRadius(3.dp.toPx()))
+                val color = if (i == points.lastIndex) line else if (target != null && p.value >= target) good.copy(alpha = 0.55f) else line.copy(alpha = 0.35f)
+                drawRoundRect(color, Offset(i * slot + (slot - w) / 2, top), Size(w, size.height - top), CornerRadius(minOf(8.dp.toPx(), w / 2)))
             }
         } else {
-            val stepX = size.width / (points.size - 1)
-            val path = Path()
-            points.forEachIndexed { i, p -> if (i == 0) path.moveTo(0f, y(p.value)) else path.lineTo(i * stepX, y(p.value)) }
-            drawPath(path, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-            points.forEachIndexed { i, p -> drawCircle(line, 4.dp.toPx(), Offset(i * stepX, y(p.value))) }
+            drawTrend(points.map { y(it.value) }, line)
         }
         target?.let { t ->
             drawLine(muted, Offset(0f, y(t)), Offset(size.width, y(t)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))

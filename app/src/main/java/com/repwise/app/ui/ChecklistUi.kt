@@ -272,10 +272,7 @@ fun ChecklistBody(
                     }
                 }
                 if (warmups.isNotEmpty() && warmupsFor == first.exerciseOrder) {
-                    Text(
-                        tr("Warm-up: {0}", warmups.joinToString(", ") { "${Units.num(it.weightKg)}×${it.reps}" }),
-                        color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
-                    )
+                    WarmupStrip(warmups, first.id)
                 }
                 if (note != null && whyFor == first.exerciseOrder) {
                     Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp))

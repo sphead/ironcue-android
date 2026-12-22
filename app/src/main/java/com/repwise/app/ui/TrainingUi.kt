@@ -92,7 +92,7 @@ fun WarmupStrip(warmups: List<WarmupSet>, key: Long) {
                 val on = i in done
                 val label = (if (i == 0 && w.weightKg <= 21.0 && w.reps == 10) tr("Bar") else Units.num(w.weightKg)) + " × ${w.reps}"
                 Surface(
-                    onClick = { if (on) done.remove(i) else done.add(i) },
+                    onClick = { if (on) done.remove(i) else { done.add(i); if (done.size == warmups.size) com.repwise.app.engine.WarmupsDone.now = true } },
                     shape = RoundedCornerShape(10.dp),
                     color = if (on) Focus.Done else Focus.Control,
                     modifier = Modifier

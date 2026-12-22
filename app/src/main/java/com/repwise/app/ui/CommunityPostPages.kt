@@ -238,7 +238,7 @@ fun SharedRoutineDialog(vm: MainViewModel, code: String, onDismiss: () -> Unit) 
         when {
             error != null -> { EmptyState(tr("Can't open this routine"), error!!); LineButton(tr("Close"), onClick = onDismiss) }
             s != null -> {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BodyThumb(remember(s, all) { heatOf(s.items.mapNotNull { (n, _, _) -> all.firstOrNull { it.name.equals(n, true) } }) }, female, Modifier.width(210.dp)) }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BodyThumb(remember(s, all) { heatOf(s.items.mapNotNull { (n, _, _) -> all.firstOrNull { it.name.equals(n, true) }?.toInfo() }) }, female, Modifier.width(210.dp)) }
                 BigTitle(s.name, listOfNotNull(s.by?.let { tr("Shared by {0}", it) }, tr("{0} exercises", s.items.size)).joinToString(" · "))
                 ExerciseLines(s.items.map { (n, a, b) -> Triple(n, a, b) })
                 if (saved) { NoteCard(Icons.Filled.Check, tr("Added to My routines"), tr("The coach fills in the weights from your history.")); BigButton(tr("Done"), onClick = onDismiss) }

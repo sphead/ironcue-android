@@ -448,7 +448,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             }
             composable(ROUTE_WORKOUT_DETAIL) { entry ->
                 val id = entry.arguments?.getString("id")?.toLongOrNull() ?: -1L
-                key(useLbs) { WorkoutDetailScreen(vm, id, onBack = { nav.popBackStack() }) }
+                key(useLbs) { WorkoutDetailScreen(vm, id, onStart = goToWorkout, onBack = { nav.popBackStack() }) }
             }
             composable("$ROUTE_ACCOUNT?s={s}", arguments = listOf(androidx.navigation.navArgument("s") { defaultValue = "all" })) { e ->
                 val hasSamples by vm.hasSampleWorkouts.collectAsStateWithLifecycle()

@@ -376,7 +376,7 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                             }
                         }
                         val mine by vm.programView.collectAsStateWithLifecycle()
-                        CrewHeroCard(crew, ps.myId, ps.feed, next = mine?.progress?.day?.title)
+                        CrewHeroCard(crew, ps.myId, ps.feed, next = mine?.progress?.day?.title, onStreak = { vm.noteCrewWeeks(it) })
                         CrewPlanRow(crew, mine) { page = "plan" }
                         LeaderboardCard(vm, crew, ps.myId, ps.scores)
                         if (crew.sync != null && crew.program == null) SyncCard(vm, crew, ps.myId, ps.busy)
@@ -672,10 +672,11 @@ private fun CrewTitleRow(crew: IroncueApi.Crew, myId: String?, onManage: () -> U
 
 /** This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge. */
 @Composable
-private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<IroncueApi.FeedItem>, next: String?) {
+private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<IroncueApi.FeedItem>, next: String?, onStreak: (Int) -> Unit = {}) {
     val p = remember(feed, crew) {
         CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
     }
+    LaunchedEffect(p.streakWeeks) { onStreak(p.streakWeeks) }
     val order = crewOrder(crew, myId)
     RedCard(hot = true) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {

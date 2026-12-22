@@ -1165,7 +1165,13 @@ class MainViewModel(
 
     fun loadDuels() = viewModelScope.launch {
         val r = withAccount { com.repwise.app.auth.IroncueApi.duels(it) }
-        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _duels.value = r.value; pushScores() }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
+            _duels.value = r.value; pushScores()
+            training?.let { t ->
+                val now = System.currentTimeMillis()
+                t.setBadgeFacts(r.value.list.filter { it.status == "done" }.fold(t.badgeFacts.value) { f, d -> f.plus(com.repwise.app.engine.BadgeKind.GOOD_SPORT, now, d.id) })
+            }
+        }
     }
     /** Sends progress for running duels and joined friends' challenges right away (the scores people look at). */
     private fun pushScores() = viewModelScope.launch {
@@ -1835,6 +1841,40 @@ class MainViewModel(
         }
     }
 
+    /** Counts for badges your sets can't tell: warm-ups, training live with someone, a lighter week or a whole program done. */
+    private fun noteBadgeFacts(training: TrainingStore, workoutId: Long) {
+        val now = System.currentTimeMillis()
+        var f = training.badgeFacts.value
+        if (com.repwise.app.engine.WarmupsDone.now) f = f.plus(com.repwise.app.engine.BadgeKind.WARMED_UP, now)
+        val me = partnerState.value.myId ?: accounts?.userId
+        val others = liveState.value?.events.orEmpty().any { it.userId != me && it.userId.isNotBlank() && it.type == "set" }
+        if (others) f = f.plus(com.repwise.app.engine.BadgeKind.GYM_PARTNER, now)
+        val a = activeProgram.value
+        val p = com.repwise.app.engine.ProgramCatalog.byId(a?.id)
+        if (a != null && p != null && workoutId == training.programWorkoutId) {
+            val before = com.repwise.app.engine.ProgramCatalog.progress(p, a)
+            val after = com.repwise.app.engine.ProgramCatalog.progress(p, com.repwise.app.engine.ProgramCatalog.advance(a))
+            if (before.deload && (after.finished || after.week != before.week)) f = f.plus(com.repwise.app.engine.BadgeKind.EASY_WEEK, now)
+            if (after.finished && !before.finished) f = f.plus(com.repwise.app.engine.BadgeKind.FINISHER, now)
+        }
+        training.setBadgeFacts(f)
+    }
+
+    fun noteCrewWeeks(weeks: Int) { training?.let { it.setBadgeFacts(it.badgeFacts.value.atLeast(com.repwise.app.engine.BadgeKind.CREW_GOAL, weeks, System.currentTimeMillis())) } }
+
+    /** "Do it again": a new workout with the same exercises, sets and reps; your coach fills in the weights. */
+    fun repeatWorkout(workoutId: Long, onStarted: () -> Unit) = viewModelScope.launch {
+        if (activeWorkout.value == null) {
+            val rows = repo.workoutSets(workoutId).first().filter { it.completed }
+            val items = rows.groupBy { it.exerciseOrder }.toSortedMap().values.map { b ->
+                com.repwise.app.engine.RoutineItem(b.first().exerciseId, b.size.coerceIn(com.repwise.app.engine.Routines.SET_RANGE), b.map { it.reps }.sorted()[b.size / 2].coerceIn(com.repwise.app.engine.Routines.REP_RANGE))
+            }.take(com.repwise.app.engine.Routines.MAX_ITEMS)
+            if (items.isEmpty()) return@launch
+            repo.startRoutine(com.repwise.app.engine.Routine(name = repo.workout(workoutId).first()?.title ?: tr("Workout"), items = items))
+        }
+        onStarted()
+    }
+
     fun finishWorkout(onDone: () -> Unit) = viewModelScope.launch {
         activeWorkout.value?.let { w ->
             val done = activeSets.value.filter { it.completed }
@@ -1845,9 +1885,12 @@ class MainViewModel(
             val records = Records.detect(logged, history, names, timedIds())
             val infos = allInfos().associateBy { it.id }
             val goal = currentProfile?.daysPerWeek ?: 3
+            val factsBefore = training?.badgeFacts?.value ?: com.repwise.app.engine.BadgeFacts()
+            if (done.isNotEmpty() && training != null) noteBadgeFacts(training, w.id)
+            com.repwise.app.engine.WarmupsDone.now = false
             val newBadges = com.repwise.app.engine.Achievements.newlyEarned(
-                com.repwise.app.engine.Achievements.compute(history, infos, goal),
-                com.repwise.app.engine.Achievements.compute(history + logged, infos, goal),
+                com.repwise.app.engine.Achievements.compute(history, infos, goal, facts = factsBefore),
+                com.repwise.app.engine.Achievements.compute(history + logged, infos, goal, facts = training?.badgeFacts?.value ?: factsBefore),
             )
             repo.finish(w.id)
             if (training != null && w.id == training.programWorkoutId) {
@@ -1940,8 +1983,8 @@ class MainViewModel(
     // ---------------------------------------------------------------- records, badges, body log
 
     /** Every badge earned so far, plus progress toward the next one of each kind. */
-    val trophies: StateFlow<com.repwise.app.engine.Trophies?> = combine(repo.completedSets, localizedExercises, repo.profile, useLbs) { rows, exs, p, lbs ->
-        com.repwise.app.engine.Achievements.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.toInfo() }, p?.daysPerWeek ?: 3, lbs)
+    val trophies: StateFlow<com.repwise.app.engine.Trophies?> = combine(repo.completedSets, localizedExercises, repo.profile, useLbs, training?.badgeFacts ?: MutableStateFlow(com.repwise.app.engine.BadgeFacts())) { rows, exs, p, lbs, facts ->
+        com.repwise.app.engine.Achievements.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.toInfo() }, p?.daysPerWeek ?: 3, lbs, facts)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** XP and level: every workout counts. */

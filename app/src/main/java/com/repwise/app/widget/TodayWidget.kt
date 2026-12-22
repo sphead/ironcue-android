@@ -110,7 +110,7 @@ class TodayWidget : GlanceAppWidget() {
         val white = ColorProvider(Color.White)
         val pale = ColorProvider(Color(0xFFC9DAFF))
         Row(
-            GlanceModifier.fillMaxSize().background(Color(0xFF2563EB)).cornerRadius(22.dp).padding(16.dp)
+            GlanceModifier.fillMaxSize().background(Color(0xFFB82A43)).cornerRadius(22.dp).padding(16.dp)
                 .clickable(actionStartActivity<MainActivity>()),
             verticalAlignment = Alignment.CenterVertically,
         ) {

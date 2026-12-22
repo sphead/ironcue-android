@@ -287,7 +287,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF2563EB.toInt())
+            .setColor(0xFFB82A43.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

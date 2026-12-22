@@ -2,7 +2,6 @@ package com.repwise.app.ui
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +43,7 @@ import java.util.Locale
 @Composable
 fun BackupChoiceScreen(onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier.fillMaxSize().background(Brand.Page).verticalScroll(rememberScrollState()).padding(20.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(tr("Back up your workouts?"), style = MaterialTheme.typography.headlineMedium)

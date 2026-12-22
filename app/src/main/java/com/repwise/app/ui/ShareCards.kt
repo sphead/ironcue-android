@@ -69,7 +69,7 @@ object ShareCards {
 
     private class Kit(val canvas: Canvas, val bmp: Bitmap, val heavy: Typeface, val regular: Typeface, val numbers: Typeface)
 
-    private fun begin(context: Context, from: Int = 0xFF3B82F6.toInt(), to: Int = 0xFF1D4ED8.toInt()): Kit {
+    private fun begin(context: Context, from: Int = 0xFFE5405A.toInt(), to: Int = 0xFF9A1A30.toInt()): Kit {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val bg = Paint().apply { shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat(), from, to, Shader.TileMode.CLAMP) }

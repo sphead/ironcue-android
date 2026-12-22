@@ -224,7 +224,7 @@ fun AccountScreen(
                     }
                     // ---- colour
                     Text(tr("Colour"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         com.repwise.app.ui.theme.AccentColor.entries.forEach { c ->
                             val on = com.repwise.app.ui.theme.AccentPrefs.current == c
                             androidx.compose.material3.Surface(

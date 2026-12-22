@@ -60,6 +60,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.repwise.app.MainViewModel
+import com.repwise.app.ui.theme.brandPage
 import com.repwise.app.ShareSummary
 import com.repwise.app.AppStage
 import com.repwise.app.ProfileLoad
@@ -150,7 +151,7 @@ fun RepWiseRoot(vm: MainViewModel) {
     val askBackup by vm.backupQuestion.collectAsStateWithLifecycle()
     val training by vm.activeWorkout.collectAsStateWithLifecycle()
     if (askBackup && training == null && account != null && stage in setOf(AppStage.HEALTH_CHECK, AppStage.DETAILS, AppStage.MAIN)) {
-        BackupChoiceScreen(onAnswer = { vm.setBackupEnabled(it) }, modifier = safeArea)
+        BackupChoiceScreen(onAnswer = { vm.setBackupEnabled(it) }, modifier = Modifier.brandPage().then(safeArea))
         return
     }
 
@@ -163,12 +164,10 @@ fun RepWiseRoot(vm: MainViewModel) {
             modifier = safeArea,
             signingIn = signingIn,
         )
-        AppStage.SAFETY -> SetupFrame(1, tr("Terms and safety"), safeArea) { m ->
-            ConsentScreen(onAccept = { vm.acceptTerms() }, onBack = { vm.backToSignIn(context) }, modifier = m)
-        }
+        AppStage.SAFETY -> ConsentScreen(onAccept = { vm.acceptTerms() }, onBack = { vm.backToSignIn(context) }, modifier = Modifier.brandPage().then(safeArea))
         // New user: the three questions (the health check is the last one). Retaking it later: the old screen.
         AppStage.HEALTH_CHECK -> if (profile == null) {
-            QuickSetup(onDone = { answers, clearance -> vm.setQuickAnswers(answers); vm.completeHealthCheck(clearance) }, modifier = safeArea)
+            QuickSetup(onDone = { answers, clearance -> vm.setQuickAnswers(answers); vm.completeHealthCheck(clearance) }, modifier = Modifier.brandPage().then(safeArea))
         } else {
             SetupFrame(2, tr("Health check"), safeArea) { m -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = m) }
         }
@@ -256,6 +255,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val noMotion = motionOff()
     Box(Modifier.fillMaxSize().background(if (focusMode) Focus.Bg else Brand.Page).tabGlow(onTab && !focusMode, Brand.Blue)) {
     Scaffold(
+        modifier = if (showTabs) Modifier.brandPage() else Modifier,
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (showTabs) Column {
@@ -276,7 +276,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                             icon = tab.icon,
                             selected = route == tab.route,
                             onClick = { nav.switchTab(tab.route) },
-                            lift = tab == Tab.TRAIN,
+                            lift = false,
                             initial = if (tab == Tab.YOU) AccountInitial.letter else null,
                             // Long press: quick actions for that tab.
                             shortcuts = when (tab) {
@@ -298,9 +298,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     compact = barScroll.compact,
                     card = Brand.Card,
                     line = Brand.Line,
-                    accent = Brand.Blue,
+                    accent = Brand.Link,
                     muted = Brand.Muted,
-                    selectedBg = Brand.Page,
+                    selectedBg = Brand.BlueSoft,
                 )
             }
         },
@@ -324,6 +324,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenCommunity = { nav.switchTab(Tab.TOGETHER.route) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
                         onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                        onOpenRoutines = { nav.navigate(ROUTE_ROUTINES) },
+                        onOpenBalance = { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.MUSCLES) },
                     )
                 }
             }

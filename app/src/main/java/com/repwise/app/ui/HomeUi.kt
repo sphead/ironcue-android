@@ -1,5 +1,8 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -104,6 +107,8 @@ fun HomeScreen(
     onOpenCommunity: () -> Unit,
     onOpenPro: () -> Unit = {},
     onOpenPrograms: () -> Unit = {},
+    onOpenRoutines: () -> Unit = {},
+    onOpenBalance: () -> Unit = {},
 ) {
     val load by vm.profile.collectAsStateWithLifecycle()
     val profile = (load as? ProfileLoad.Ready)?.profile
@@ -143,7 +148,9 @@ fun HomeScreen(
             BellButton()
             AccountButton(onOpenYou)
         }
-        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // This week as a barbell: a plate for each workout. Edge to edge, like the design.
+            weekGoal?.let { g -> item(key = "barbell") { BarbellWeek(g.workouts, g.target) } }
             item(key = "paused") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ProRenewalCard(vm)
@@ -157,6 +164,13 @@ fun HomeScreen(
                 }
             }
             item(key = "today") { TodayCard(vm, brandNew, onGoToWorkout, onOpenPlan) }
+            if (!brandNew) item(key = "quick") {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (active == null) QuickChip(Icons.Filled.Add, tr("Empty workout")) { vm.startEmptyWorkout(); onGoToWorkout() }
+                    QuickChip(Icons.AutoMirrored.Filled.List, tr("My routines"), onOpenRoutines)
+                    QuickChip(Icons.Outlined.Accessibility, tr("Muscle balance"), onOpenBalance)
+                }
+            }
             if (brandNew) {
                 // A brand-new user sees only their first workout; the rest fills in as they train.
                 item(key = "new") {
@@ -194,6 +208,18 @@ fun HomeScreen(
     }
 }
 
+/** The barbell across the screen, with how many plates are on. */
+@Composable
+private fun BarbellWeek(done: Int, target: Int) {
+    Box(Modifier.fillMaxWidth()) {
+        BarbellHero(done, target, Modifier.fillMaxWidth().aspectRatio(2.05f).graphicsLayer { scaleX = 1.1f; scaleY = 1.1f })
+        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.align(Alignment.BottomEnd)) {
+            Text(tr("{0} of 4 plates on", com.repwise.app.engine.PlateCount.on(done, target)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
+        }
+    }
+}
+
 /** "4 × 7 · 50 kg" for a planned exercise. */
 private fun setsLine(item: com.repwise.app.engine.PlannedExercise): String {
     val s = item.sets.firstOrNull() ?: return ""
@@ -217,44 +243,27 @@ private fun TodayCard(vm: MainViewModel, brandNew: Boolean, onGoToWorkout: () ->
                 pv != null && !pv.locked && pv.progress.weeks != null -> tr("TODAY · {0} · WEEK {1} OF {2}", pv.program.name.uppercase(), pv.progress.week, pv.progress.weeks!!)
                 else -> tr("TODAY")
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Blue)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Link)
             if (p == null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     Text(tr("Updating today's plan…"), color = Brand.Muted)
                 }
             } else {
-                Text(if (p.items.isEmpty()) tr("Rest day") else p.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+                Text(if (p.items.isEmpty()) tr("Rest day") else p.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                 if (p.items.isNotEmpty()) {
                     Text(listOf(
                         if (p.items.size == 1) tr("1 exercise") else tr("{0} exercises", p.items.size),
                         tr("about {0} min", p.estimatedMinutes),
                     ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    Column(Modifier.padding(top = 8.dp)) {
-                        p.items.take(3).forEachIndexed { i, item ->
-                            if (i > 0) HorizontalDivider(color = Brand.Divider)
-                            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(item.exercise.name, 38.dp) }
-                                Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                                    Text(item.exercise.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text(setsLine(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                                }
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        p.items.take(3).forEach { item ->
+                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).semantics { contentDescription = item.exercise.name + ", " + setsLine(item) }, contentAlignment = Alignment.Center) {
+                                ExerciseThumb(item.exercise.name, 50.dp)
                             }
                         }
-                    }
-                    Surface(
-                        onClick = onOpenPlan, shape = RoundedCornerShape(12.dp), color = Brand.Page,
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 44.dp)
-                            .semantics { contentDescription = tr("See the full plan, change or swap") },
-                    ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            val more = p.items.size - 3
-                            Text(when {
-                                more == 1 -> tr("+ 1 more exercise")
-                                more > 1 -> tr("+ {0} more exercises", more)
-                                else -> tr("Change or swap")
-                            }, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            Text(tr("Full plan ›"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
+                        if (p.items.size > 3) Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
+                            Text("+${p.items.size - 3}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Brand.BlueInk)
                         }
                     }
                 }
@@ -263,8 +272,12 @@ private fun TodayCard(vm: MainViewModel, brandNew: Boolean, onGoToWorkout: () ->
                 onClick = { if (active != null) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) },
                 enabled = active != null || (p?.items?.isNotEmpty() == true),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(54.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(56.dp),
             ) { Text(if (active != null) tr("Resume workout") else tr("Start workout"), fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium) }
+            if (p?.items?.isNotEmpty() == true) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onOpenPlan, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(tr("See the full plan"), fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onOpenPlan, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(tr("Change or swap"), color = Brand.Muted) }
+            }
             if (brandNew) {
                 TextButton(onClick = { vm.startEmptyWorkout(); onGoToWorkout() }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
                     Text(tr("Or log your own"), color = Brand.Ink)
@@ -789,4 +802,15 @@ private fun CommunityPushSettings(vm: MainViewModel) {
     PrivacySwitch(tr("Ironcue announcements"), tr("News from Ironcue."), p["announce"] == true, !busy) { set("announce", it) }
     PrivacySwitch(tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), p["quiet"] == true, !busy) { set("quiet", it) }
     HorizontalDivider(color = Brand.Divider, modifier = Modifier.padding(vertical = 12.dp))
+}
+
+/** A small shortcut under Today's card. */
+@Composable
+private fun QuickChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = androidx.compose.foundation.shape.CircleShape, color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Row(Modifier.heightIn(min = 46.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = Brand.Link, modifier = Modifier.size(18.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
 }

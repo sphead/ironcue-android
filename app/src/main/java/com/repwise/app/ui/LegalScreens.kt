@@ -1,5 +1,10 @@
 package com.repwise.app.ui
 
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import com.repwise.app.engine.tr
 
 import androidx.activity.compose.BackHandler
@@ -68,27 +73,61 @@ fun LegalScrollBox(modifier: Modifier = Modifier, showSafety: Boolean = true) {
     }
 }
 
-/** First launch: one short screen. Everything to read is in one scrolling box; one tick and one button. */
+/** First launch: three things to know, one tick (with the full texts one tap away) and one button. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     var agree by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var doc by remember { mutableStateOf<Pair<String, String>?>(null) }
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
+    val safety = { doc = tr("Health and safety") to LegalText.healthSafetySummary.joinToString("\n\n") { (t, b) -> t + "\n" + b } }
 
-    Column(modifier.fillMaxSize().background(Brand.Page).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium)
-        Text(tr("Exercise carries risk. Please read the safety notice and the terms below."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-        LegalScrollBox(Modifier.fillMaxWidth().weight(1f))
-        CheckRow(agree, { agree = it; error = null },
-            tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.MIN_AGE))
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+        Text(tr("Three things, then you're in."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                ConsentRow(Icons.Outlined.FavoriteBorder, tr("Not medical advice"), tr("Suggestions are estimates. You decide what to lift. Lifting has real risks: stop if something feels wrong."), safety)
+                HorizontalDivider(color = Brand.Divider)
+                ConsentRow(Icons.Outlined.Lock, tr("Your workouts are private"), tr("No ads. We only back them up if you sign in and say yes."), null)
+                HorizontalDivider(color = Brand.Divider)
+                ConsentRow(Icons.Outlined.Person, tr("For people {0} and over", LegalText.MIN_AGE), null, null)
+            }
+        }
+        Surface(shape = RoundedCornerShape(20.dp), color = if (agree) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (agree) Brand.BlueBorder else Brand.Line)) {
+            Column(Modifier.padding(8.dp)) {
+                CheckRow(agree, { agree = it; error = null },
+                    tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.MIN_AGE))
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 4.dp)) {
+                    TextButton(onClick = safety) { Text(tr("Health and safety")) }
+                    TextButton(onClick = { doc = tr("Terms of Use") to LegalText.terms }) { Text(tr("Terms of Use")) }
+                    TextButton(onClick = { doc = tr("Privacy Policy") to LegalText.privacy }) { Text(tr("Privacy Policy")) }
+                }
+            }
+        }
         error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp)) }
         Button(
             onClick = { if (agree) onAccept() else error = tr("Please tick the box to continue.") },
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().height(56.dp),
         ) { Text(tr("Agree and continue"), style = MaterialTheme.typography.titleMedium) }
-        if (onBack != null) {
-            TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text(tr("Back to sign-in")) }
+        if (onBack != null) androidx.compose.material3.OutlinedButton(onClick = onBack, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Text(tr("Back to sign-in"), color = Brand.Ink, style = MaterialTheme.typography.titleMedium)
+        }
+        Text(tr("Saved with your account if you sign in, so you're asked again only when the terms change."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+    doc?.let { (t, b) -> LegalDocDialog(t, b) { doc = null } }
+}
+
+@Composable
+private fun ConsentRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String?, onClick: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        IconTile(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
         }
     }
 }

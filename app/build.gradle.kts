@@ -54,7 +54,7 @@ android {
             // Testing tools (sample workouts, Pro test switch) only exist in debug builds.
             buildConfigField("boolean", "TEST_TOOLS", "true")
             // Picture tour on the CI emulator only: a pretend server with sample people. Empty everywhere else.
-            buildConfigField("String", "TEST_API", "\"${env("IRONCUE_TEST_API")}\"")
+            buildConfigField("String", "TEST_API", "\"${(System.getenv("IRONCUE_TEST_API") ?: "").replace("\"", "")}\"")
         }
         release {
             isMinifyEnabled = false

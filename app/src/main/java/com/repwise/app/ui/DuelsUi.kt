@@ -42,7 +42,7 @@ import kotlinx.coroutines.launch
 private const val DAY = 86_400_000L
 
 private fun metricLabel(metric: String, n: Int) = if (metric == "sets") tr("{0} sets", n) else tr("{0} workouts", n)
-private fun metricName(metric: String) = if (metric == "sets") tr("Most sets") else tr("Most workouts")
+internal fun metricName(metric: String) = if (metric == "sets") tr("Most sets") else tr("Most workouts")
 
 /** Duels on the Friends tab: invites to answer, running duels with the score, and results. */
 @Composable
@@ -105,83 +105,6 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
     }
 }
 
-/** Pick a duel (what and how long) and send the invite. */
-@Composable
-fun StartDuelDialog(vm: MainViewModel, username: String, displayName: String, onDismiss: () -> Unit) {
-    var metric by remember { mutableStateOf("workouts") }
-    var days by remember { mutableStateOf(7) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var sent by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (sent) tr("Duel sent") else tr("Duel {0}", displayName)) },
-        text = {
-            if (sent) Text(tr("They have 3 days to accept. Only workouts logged live count."))
-            else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(tr("Who does more in the time?"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("workouts", "sets").forEach { m -> FilterChip(metric == m, { metric = m }, { Text(metricName(m)) }) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(3, 7, 14).forEach { d -> FilterChip(days == d, { days = d }, { Text(tr("{0} days", d)) }) }
-                }
-                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            if (sent) TextButton(onClick = onDismiss) { Text(tr("Done")) }
-            else Button(enabled = !busy, onClick = {
-                busy = true; error = null
-                scope.launch { val e = vm.startDuel(username, metric, days); busy = false; if (e == null) sent = true else error = e }
-            }) { Text(tr("Send duel")) }
-        },
-        dismissButton = { if (!sent) TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
-}
-
-/** You against a friend: this week's sets per muscle group on one radar. */
-@Composable
-fun CompareDialog(vm: MainViewModel, username: String, onDismiss: () -> Unit) {
-    var data by remember { mutableStateOf<IroncueApi.Compare?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(username) {
-        when (val r = vm.withAccount { IroncueApi.compare(it, username) }) {
-            is IroncueApi.Result.Ok -> data = r.value
-            else -> failed = true
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(data?.let { tr("You vs {0}", it.displayName) } ?: tr("Compare")) },
-        text = {
-            val d = data
-            when {
-                failed -> Text(tr("You can't compare with this person. They choose who can, in their profile."))
-                d == null -> Text(tr("Loading…"))
-                else -> {
-                    fun groups(m: Map<String, Int>) = Radar.axes.associateWith { m[it.name.lowercase()] ?: 0 }
-                    val you = groups(d.you); val them = groups(d.them)
-                    Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (you.values.sum() + them.values.sum() == 0) Text(tr("No sets logged by either of you this week yet."), color = Brand.Muted)
-                        else {
-                            // Both of you on the 3D bodies (3D-6).
-                            CrewBodies(vm, d.you, d.them, d.displayName)
-                            val (y, t) = Radar.scaled(you, them)
-                            RadarChart(listOf(RadarSeries(t, Color(0xFFF472B6), filled = false), RadarSeries(y, Brand.Blue)), size = 220.dp,
-                                description = Radar.axes.joinToString { "${it.label}: ${you[it]} / ${them[it]}" })
-                            RadarKey(listOf(Brand.Blue to tr("You"), Color(0xFFF472B6) to d.displayName))
-                            Text(tr("Sets this week per muscle group."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
-    )
-}
-
 /** Who can duel and compare with you. */
 @Composable
 fun DuelSettingRows(vm: MainViewModel) {
@@ -238,45 +161,7 @@ fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean, showEmpty: Boolean
             }
         }
     }
-    if (creating) CreateChallengeDialog(vm) { creating = false }
-}
-
-@Composable
-private fun CreateChallengeDialog(vm: MainViewModel, onDismiss: () -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var metric by remember { mutableStateOf("workouts") }
-    var days by remember { mutableStateOf(14) }
-    var target by remember { mutableStateOf("8") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val max = (if (metric == "sets") 90 else 3) * days
-    val n = target.toIntOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("New challenge")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(title, { title = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Name")) }, singleLine = true)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("workouts", "sets").forEach { m -> FilterChip(metric == m, { metric = m }, { Text(if (m == "sets") tr("Sets") else tr("Workouts")) }) }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(7, 14, 30).forEach { d -> FilterChip(days == d, { days = d }, { Text(tr("{0} days", d)) }) }
-                }
-                OutlinedTextField(target, { target = it.filter(Char::isDigit).take(4) }, label = { Text(tr("Goal")) }, singleLine = true,
-                    isError = n == null || n < 1 || n > max, supportingText = { Text(tr("1 to {0}", max)) })
-                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            Button(enabled = !busy && title.trim().length >= 3 && n != null && n in 1..max, onClick = {
-                busy = true; error = null
-                scope.launch { val e = vm.createOwnChallenge(title.trim(), metric, n!!, days); busy = false; if (e == null) onDismiss() else error = e }
-            }) { Text(tr("Create")) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
+    if (creating) ChallengeMakerDialog(vm, group = true) { creating = false }
 }
 
 /** Streaks among people you follow (weeks in a row on goal), from the boards. */

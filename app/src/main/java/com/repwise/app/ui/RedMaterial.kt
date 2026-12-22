@@ -32,6 +32,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -381,3 +383,45 @@ fun ColumnScope.BigTitle(title: String, sub: String?) {
 @Composable
 fun PageBody(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+
+/** A page that opens over the app: back and title, cards, and (when given) the main button pinned at the bottom. */
+@Composable
+fun FullPage(
+    title: String, onDismiss: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) = Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Page {
+        Column(Modifier.fillMaxSize()) {
+            TopAppBar(title = { Text(title) }, navigationIcon = { BackKey(onDismiss) }, actions = actions)
+            PageBody(Modifier.weight(1f), content = content)
+            if (bottom != null) Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
+        }
+    }
+}
+
+@Composable
+fun BackKey(onClick: () -> Unit) = androidx.compose.material3.IconButton(onClick = onClick) { Icon(Icons.AutoMirrored.Filled.ArrowBack, com.repwise.app.engine.tr("Back")) }
+
+/** Rows in one card with a thin line between them. */
+@Composable
+fun Rows(vararg rows: (@Composable () -> Unit)?, hot: Boolean = false) = Surface(
+    shape = RoundedCornerShape(20.dp), color = if (hot) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = Modifier.fillMaxWidth(),
+) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        rows.filterNotNull().forEachIndexed { i, r -> if (i > 0) androidx.compose.material3.HorizontalDivider(color = Brand.Divider); r() }
+    }
+}
+
+/** A tick (chosen) or an empty circle. */
+@Composable
+fun Tick(on: Boolean) = if (on) Box(Modifier.size(28.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+else Surface(shape = CircleShape, color = Color.Transparent, border = BorderStroke(2.dp, Brand.Muted.copy(alpha = 0.6f)), modifier = Modifier.size(28.dp)) {}
+
+/** One icon, words beside it, in a card. */
+@Composable
+fun NoteCard(icon: ImageVector, text: String, sub: String? = null, end: (@Composable () -> Unit)? = null) = RedCard {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        IconTile(icon)
+        Column(Modifier.weight(1f)) { Text(text, style = MaterialTheme.typography.titleSmall); if (sub != null) Small(sub) }
+        end?.invoke()
+    }
+}

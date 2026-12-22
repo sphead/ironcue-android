@@ -243,24 +243,6 @@ private fun BestLiftRow(r: BestLift, isNew: Boolean = false, onShare: () -> Unit
     }
 }
 
-@Composable
-fun BadgeDialog(b: EarnedBadge, onShare: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { HexMedal(b.def.medal(), b.def.tier, true, 150.dp) },
-        title = { Text(b.def.title(), textAlign = TextAlign.Center) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(b.def.description(), textAlign = TextAlign.Center)
-                Spacer(Modifier.size(8.dp))
-                Text(tr("Earned {0}", dateText(b.earnedAt)), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = { TextButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = null); Spacer(Modifier.size(6.dp)); Text(tr("Share")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Close")) } },
-    )
-}
-
 /** Your newest badges in one row, on You. */
 @Composable
 fun BadgeShelf(vm: MainViewModel, onAll: () -> Unit) {

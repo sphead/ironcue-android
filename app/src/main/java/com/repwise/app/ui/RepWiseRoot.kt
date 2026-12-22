@@ -253,7 +253,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val noMotion = motionOff()
     Box(Modifier.fillMaxSize().background(if (focusMode) Focus.Bg else Brand.Page).tabGlow(onTab && !focusMode, Brand.Blue)) {
     Scaffold(
-        modifier = if (showTabs) Modifier.brandPage() else Modifier,
+        modifier = if (focusMode) Modifier else Modifier.brandPage(),
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (showTabs) Column {

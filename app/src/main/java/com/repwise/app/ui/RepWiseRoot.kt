@@ -384,10 +384,11 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onTraining = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onNotifications = { nav.navigate(ROUTE_NOTIFICATIONS) },
                     onPrivacy = { nav.navigate(ROUTE_PRIVACY) },
-                    onPro = { nav.navigate("$ROUTE_ACCOUNT?s=pro") },
+                    onPro = { nav.navigate(ROUTE_PRO) },
                     onLook = { nav.navigate("$ROUTE_ACCOUNT?s=look") },
                     onInvite = { showInvite = true },
                     onData = { nav.navigate("$ROUTE_ACCOUNT?s=data") },
+                    onHealth = { nav.navigate("$ROUTE_ACCOUNT?s=health") },
                     onHelp = { nav.navigate("$ROUTE_ACCOUNT?s=help") },
                     onAccount = { nav.navigate("$ROUTE_ACCOUNT?s=account") },
                     onPlates = { nav.navigate(ROUTE_PLATES) },
@@ -455,7 +456,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 val isPro by vm.testPro.collectAsStateWithLifecycle()
                 val inviteInfo by vm.invite.collectAsStateWithLifecycle()
                 AccountScreen(
-                    founderSpotsLeft = inviteInfo?.founder?.takeIf { it.number == null && it.left > 0 }?.left,
                     testTools = com.repwise.app.BuildConfig.TEST_TOOLS,
                     hasSampleWorkouts = hasSamples,
                     onAddSampleWorkouts = { done -> vm.addSampleWorkouts(done) },
@@ -467,8 +467,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     useLbs = useLbs,
                     authMessage = authMessage,
                     onBack = { nav.popBackStack() },
-                    onTrainingSettings = { nav.navigate(ROUTE_TRAINING_SETTINGS) },
-                    onPlateCalculator = { nav.navigate(ROUTE_PLATES) },
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },
@@ -478,7 +476,6 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onRetakeHealthCheck = { nav.navigate(ROUTE_HEALTH_CHECK) },
                     onDeleteAll = { vm.deleteAllData(context) },
                     onOpenPro = { nav.navigate(ROUTE_PRO) },
-                    onInvite = { showInvite = true },
                     cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
@@ -486,14 +483,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 )
             }
             composable(ROUTE_TRAINING_SETTINGS) {
-                ProfileScreen(
-                    initial = profile,
-                    onSave = {
-                        vm.saveProfile(it)
-                        nav.popBackStack()
-                    },
-                    onBack = { nav.popBackStack() },
-                )
+                TrainingSettingsScreen(profile, onSave = { vm.saveProfile(it); nav.popBackStack() }, onBack = { nav.popBackStack() })
             }
         }
     }
@@ -545,13 +535,22 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // Load both bodies once at start, so muscle colours show at once when a body screen opens.
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
+    var wonBadge by remember { mutableStateOf<com.repwise.app.engine.EarnedBadge?>(null) }
+    var newLevel by remember { mutableStateOf<com.repwise.app.engine.Xp.Level?>(null) }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = if (acctNow == null) null else ({
             lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
-        }), vm = vm) { vm.dismissCelebration() }
+        }), vm = vm) {
+            // Your best new badge first, then the new level.
+            wonBadge = c.badges.maxByOrNull { it.def.tier }; newLevel = c.facts?.takeIf { it.leveledUp }?.levelAfter
+            vm.dismissCelebration()
+        }
     }
+    val momentContext = androidx.compose.ui.platform.LocalContext.current
+    if (celebration == null) wonBadge?.let { b -> BadgeDialog(b, onShare = { ShareCards.shareBadge(momentContext, b) }) { wonBadge = null } }
+        ?: newLevel?.let { l -> LevelUpDialog(l.level, l.fraction, tr("{0} XP to level {1}", l.needed - l.into, l.level + 1), onShare = null) { newLevel = null } }
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->
         ProfileEditor(vm) {

@@ -266,43 +266,5 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 // ============================================================================ Ask the coach
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun AskCoachSheet(vm: MainViewModel, onDismiss: () -> Unit) {
-    val chat by vm.chat.collectAsStateWithLifecycle()
-    val suggestions by vm.chatSuggestions.collectAsStateWithLifecycle()
-    val list = rememberLazyListState()
-    LaunchedEffect(chat.size) { if (chat.isNotEmpty()) list.animateScrollToItem(chat.size - 1) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Brand.Page) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Ask the coach"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                if (chat.isNotEmpty()) TextButton(onClick = { vm.clearChat() }) { Text(tr("Clear")) }
-            }
-            Text(tr("Answers come from your own logs, on your phone. I can't assess pain or give diet plans."),
-                style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            LazyColumn(state = list, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(chat) { line ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (line.fromUser) Brand.Blue else Brand.Card,
-                            border = if (line.fromUser) null else BorderStroke(1.dp, Brand.Line),
-                            modifier = Modifier.widthIn(max = 300.dp),
-                        ) {
-                            Text(line.text, color = if (line.fromUser) Color.White else Brand.Ink,
-                                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
-                        }
-                    }
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                suggestions.forEach { s -> FilterChip(selected = false, onClick = { vm.ask(s) }, label = { Text(s) }) }
-            }
-        }
-    }
-}
-
 // ============================================================================ Edit a past workout
 

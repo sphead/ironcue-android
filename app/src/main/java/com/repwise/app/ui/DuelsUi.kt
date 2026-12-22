@@ -105,24 +105,6 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
     }
 }
 
-/** Who can duel and compare with you. */
-@Composable
-fun DuelSettingRows(vm: MainViewModel) {
-    val data by vm.duels.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.loadDuels() }
-    val current = data?.setting ?: "followers"
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(tr("Who can duel and compare with me"), style = MaterialTheme.typography.titleSmall)
-        listOf("everyone" to tr("Everyone"), "followers" to tr("People who follow me"), "mutual" to tr("Only friends (we follow each other)"), "off" to tr("No one"))
-            .forEach { (k, label) ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
-                    RadioButton(current == k, { vm.setDuelMode(k) })
-                    Text(label)
-                }
-            }
-    }
-}
-
 /** Challenges friends made: join, see the top 10, and make your own. */
 @Composable
 fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean, showEmpty: Boolean = true) {

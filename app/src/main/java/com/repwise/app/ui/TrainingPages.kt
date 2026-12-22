@@ -428,7 +428,7 @@ internal fun QuizPage(defaultExperience: Experience, defaultDays: Int, defaultEq
         if (result != null) BigButton(tr("See {0}", result.best.program.name)) { onPick(result.best) } else BigButton(tr("Next"), enabled = step > 0 || goal != null) { step++ }
     }) {
         if (step < 4) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Meter((step + 1) / 4f, Modifier.weight(1f)); Small(tr("{0} of 4", step + 1)) }
-        BigTitle(when (step) { 0 -> tr("What's your main goal?"); 1 -> tr("How many days a week can you train?"); 2 -> tr("Where do you train?"); 3 -> tr("How long have you been lifting?"); else -> tr("Your best fit") })
+        Text(when (step) { 0 -> tr("What's your main goal?"); 1 -> tr("How many days a week can you train?"); 2 -> tr("Where do you train?"); 3 -> tr("How long have you been lifting?"); else -> tr("Your best fit") }, style = MaterialTheme.typography.headlineMedium)
         @Composable fun choice(icon: ImageVector, title: String, sub: String?, on: Boolean, pick: () -> Unit) = Rows({ CardRow(icon, title, sub, pick) { Tick(on) } }, hot = on)
         when (step) {
             0 -> QuizGoal.entries.forEach { g -> choice(when (g) { QuizGoal.STRENGTH -> Icons.Filled.FitnessCenter; QuizGoal.LEAN -> Icons.Filled.LocalFireDepartment; QuizGoal.RETURN -> Icons.Filled.Replay; QuizGoal.GENERAL -> Icons.Filled.FavoriteBorder; else -> Icons.Filled.AccessibilityNew }, g.label, null, goal == g) { goal = g } }

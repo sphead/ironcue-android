@@ -136,7 +136,7 @@ private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, 
                     program.id, back = com.repwise.app.engine.BodyMap.backFirst(levels),
                     modifier = Modifier.fillMaxWidth().height(118.dp).padding(top = 4.dp),
                 )
-                badge?.let { Box(Modifier.align(Alignment.TopEnd)) { Tag(it) } }
+                badge?.let { Box(Modifier.align(Alignment.TopEnd)) { Text(it, Modifier.background(Brand.BlueSoft, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = Brand.Link) } }
             }
             if (isNew) Text(tr("NEW"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF5B83D), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
             Text(program.name, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

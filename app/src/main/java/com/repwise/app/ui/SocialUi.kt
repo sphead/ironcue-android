@@ -1270,7 +1270,6 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                 // Your own posts only: the average of the last 30 days, drawn faintly behind each workout's chart.
                 val avg30 = if (p.mine && embedded) ownAverage(p.posts) else null
                 LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (!p.mine) p.founder?.let { n -> item(key = "founder") { FounderBadge(n) } }
                     if (p.official) item {
                         // The official account's banner.
                         Surface(shape = RoundedCornerShape(16.dp), color = Brand.Blue) {
@@ -1285,14 +1284,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                     }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (p.mine) LifterCard(p, programName(p.programId)) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Avatar(p.displayName, 84, p.username)
-                                Column {
-                                    NameLine(p.displayName, p.official, MaterialTheme.typography.titleLarge, bold = true)
-                                    Text(listOfNotNull(p.level?.let { tr("Level {0}", it) }, programName(p.programId)).joinToString(" · "), color = Brand.Muted)
-                                    p.gym?.let { Text(tr("Trains at {0}", it), style = MaterialTheme.typography.bodySmall, color = Brand.Muted) }
-                                }
-                            }
+                            LifterCard(p, programName(p.programId))
                             Row(Modifier.fillMaxWidth()) {
                                 listOfNotNull(
                                     p.streak?.takeIf { it > 0 }?.let { tr("{0} wk", it) to tr("Streak") },
@@ -1324,18 +1316,6 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                             if (!p.mine) programName(p.programId)?.let { NoteCard(Icons.Filled.FitnessCenter, it, tr("The program they follow")) { TextButton(onClick = onOpenPrograms) { Text(tr("See program")) } } }
                             if (duelWith) StartDuelDialog(vm, username, p.displayName) { duelWith = false }
                             if (comparing) CompareDialog(vm, username) { comparing = false }
-                        }
-                    }
-                    if (!p.mine && p.topLifts.isNotEmpty()) item(key = "toplifts") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Label(tr("Top lifts"))
-                            Rows(*p.topLifts.map { l -> @Composable {
-                                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    IconTile(Icons.Filled.FitnessCenter)
-                                    Text(tr(l.name), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                                    Text("${Units.w(l.kg)} × ${l.reps}", style = MaterialTheme.typography.titleSmall)
-                                }
-                            } }.toTypedArray())
                         }
                     }
                     val pinId = p.pinned?.id
@@ -2025,7 +2005,7 @@ private fun LifterCard(p: IroncueApi.UserPage, program: String?) {
             }
         } else Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr("TOP LIFTS"), color = Color(0xFFF0637A), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            if (p.topLifts.isEmpty()) Text(tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here."), color = rose, style = MaterialTheme.typography.bodyMedium)
+            if (p.topLifts.isEmpty()) Text(if (p.mine) tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here.") else tr("{0} doesn't show their top lifts.", p.displayName), color = rose, style = MaterialTheme.typography.bodyMedium)
             p.topLifts.take(3).forEach { l ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(l.name), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

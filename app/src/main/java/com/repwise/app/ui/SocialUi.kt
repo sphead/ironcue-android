@@ -620,7 +620,7 @@ internal fun StoryPostCard(
     val scope = rememberCoroutineScope()
     val w = p.workout
     Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable(onClick = onUser), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Avatar(p.displayName, 36, p.username)
@@ -673,22 +673,19 @@ internal fun StoryPostCard(
             ) {
                 if (p.caption.isNotBlank()) Text(p.caption, style = MaterialTheme.typography.bodyLarge, maxLines = if (onOpen != null) 3 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
                 Text(storyLine(w), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
-                if (w.muscles.isNotEmpty()) {
-                    val total = w.muscles.take(3).sumOf { it.second }.coerceAtLeast(1)
-                    Row(Modifier.fillMaxWidth().height(8.dp).semantics { contentDescription = w.muscles.take(3).joinToString { (k, n) -> "${muscleLabel(k)} $n" } + " " + tr("sets") },
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        w.muscles.take(3).forEachIndexed { i, (_, n) ->
-                            Box(Modifier.weight(n.toFloat() / total).fillMaxHeight().clip(RoundedCornerShape(50)).background(Brand.Blue.copy(alpha = listOf(1f, 0.6f, 0.3f)[i])))
+                if (avg30 != null) OwnSpider(w, avg30)
+                // The best sets on the left, what it worked on the right.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        w.exercises.filter { it.best.isNotBlank() }.take(3).forEachIndexed { n, e ->
+                            if (n > 0) androidx.compose.material3.HorizontalDivider(color = Brand.Line)
+                            Row(Modifier.padding(vertical = 7.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr(e.name), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(com.repwise.app.engine.PostUnits.best(e.best, w.unit), style = com.repwise.app.ui.theme.numberStyle(20), maxLines = 1)
+                            }
                         }
                     }
-                }
-                if (avg30 != null) OwnSpider(w, avg30)
-                if (onOpen != null) w.exercises.filter { it.best.isNotBlank() }.take(3).forEach { e ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics(mergeDescendants = true) {}) {
-                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 34.dp) }
-                        Text(tr(e.name), Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(com.repwise.app.engine.PostUnits.best(e.best, w.unit), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
+                    BodyThumb(remember(p.id) { vm.postHeat(w) }, female = false, modifier = Modifier.width(100.dp))
                 }
             }
             var comments by remember { mutableStateOf(false) }

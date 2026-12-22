@@ -77,8 +77,8 @@ class GalleryActivity : ComponentActivity() {
             vm.setPro(true)
         }
         vm.refreshPartner(); vm.refreshFriends(); vm.loadSocial(); vm.loadChallenges(); vm.loadDuels(); vm.loadOwnChallenges()
-        if (page == "workout" && vm.activeWorkout.value == null) vm.startPlannedWorkout {}
         delay(2_500)
+        if (page == "workout" && vm.activeWorkout.value == null) { withTimeoutOrNull(6_000) { vm.plan.first { it != null } }; vm.startPlannedWorkout {}; delay(1_000) }
     }
 }
 

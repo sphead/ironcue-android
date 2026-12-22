@@ -206,7 +206,7 @@ private fun scheme(dark: Boolean): ColorScheme {
         primary = Brand.Blue,
         onPrimary = Color.White,
         primaryContainer = Brand.BlueSoft,
-        onPrimaryContainer = Brand.BlueInk,
+        onPrimaryContainer = Brand.Ink,   // words and numbers on a red card are white (or black), as designed
         secondaryContainer = Brand.BlueSoft,
         onSecondaryContainer = Brand.BlueInk,
         background = Brand.Page,

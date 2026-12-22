@@ -15,7 +15,7 @@ alive() {
 pic() { timeout 20 adb exec-out screencap -p > "screens/$1.png"; }
 prep
 for p in ${PAGES:-warm-up home train progress history community you today adjust avoid workout finish programs quiz routine picker exercise howto own plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account body privacy notifications invite edit-profile crew welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline}; do
-  alive; timeout 30 adb shell am start -S -W -n $P/com.repwise.app.ui.GalleryActivity --es page "$p" >/dev/null
+  alive; adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null; timeout 30 adb shell am start -S -W -n $P/com.repwise.app.ui.GalleryActivity --es page "$p" >/dev/null
   [ "$p" = warm-up ] && sleep 20
   sleep 8; pic "$p"
   case $p in home|train|progress|community|you|today|workout|programs|exercise|strength|records|badges|goals|recovery|month|balance|review|detail|settings|training|look|data|privacy|notifications|invite|edit-profile|crew|compete|boards|compare|person|post)

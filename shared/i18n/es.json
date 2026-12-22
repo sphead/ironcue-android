@@ -4288,5 +4288,8 @@
  "{0} invited you to train": "{0} te invitó a entrenar",
  "{0} record": "Récord: {0}",
  "{0} weeks in a row on goal": "{0} semanas seguidas cumpliendo el objetivo",
- "{0} workouts together": "{0} entrenamientos juntos"
+ "{0} workouts together": "{0} entrenamientos juntos",
+ "Small dots are lighter weeks": "Los puntos pequeños son semanas más ligeras",
+ "Week {0} of {1}": "Semana {0} de {1}",
+ "Works mostly": "Trabaja sobre todo"
 }

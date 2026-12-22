@@ -4288,5 +4288,8 @@
  "{0} invited you to train": "{0} t'invite à t'entraîner",
  "{0} record": "Record : {0}",
  "{0} weeks in a row on goal": "{0} semaines de suite à l'objectif",
- "{0} workouts together": "{0} séances ensemble"
+ "{0} workouts together": "{0} séances ensemble",
+ "Small dots are lighter weeks": "Les petits points sont des semaines allégées",
+ "Week {0} of {1}": "Semaine {0} sur {1}",
+ "Works mostly": "Travaille surtout"
 }

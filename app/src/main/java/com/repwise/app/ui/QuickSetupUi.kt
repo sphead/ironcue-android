@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Accessibility
@@ -107,8 +109,11 @@ fun QuickSetup(onDone: (QuickAnswers, clearanceAdvised: Boolean) -> Unit, modifi
                             Segments(listOf(false to tr("No"), true to tr("Yes")), health) { health = it; error = null }
                             if (health == true) {
                                 Surface(shape = RoundedCornerShape(12.dp), color = Brand.PainBg) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(tr("Please talk to a doctor first"), style = MaterialTheme.typography.titleSmall, color = Brand.PainInk)
+                                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Color.Transparent, border = BorderStroke(5.dp, Color(0xFFFFB454)), modifier = Modifier.align(Alignment.CenterHorizontally).size(84.dp)) {
+                                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, tint = Brand.Link, modifier = Modifier.size(36.dp)) }
+                                        }
+                                        Text(tr("Please talk to a doctor first"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Brand.PainInk, modifier = Modifier.align(Alignment.CenterHorizontally))
                                         Text(tr("Based on your answers, get medical clearance before starting a strength program or training hard. ") +
                                             tr("Show your doctor what you plan to do. Until then, keep effort light and stop if you feel unwell."), color = Brand.PainInk, style = MaterialTheme.typography.bodySmall)
                                         CheckRow(understood, { understood = it; error = null }, tr("I understand and will talk to a doctor before training hard."))

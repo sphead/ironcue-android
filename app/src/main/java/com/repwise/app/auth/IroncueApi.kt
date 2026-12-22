@@ -48,7 +48,8 @@ object IroncueApi {
     data class CrewSync(val split: String, val days: List<Int>, val anchor: String, val by: String?)
     /** The Ironcue program a crew follows together. */
     data class CrewProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val by: String?)
-    data class Member(val id: String, val name: String, val since: Long)
+    /** [target], [back]: only for people who chose to show them to the crew. */
+    data class Member(val id: String, val name: String, val since: Long, val target: Int? = null, val back: Boolean = false)
     data class Crew(
         val id: String, val ownerId: String, val createdAt: Long, val weeklyGoal: Int, val sync: CrewSync?,
         /** Everyone, you included, oldest member first. */
@@ -76,7 +77,7 @@ object IroncueApi {
         sync = it.optJSONObject("sync")?.let { s ->
             CrewSync(s.getString("split"), s.getJSONArray("days").let { a -> (0 until a.length()).map { i -> a.getInt(i) } }, s.getString("anchor"), s.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
         },
-        members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since")) }.orEmpty(),
+        members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since"), m.optInt("target").takeIf { n -> n in 1..7 }, m.optBoolean("back")) }.orEmpty(),
         maxMembers = it.optInt("maxMembers", 3),
         // Older servers didn't send ownerPro: free crews were 2 then.
         ownerPro = if (it.has("ownerPro")) it.optBoolean("ownerPro") else it.optInt("maxMembers", 2) > 2,
@@ -142,6 +143,10 @@ object IroncueApi {
 
     suspend fun setWeeklyGoal(token: String, goal: Int): Result<Unit> =
         call("PUT", "/v1/crew/goal", token, JSONObject().put("weeklyGoal", goal)) { }
+
+    /** Shows the crew your workouts left this week and that you're back after a break; null hides them. */
+    suspend fun setCrewStatus(token: String, target: Int?): Result<Unit> =
+        call("PUT", "/v1/crew/status", token, JSONObject().put("target", target ?: JSONObject.NULL)) { }
 
     suspend fun putActivity(token: String, summary: JSONObject): Result<Unit> = call("PUT", "/v1/activity", token, summary) { }
 

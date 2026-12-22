@@ -1,5 +1,16 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Notifications
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -133,7 +144,9 @@ fun NotificationSettingsContent() {
         HorizontalDivider(color = Brand.Divider)
     }
 
-    ToggleRow(tr("Training-day reminders"), tr("A nudge on the days you train"), s.reminders) { on ->
+    NotifyHead(tr("TRAINING"))
+    NotifyCard {
+    ToggleRow(tr("Training-day reminders"), tr("A nudge on the days you train"), s.reminders, androidx.compose.material.icons.Icons.Filled.Notifications) { on ->
         if (on) enable(s.copy(reminders = true)) else update(s.copy(reminders = false))
     }
     if (s.reminders) {
@@ -155,22 +168,22 @@ fun NotificationSettingsContent() {
         }
     }
     HorizontalDivider(color = Brand.Divider)
-    ToggleRow(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), s.weeklyRecap) { on ->
+    ToggleRow(tr("Weekly recap"), tr("Sunday evening: workouts, sets and how your week went"), s.weeklyRecap, androidx.compose.material.icons.Icons.Filled.CalendarMonth) { on ->
         if (on) enable(s.copy(weeklyRecap = true)) else update(s.copy(weeklyRecap = false))
     }
     HorizontalDivider(color = Brand.Divider)
-    ToggleRow(tr("Monday plan"), tr("Monday morning: your workouts for the week, and your streak"), s.weekPlan) { on ->
+    ToggleRow(tr("Monday plan"), tr("Monday morning: your workouts for the week, and your streak"), s.weekPlan, androidx.compose.material.icons.Icons.AutoMirrored.Filled.ViewList) { on ->
         if (on) enable(s.copy(weekPlan = true)) else update(s.copy(weekPlan = false))
     }
     HorizontalDivider(color = Brand.Divider)
-    ToggleRow(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.COMEBACK_DAYS), s.comeback) { on ->
+    ToggleRow(tr("Check in after a break"), tr("If you haven't trained for {0} days", Notifier.COMEBACK_DAYS), s.comeback, androidx.compose.material.icons.Icons.Filled.Favorite) { on ->
         if (on) enable(s.copy(comeback = true)) else update(s.copy(comeback = false))
     }
     HorizontalDivider(color = Brand.Divider)
-    ToggleRow(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), s.restDone) { on ->
+    ToggleRow(tr("Rest timer alert"), tr("When your rest ends and Ironcue is in the background"), s.restDone, androidx.compose.material.icons.Icons.Filled.Timer) { on ->
         if (on) enable(s.copy(restDone = true)) else update(s.copy(restDone = false))
     }
-    HorizontalDivider(color = Brand.Divider)
+    }
 
     // Community: checked a few times a day by the phone itself (no push service).
     var c by remember { mutableStateOf(com.repwise.app.notify.CommunityCheck.settings(context)) }
@@ -183,27 +196,37 @@ fun NotificationSettingsContent() {
     fun setC(n: com.repwise.app.notify.CommunityNotify, turningOn: Boolean) {
         if (turningOn && !permitted) { pendingC = n; askC() } else { c = n; com.repwise.app.notify.CommunityCheck.save(context, n) }
     }
-    Text(tr("Community"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+    NotifyHead(tr("COMMUNITY"))
     Text(
         tr("Ironcue checks a few times a day, so these can arrive a few hours late. Never between 9 pm and 8 am."),
-        style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(horizontal = 16.dp),
+        style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     )
-    ToggleRow(tr("New followers"), tr("When someone follows you"), c.follows) { setC(c.copy(follows = it), it) }
-    ToggleRow(tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), c.likes) { setC(c.copy(likes = it), it) }
-    ToggleRow(tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), c.challenges) { setC(c.copy(challenges = it), it) }
-    ToggleRow(tr("Posts from people you follow"), tr("Off by default: it can get busy"), c.posts) { setC(c.copy(posts = it), it) }
+    NotifyCard {
+    ToggleRow(tr("New followers"), tr("When someone follows you"), c.follows, androidx.compose.material.icons.Icons.Filled.PersonAdd) { setC(c.copy(follows = it), it) }
+    ToggleRow(tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), c.likes, androidx.compose.material.icons.Icons.Filled.ThumbUp) { setC(c.copy(likes = it), it) }
+    ToggleRow(tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), c.challenges, androidx.compose.material.icons.Icons.Filled.EmojiEvents) { setC(c.copy(challenges = it), it) }
+    ToggleRow(tr("Posts from people you follow"), tr("Off by default: it can get busy"), c.posts, androidx.compose.material.icons.Icons.Filled.ChatBubble) { setC(c.copy(posts = it), it) }
+    }
 }
 
 @Composable
-internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, subtitle: String, checked: Boolean, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) Box(Modifier.padding(end = 14.dp)) { IconTile(icon) }
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = Brand.Ink)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Brand.Ink, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }
 }
+
+@Composable
+internal fun NotifyHead(t: String) = Text(t, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp))
+
+@Composable
+internal fun NotifyCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    androidx.compose.material3.Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) { Column(Modifier.padding(vertical = 6.dp), content = content) }

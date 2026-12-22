@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -361,7 +362,8 @@ fun shareWorkout(context: Context, s: ShareSummary) {
     val h = 1350
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(Brand.Blue.toArgb())
+    c.drawPaint(Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), 0xFF5A1626.toInt(), 0xFF16090D.toInt(), android.graphics.Shader.TileMode.CLAMP) })
+    BarbellArt.load(context, "face")?.asAndroidBitmap()?.let { m -> c.drawBitmap(m, null, RectF(420f, -120f, 1400f, -120f + 980f * m.height / m.width), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 130 }) }
     fun font(id: Int) = runCatching { ResourcesCompat.getFont(context, id) }.getOrNull() ?: Typeface.DEFAULT_BOLD
     val heavy = font(R.font.jakarta_800)
     val regular = font(R.font.jakarta_400)

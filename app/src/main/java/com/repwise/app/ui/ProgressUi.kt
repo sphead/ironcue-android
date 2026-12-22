@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import com.repwise.app.ui.theme.brandPage
+import androidx.compose.material.icons.filled.Check
 import com.repwise.app.engine.tr
 
 import androidx.compose.foundation.BorderStroke
@@ -404,13 +406,14 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
     val teaser = ProTeasers.forecast(stats) ?: ProTeasers.recap(recap, month)
     val plan = plans.firstOrNull { it.basePlanId == selected } ?: plans.firstOrNull()
 
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize().brandPage()) {
         TopAppBar(
             title = {},
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            BarbellPicture("face", Modifier.fillMaxWidth().height(230.dp))
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (pro) tr("You have Pro") else tr("Ironcue Pro"), style = MaterialTheme.typography.headlineLarge)
                 Text(tr("Plans, charts and forecasts that grow with you."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
@@ -423,10 +426,10 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            RedCard {
                 proBenefits().forEach { b ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = Brand.Up)
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = Brand.Link)
                         Text(b, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -453,7 +456,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 (100 - p.priceMicros * 100 / (monthly.priceMicros * 12)).toInt() else 0
                             Surface(
                                 onClick = { selected = p.basePlanId },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(20.dp),
                                 color = if (isSel) Brand.BlueSoft else Brand.Card,
                                 border = BorderStroke(if (isSel) 2.dp else 1.dp, if (isSel) Brand.Blue else Brand.Line),
                                 modifier = Modifier.weight(1f),
@@ -461,7 +464,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 Column(Modifier.padding(vertical = 14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(if (save >= 10) tr("Save {0}%", save) else " ", style = MaterialTheme.typography.labelSmall, color = Brand.Up)
                                     Text(if (p.months == 12) tr("Yearly") else tr("Monthly"), style = MaterialTheme.typography.titleSmall)
-                                    Text(p.price, style = MaterialTheme.typography.titleLarge)
+                                    Text(p.price, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                                     Text(
                                         if (p.months == 12) tr("{0} a month", money(p.priceMicros / 12, p.currencyCode)) else tr("per month"),
                                         style = MaterialTheme.typography.bodySmall, color = Brand.Muted,

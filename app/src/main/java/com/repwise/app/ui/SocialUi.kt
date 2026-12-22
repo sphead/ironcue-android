@@ -1188,10 +1188,7 @@ private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSetting
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !improvers, onClick = { improvers = false }, label = { Text(tr("Most consistent")) })
-                    FilterChip(selected = improvers, onClick = { improvers = true }, label = { Text(tr("Biggest improvers")) })
-                }
+                Segments(listOf(false to tr("Most consistent"), true to tr("Biggest improvers")), improvers) { improvers = it }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("everyone" to tr("Everyone"), "following" to tr("Following"), "gym" to tr("My gym"), "level" to tr("My level")).forEach { (k, l) ->
                         FilterChip(selected = scope == k, onClick = { scope = k }, label = { Text(l) })
@@ -1288,7 +1285,7 @@ private fun passText(b: IroncueApi.Board, improvers: Boolean): String {
 @Composable
 private fun Podium(top: List<IroncueApi.BoardEntry>, improvers: Boolean, onUser: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-        listOf(1 to 72.dp, 0 to 96.dp, 2 to 56.dp).forEach { (i, h) ->
+        listOf(1 to 96.dp, 0 to 132.dp, 2 to 74.dp).forEach { (i, h) ->
             val e = top[i]
             Column(Modifier.weight(1f).clickable(enabled = !e.mine) { onUser(e.username) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(e.displayName, if (i == 0) 52 else 42, e.username)
@@ -1296,12 +1293,12 @@ private fun Podium(top: List<IroncueApi.BoardEntry>, improvers: Boolean, onUser:
                     modifier = Modifier.padding(top = 4.dp))
                 Text(boardValue(e.value, improvers), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 Surface(
-                    shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     color = if (i == 0) Brand.Blue else Brand.BlueSoft,
                     modifier = Modifier.fillMaxWidth().height(h).padding(top = 6.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text("${e.rank}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold,
+                        Text("${e.rank}", style = com.repwise.app.ui.theme.numberStyle(40),
                             color = if (i == 0) Color.White else Brand.BlueInk)
                     }
                 }
@@ -1771,7 +1768,7 @@ fun PostComposer(vm: MainViewModel, summary: org.json.JSONObject, share: com.rep
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Box(Modifier.fillMaxSize().brandPage()) {
             Column {
                 TopAppBar(
                     title = { Text(if (postedId != null) tr("Posted") else tr("Post to the community")) },
@@ -1817,17 +1814,9 @@ fun PostComposer(vm: MainViewModel, summary: org.json.JSONObject, share: com.rep
                             }
                         }
                         Text(tr("Who can see this"), style = MaterialTheme.typography.labelLarge, color = Brand.Muted)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("everyone" to tr("Everyone"), "followers" to tr("Followers"), "close" to tr("Close friends")).forEach { (k, l) ->
-                                PillChip(l, audience == k) { audience = k }
-                            }
-                        }
+                        Segments(listOf("everyone" to tr("Everyone"), "followers" to tr("Followers"), "close" to tr("Close friends")), audience) { audience = it }
                         Text(tr("Who can comment"), style = MaterialTheme.typography.labelLarge, color = Brand.Muted)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("everyone" to tr("Everyone"), "followers" to tr("Followers"), "close" to tr("Close friends"), "off" to tr("Off")).forEach { (k, l) ->
-                                PillChip(l, commentsMode == k) { commentsMode = k }
-                            }
-                        }
+                        Segments(listOf("everyone" to tr("Everyone"), "followers" to tr("Followers"), "close" to tr("Close"), "off" to tr("Off")), commentsMode) { commentsMode = it }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Filled.Public, null, tint = Brand.Muted, modifier = Modifier.size(18.dp))
                             Text(

@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.BorderStroke
@@ -83,25 +85,28 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
                             TextButton(onClick = { vm.answerDuel(d.id, "cancel") }) { Text(tr("Cancel")) }
                         }
                         else -> {
-                            val top = maxOf(d.mine, d.theirs, 1).toFloat()
-                            ScoreBar(tr("You"), d.mine, d.mine / top, Brand.Blue, d.metric)
-                            ScoreBar(d.displayName, d.theirs, d.theirs / top, Color(0xFFF472B6), d.metric)
+                            val me by vm.socialProfile.collectAsStateWithLifecycle()
+                            val them = Color(0xFF7C4DBC)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                @Composable fun side(name: String, user: String?, n: Int, label: String) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    PersonAvatar(name, 52, user)
+                                    Text("$n", style = com.repwise.app.ui.theme.numberStyle(48))
+                                    Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+                                }
+                                side(me?.displayName ?: tr("You"), me?.username, d.mine, tr("You"))
+                                Text("VS", style = com.repwise.app.ui.theme.numberStyle(28), color = Brand.Link)
+                                side(d.displayName, d.username, d.theirs, d.displayName)
+                            }
+                            val part = if (d.mine + d.theirs == 0) 0.5f else d.mine.toFloat() / (d.mine + d.theirs)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(Modifier.weight(part.coerceIn(0.04f, 0.96f)).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Brand.Blue))
+                                Box(Modifier.weight((1 - part).coerceIn(0.04f, 0.96f)).height(9.dp).clip(RoundedCornerShape(5.dp)).background(them))
+                            }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ScoreBar(name: String, value: Int, frac: Float, color: Color, metric: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row {
-            Text(name, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1)
-            Text(metricLabel(metric, value), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
-        }
-        LinearProgressIndicator(progress = { frac.coerceIn(0f, 1f) }, color = color, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
     }
 }
 

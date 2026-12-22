@@ -33,6 +33,21 @@ class AchievementsTest {
         assertEquals(0.2, nextWorkouts.fraction.toDouble(), 1e-6)
     }
 
+    @Test fun comebackLegDaysChinUpAndYear() {
+        val more = infos + mapOf(3L to ExerciseInfo(3, "Squat", Muscle.QUADS, EquipType.BARBELL, true, 2.5),
+            4L to ExerciseInfo(4, "Chin-Up", Muscle.BACK, EquipType.BODYWEIGHT, true, 1.0))
+        fun one(id: Long, ex: Long, at: Long, reps: Int = 5) = listOf(LoggedSet(ex, id, 60.0, reps, 2, at))
+        fun ids(s: List<LoggedSet>) = Achievements.compute(s, more, 3, lbs = false, offsetMs = utc).earned.map { it.def.id }
+        assertTrue("comeback-14" !in ids(one(1, 1, start) + one(2, 1, start + 13 * day)))
+        assertTrue("comeback-14" in ids(one(1, 1, start) + one(2, 1, start + 14 * day)))
+        assertTrue("leg_days-10" !in ids((0L until 9L).flatMap { one(it + 1, 3, start + it * day) }))
+        assertTrue("leg_days-10" in ids((0L until 10L).flatMap { one(it + 1, 3, start + it * day) }))
+        assertTrue("chin_up-1" !in ids(one(1, 4, start, reps = 0)))
+        assertTrue("chin_up-1" in ids(one(1, 4, start)))
+        assertTrue("year-365" !in ids(one(1, 1, start) + one(2, 1, start + 364 * day)))
+        assertTrue("year-365" in ids(one(1, 1, start) + one(2, 1, start + 365 * day)))
+    }
+
     @Test fun streakNeedsTheWeeklyGoalEveryWeek() {
         // 2 workouts a week for 4 weeks, goal 2 → 4-week streak.
         val s = (0 until 4).flatMap { w -> workout(10L + w * 2, start + w * 7 * day, 60.0) + workout(11L + w * 2, start + w * 7 * day + 2 * day, 60.0) }

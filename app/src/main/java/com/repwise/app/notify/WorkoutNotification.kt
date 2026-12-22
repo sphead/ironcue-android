@@ -65,15 +65,16 @@ object WorkoutNotification {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val resting = n.restEndsAt != null && n.restEndsAt > System.currentTimeMillis()
-        val title = n.current ?: tr("All sets logged")
+        val title = if (resting) tr("Resting") + (n.current?.let { " · $it" } ?: "") else n.current ?: tr("All sets logged")
         val text = when {
-            resting -> tr("Resting · next: {0}", n.target ?: "")
+            resting -> tr("Next: {0}", n.target ?: "")
             n.target != null -> n.target
             else -> tr("Open Ironcue to finish {0}.", n.workout)
         }
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(0xFFB82A43.toInt())
+            .setLargeIcon(plate(ctx))
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(n.workout)
@@ -93,6 +94,12 @@ object WorkoutNotification {
         if (n.canLog) b.addAction(0, tr("Log set"), action(Action.DONE))
         runCatching { NotificationManagerCompat.from(ctx).notify(ID, b.build()) }
     }
+
+    /** The red weight plate, cut from the badge picture once. */
+    private var plateIcon: android.graphics.Bitmap? = null
+    private fun plate(ctx: Context): android.graphics.Bitmap? = plateIcon ?: runCatching {
+        ctx.assets.open("bar/med.webp").use { android.graphics.BitmapFactory.decodeStream(it) }?.let { m -> val w = m.width / 5; android.graphics.Bitmap.createBitmap(m, w * 3, 0, w, m.height) }
+    }.getOrNull()?.also { plateIcon = it }
 
     internal fun hasListener(): Boolean = _actions.subscriptionCount.value > 0
     internal fun emit(a: Action) { _actions.tryEmit(a) }

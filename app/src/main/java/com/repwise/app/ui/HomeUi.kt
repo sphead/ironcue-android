@@ -1,5 +1,11 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.ChatBubble
+import com.repwise.app.ui.theme.brandPage
 import androidx.compose.ui.semantics.selected
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -719,13 +725,13 @@ private fun PrivacySwitch(title: String, sub: String, on: Boolean, enabled: Bool
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(vm: MainViewModel, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize().brandPage()) {
         TopAppBar(
             title = { Text(tr("Notifications")) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         )
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp)) {
             CommunityPushSettings(vm)
             NotificationSettingsContent()
         }
@@ -831,14 +837,15 @@ private fun CommunityPushSettings(vm: MainViewModel) {
             busy = false
         }
     }
-    Text(tr("COMMUNITY"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = Brand.Muted, modifier = Modifier.padding(bottom = 4.dp))
-    PrivacySwitch(tr("Comments and replies"), tr("When someone comments on your workout or after you."), p["comments"] == true, !busy) { set("comments", it) }
-    PrivacySwitch(tr("Reactions"), tr("When someone reacts to your workout."), p["reactions"] == true, !busy) { set("reactions", it) }
-    PrivacySwitch(tr("New followers"), tr("When someone starts following you."), p["follows"] == true, !busy) { set("follows", it) }
-    PrivacySwitch(tr("Training together"), tr("Invites and requests to train together."), p["invites"] == true, !busy) { set("invites", it) }
-    PrivacySwitch(tr("Ironcue announcements"), tr("News from Ironcue."), p["announce"] == true, !busy) { set("announce", it) }
-    PrivacySwitch(tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), p["quiet"] == true, !busy) { set("quiet", it) }
-    HorizontalDivider(color = Brand.Divider, modifier = Modifier.padding(vertical = 12.dp))
+    NotifyHead(tr("FROM PEOPLE"))
+    NotifyCard {
+    ToggleRow(tr("Comments and replies"), tr("When someone comments on your workout or after you."), p["comments"] == true, androidx.compose.material.icons.Icons.Filled.ChatBubble) { if (!busy) set("comments", it) }
+    ToggleRow(tr("Reactions"), tr("When someone reacts to your workout."), p["reactions"] == true, androidx.compose.material.icons.Icons.Filled.ThumbUp) { if (!busy) set("reactions", it) }
+    ToggleRow(tr("New followers"), tr("When someone starts following you."), p["follows"] == true, androidx.compose.material.icons.Icons.Filled.PersonAdd) { if (!busy) set("follows", it) }
+    ToggleRow(tr("Training together"), tr("Invites and requests to train together."), p["invites"] == true, androidx.compose.material.icons.Icons.Filled.Group) { if (!busy) set("invites", it) }
+    ToggleRow(tr("Ironcue announcements"), tr("News from Ironcue."), p["announce"] == true, androidx.compose.material.icons.Icons.Filled.Campaign) { if (!busy) set("announce", it) }
+    ToggleRow(tr("Quiet hours"), tr("Hold community news from 22:00 to 07:00."), p["quiet"] == true, androidx.compose.material.icons.Icons.Filled.Bedtime) { if (!busy) set("quiet", it) }
+    }
 }
 
 /** A small shortcut under Today's card. */

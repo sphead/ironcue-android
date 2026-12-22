@@ -444,6 +444,13 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                                 Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                                 androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
                             }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("Show my workouts left"), style = MaterialTheme.typography.bodyLarge)
+                                    Text(tr("And that I'm back after a break. Off until you turn it on."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                                }
+                                androidx.compose.material3.Switch(checked = crew.members.firstOrNull { it.id == ps.myId }?.target != null, onCheckedChange = { vm.setCrewStatus(it) })
+                            }
                             Row(Modifier.fillMaxWidth().clickable { page = "plan" }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(tr("Plan together"), style = MaterialTheme.typography.bodyLarge)
@@ -918,35 +925,27 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
         CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
     }
     val order = crewOrder(crew, myId)
-    Card {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-10).dp)) { order.take(5).forEachIndexed { i, m -> CrewAvatar(m.name, crewColor(i)) } }
-            Text(order.joinToString(" · ") { m -> "${if (m.id == myId) tr("You") else firstName(m.name)} ${p.perMember[m.id] ?: 0}" },
-                color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-            Box(Modifier.size(150.dp).semantics { contentDescription = tr("{0} of {1} sessions together this week", p.total, p.weeklyGoal) }, contentAlignment = Alignment.Center) {
-                val track = Brand.Line
-                // Crew ring: each person's part sweeps in when the page opens.
-                val off = motionOff()
-                val sweep = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(if (off) 1f else 0f) }
-                androidx.compose.runtime.LaunchedEffect(Unit) { if (!off) sweep.animateTo(1f, androidx.compose.animation.core.tween(1200, delayMillis = 150)) }
-                androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(7.dp)) {
-                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawArc(track, 0f, 360f, false, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 14.dp.toPx()))
-                    val goal = maxOf(p.weeklyGoal, 1).toFloat()
-                    var start = 0f
-                    order.forEachIndexed { i, m ->
-                        val n = (p.perMember[m.id] ?: 0).toFloat()
-                        if (n > 0 && start < 1f) {
-                            val end = minOf(1f, start + n / goal)
-                            drawArc(crewColor(i), -90f + start * 360f, ((end - start) * 360f).coerceAtMost(maxOf(0f, sweep.value * 360f - start * 360f)), false, style = stroke)
-                            start = end
-                        }
+    RedCard(hot = true) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("THIS WEEK"), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            }
+            BarbellPicture("crew", Modifier.fillMaxWidth().height(160.dp))
+            Row(Modifier.fillMaxWidth()) {
+                order.take(6).forEachIndexed { i, m ->
+                    val n = p.perMember[m.id] ?: 0
+                    val left = m.target?.let { it - n }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        CrewAvatar(m.name, crewColor(i), 46)
+                        Text(if (m.id == myId) tr("You") else firstName(m.name), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(when { left == null -> if (n == 1) tr("1 workout") else tr("{0} workouts", n); left <= 0 -> tr("Done"); else -> tr("{0} to go", left) },
+                            style = MaterialTheme.typography.bodySmall, color = if (left != null && left <= 0) Brand.Up else Brand.Muted, maxLines = 1)
                     }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${p.total}/${p.weeklyGoal}", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(tr("sessions this week"), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-                }
+            }
+            order.firstOrNull { it.back && it.id != myId }?.let { m ->
+                Text(tr("{0} is back after a break. Say welcome back!", firstName(m.name)), style = MaterialTheme.typography.bodyMedium, color = Brand.Link, fontWeight = FontWeight.Bold)
             }
             // Monday to Sunday: a dot per person who trained.
             val days = java.time.DayOfWeek.entries

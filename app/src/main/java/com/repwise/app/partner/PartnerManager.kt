@@ -199,6 +199,13 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         }
     }
 
+    fun setCrewStatus(target: Int?) = action { t ->
+        val c = _state.value.crew ?: return@action
+        val me = _state.value.myId
+        _state.update { s -> s.copy(crew = c.copy(members = c.members.map { if (it.id == me) it.copy(target = target, back = it.back && target != null) else it })) }
+        if (IroncueApi.setCrewStatus(t, target) !is Result.Ok) { _state.update { it.copy(crew = c) }; fail() }
+    }
+
     fun setWeeklyGoal(goal: Int) = action { t ->
         val c = _state.value.crew ?: return@action
         val g = goal.coerceIn(1, 42)

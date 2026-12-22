@@ -285,14 +285,9 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                             val first = n.sets.firstOrNull()
                             val reps = n.sets.map { it.reps }.distinct()
                             val repText = if (reps.size == 1) "${reps[0]}" else "${reps.min()}–${reps.max()}"
-                            Surface(shape = RoundedCornerShape(20.dp), color = Color.Transparent) {
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(Brand.Blue, Color.Black, 0.4f), Brand.Blue)))
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(tr("COACH'S NEXT"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFDBE6FF))
+                            RedCard(hot = true) {
+                                run {
+                                    Text(tr("COACH'S NEXT"), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold)
                                     Row(verticalAlignment = Alignment.Bottom) {
                                         val w = first?.weightKg
                                         val big = when {
@@ -301,14 +296,20 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                             w == null -> tr("Your pick")
                                             else -> Units.w(w)
                                         }
-                                        Text(big, style = com.repwise.app.ui.theme.numberStyle(42), color = Color.White)
+                                        Text(big, style = com.repwise.app.ui.theme.numberStyle(56), color = Brand.Ink)
                                         val sub = when {
                                             info.timed || info.repsOnly || first?.weightKg == 0.0 -> tr("{0} sets", n.sets.size)
                                             else -> (if (perHand) tr("each") + " · " else "") + "${n.sets.size} × $repText"
                                         }
-                                        Text(sub, style = MaterialTheme.typography.bodyLarge, color = Color(0xFFDBE6FF), modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
+                                        Text(sub, style = MaterialTheme.typography.bodyLarge, color = Brand.Muted, modifier = Modifier.padding(start = 8.dp, bottom = 6.dp))
                                     }
-                                    Text(plainLanguage(n.reason), style = MaterialTheme.typography.bodyMedium, color = Color(0xFFDBE6FF))
+                                    if (exercise.equipType == com.repwise.app.model.EquipType.BARBELL && (first?.weightKg ?: 0.0) > 0) {
+                                        val load = com.repwise.app.engine.Plates.load(first!!.weightKg!!)
+                                        BarbellPicture("l%02d".format(java.util.Locale.ROOT, load.perSide.size.coerceIn(0, 4) * 9), Modifier.fillMaxWidth().height(130.dp))
+                                        Text(if (load.perSide.isEmpty()) tr("Just the bar") else tr("Each side: {0}", load.perSide.joinToString(" + ") { if (it % 1.0 == 0.0) "${it.toInt()}" else "$it" }),
+                                            style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                                    }
+                                    Text(plainLanguage(n.reason), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
                                 }
                             }
                         }

@@ -1,5 +1,8 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,7 +54,7 @@ class GalleryActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!IroncueApi.TEST) { finish(); return }   // never against the real server
-        com.repwise.app.ui.theme.ThemePrefs.systemDark = true
+        com.repwise.app.ui.theme.ThemePrefs.systemDark = intent.getStringExtra("theme") != "light"
         com.repwise.app.engine.Plates.setup = PlatePrefs.load(this)
         enableEdgeToEdge()
         val page = intent.getStringExtra("page") ?: "home"
@@ -69,15 +72,27 @@ class GalleryActivity : ComponentActivity() {
         withTimeoutOrNull(8_000) {
             if (vm.account.value == null) { var done = false; vm.signInWithGoogle(this@GalleryActivity) { done = true }; while (!done) delay(50) }
             vm.setBackupEnabled(false)
+            if (!page.startsWith("new-") && (vm.profile.first { it is ProfileLoad.Ready } as ProfileLoad.Ready).profile != null && vm.loggedSets.first().isEmpty()) { var done = false; vm.addSampleWorkouts { done = true }; while (!done) delay(50) }
             if ((vm.profile.first { it is ProfileLoad.Ready } as ProfileLoad.Ready).profile == null) {
                 vm.saveQuickProfile(QuickAnswers(Goal.HYPERTROPHY, 4, Equipment.FULL_GYM, Experience.INTERMEDIATE), "Sam")
                 vm.profile.first { (it as? ProfileLoad.Ready)?.profile != null }
+                if (page.startsWith("new-")) return@withTimeoutOrNull
                 var done = false; vm.addSampleWorkouts { done = true }; while (!done) delay(50)
             }
             vm.setPro(true)
         }
         vm.refreshPartner(); vm.refreshFriends(); vm.loadSocial(); vm.loadChallenges(); vm.loadDuels(); vm.loadOwnChallenges()
         delay(2_500)
+        if (page in setOf("one-set", "rest", "celebrate")) {
+            withTimeoutOrNull(12_000) {
+                if (vm.activeWorkout.value == null) { vm.plan.first { it != null }; vm.startPlannedWorkout {}; delay(1_500) }
+                val sets = vm.activeSets.first { it.isNotEmpty() }
+                WorkoutViewPrefs.setFocus(this@GalleryActivity, true); startResting = page == "rest"
+                val n = if (page == "celebrate") sets.size else sets.size / 2
+                sets.take(n).filter { !it.completed }.forEachIndexed { i, s -> vm.logSet(s.copy(weightKg = (s.targetWeightKg ?: 20.0) + if (i == 0) 2.5 else 0.0, reps = s.targetReps ?: 8, completed = true)); delay(150) }
+                if (page == "celebrate") { delay(500); vm.finishWorkout {}; vm.celebration.first { it != null } } else if (page == "one-set") vm.skipRest()
+            }
+        } else WorkoutViewPrefs.setFocus(this, false)
         if (page == "workout" && vm.activeWorkout.value == null) { withTimeoutOrNull(6_000) { vm.plan.first { it != null } }; vm.startPlannedWorkout {}; delay(1_000) }
     }
 }
@@ -166,6 +181,25 @@ private fun Gallery(vm: MainViewModel, page: String) {
         "copy" -> post?.let { CopyWorkoutDialog(vm, it, nil, nil) }
         "join" -> fs.trainingNow.firstNotNullOfOrNull { it.live?.session }?.let { JoinFriendScreen(vm, it, false, nil, nil) }
         "offline" -> OfflineCard(null) {}
+        "new-home" -> HomeScreen(vm, nil, nil, nil, nil)
+        "new-you" -> YouScreen(vm, nil, nil)
+        "new-history" -> ProgressHistoryScreen(vm, nil) {}
+        "new-community" -> CommunityTab(vm, nil, nil, nil, nil)
+        "one-set", "rest" -> WorkoutScreen(vm, nil, nil)
+        "celebrate" -> vm.celebration.collectAsStateWithLifecycle().value?.let { CelebrationDialog(it, nil, vm, nil) }
+        "signin" -> WelcomeScreen(null, nil, nil)
+        "composer" -> { var sum by remember { mutableStateOf<org.json.JSONObject?>(null) }; LaunchedEffect(history) { history.firstOrNull()?.let { sum = vm.postSummaryFor(it.workout.id) } }; sum?.let { PostComposer(vm, it, null, nil) } }
+        "splash-1" -> SplashOverlay(.3f) {}
+        "splash-2" -> SplashOverlay(.98f) {}
+        "splash-3" -> SplashOverlay(2.45f) {}
+        "kit1" -> PageBody {
+            BreakNumber("110", "115", size = 120.dp, at = .5f); BreakNumber("110", "115", size = 120.dp, at = 1.05f); BreakNumber("110", "115", size = 120.dp, at = 2.4f)
+            RedCard { CrackedNumber("135", 12, size = 120.dp) }; RedCard { LevelPour(14, .6f, size = 120.dp) }
+        }
+        "kit2" -> PageBody {
+            RedCard { TiltBar(3, 5) }; RedCard { DuelLane(.62f); JarView(7, 12) }; RedCard { RecordBanners(listOf(BannerInfo("Bench Press", "115", "lb × 10", "22 Dec"), BannerInfo("Back Squat", "155", "lb × 8", "20 Dec"))) }
+            Row { CrewPlateView(listOf(1f, .4f, 1f), Modifier.weight(1f)); HalvesView(Modifier.weight(1f).height(150.dp), true) }
+        }
         else -> Text("?$page")
     }
 }

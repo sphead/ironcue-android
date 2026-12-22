@@ -77,7 +77,7 @@ private val SPARKS = Dice(9).let { d -> List(56) { val a = -Math.PI.toFloat() * 
  * shows the closest one it has instead of waiting. With animations off it's the finished logo and a short fade.
  */
 @Composable
-fun SplashOverlay(onDone: () -> Unit) {
+fun SplashOverlay(at: Float? = null, onDone: () -> Unit) {
     val ctx = LocalContext.current
     val view = androidx.compose.ui.platform.LocalView.current
     val noMotion = remember {
@@ -104,6 +104,7 @@ fun SplashOverlay(onDone: () -> Unit) {
             for (i in 0..11) { if (!isActive) return@launch; one("c%02d".format(java.util.Locale.ROOT, i)) }
         }
         ready = true
+        if (at != null) { rest.join(); t = at; ready = false; ready = true; return@LaunchedEffect }   // one still moment, for checking the look
         val start = withFrameNanos { it }
         var hit = 0
         while (t < END) {

@@ -284,10 +284,11 @@ fun RingsView(weeks: List<Int>, seed: String, modifier: Modifier = Modifier) {
 private fun numberStyle(size: TextUnit) = TextStyle(fontFamily = Condensed, fontWeight = FontWeight.Bold, fontSize = size)
 
 /** A record: the old number breaks and falls, the new one drops in. About two seconds, once. */
+/** [at]: one still moment, for checking the look. */
 @Composable
-fun BreakNumber(old: String, new: String, modifier: Modifier = Modifier, size: Dp = 150.dp) {
-    val still = ironStill()
-    var t by remember { mutableFloatStateOf(if (still) END else 0f) }
+fun BreakNumber(old: String, new: String, modifier: Modifier = Modifier, size: Dp = 150.dp, at: Float? = null) {
+    val still = ironStill() || at != null
+    var t by remember { mutableFloatStateOf(at ?: if (still) END else 0f) }
     if (!still) LaunchedEffect(Unit) { val s = withFrameNanos { it }; while (t < END) t = min(END, (withFrameNanos { it } - s) / 1e9f) }
     val m = rememberTextMeasurer()
     val style = numberStyle(with(LocalDensity.current) { size.toSp() })
@@ -296,15 +297,15 @@ fun BreakNumber(old: String, new: String, modifier: Modifier = Modifier, size: D
     val label = tr("New record: {0}, before {1}", new, old)
     Canvas(modifier.fillMaxWidth().height(size * 1.35f).clearAndSetSemantics { contentDescription = label }) {
         val w = this.size.width; val h = this.size.height
-        fun at(l: androidx.compose.ui.text.TextLayoutResult) = Offset((w - l.size.width) / 2, (h - l.size.height) / 2)
+        fun pos(l: androidx.compose.ui.text.TextLayoutResult) = Offset((w - l.size.width) / 2, (h - l.size.height) / 2)
         val drop = ((t - 1.2f) / .5f).coerceIn(0f, 1f)
         if (drop > 0) {
             val after = max(0f, t - 1.7f)
             val y = -(1 - drop * drop) * h * .95f - exp(-after * 9) * abs(sin(after * 14)) * 14.dp.toPx()
-            drawText(b, IronArt.ember, at(b) + Offset(0f, y))
+            drawText(b, IronArt.ember, pos(b) + Offset(0f, y))
         }
         val q = t - .75f
-        if (q < 0) { drawText(a, IronArt.steel, at(a) + Offset(if (t > .55f) sin(t * 90) * 4.dp.toPx() else 0f, 0f)); return@Canvas }
+        if (q < 0) { drawText(a, IronArt.steel, pos(a) + Offset(if (t > .55f) sin(t * 90) * 4.dp.toPx() else 0f, 0f)); return@Canvas }
         if (t >= 2.2f) return@Canvas
         val dice = Dice(77); val cw = w / 7; val ch = h / 4; val d = density
         for (y in 0 until 4) for (x in 0 until 7) for (half in 0 until 2) {
@@ -314,7 +315,7 @@ fun BreakNumber(old: String, new: String, modifier: Modifier = Modifier, size: D
                 close()
             }
             val dx = (dice.next() - .5f) * 190; val spin = (dice.next() - .5f) * 3.4f; val u = max(0f, q - dice.next() * .12f)
-            withTransform({ translate(dx * u * d, (-60 * u + 620 * u * u) * d); rotate(spin * u * DEG, Offset(x * cw + cw / 2, y * ch + ch / 2)) }) { clipPath(p) { drawText(a, IronArt.steel, at(a)) } }
+            withTransform({ translate(dx * u * d, (-60 * u + 620 * u * u) * d); rotate(spin * u * DEG, Offset(x * cw + cw / 2, y * ch + ch / 2)) }) { clipPath(p) { drawText(a, IronArt.steel, pos(a)) } }
         }
     }
 }

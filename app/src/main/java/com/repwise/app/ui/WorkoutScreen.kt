@@ -202,7 +202,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     // The exercise you're on, shared by both views: changing the view never moves you to another exercise.
     var onOrder by androidx.compose.runtime.saveable.rememberSaveable(workout.id) { mutableStateOf<Int?>(null) }
     // One-set view: the big rest ring after a set, until you skip it, edit, or the rest ends.
-    var restView by remember { mutableStateOf(false) }
+    var restView by remember { mutableStateOf(startResting) }
     var showPicker by remember { mutableStateOf(false) }
     var confirmFinish by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -1259,6 +1259,9 @@ internal fun DarkChip(label: String, icon: androidx.compose.ui.graphics.vector.I
     }
 }
 
+
+/** Pictures for checking the look: open on the rest screen. Never set in the app. */
+internal var startResting = false
 
 /** New record during the workout: the old number breaks and the new one drops in, about 3 s. Tap to close it sooner. */
 @Composable

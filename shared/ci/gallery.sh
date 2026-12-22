@@ -3,8 +3,8 @@
 # doesn't stop the others; the emulator is started again if it dies (it sometimes does on GitHub).
 P=com.ironcue.app; pm=$(adb shell pm list packages | tr -d '\r' | grep ironcue | head -1 | cut -d: -f2); P=${pm:-$P}; mkdir -p screens
 python3 shared/ci/fake_api.py 2> screens/api.log & API=$!
-for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/full && break; sleep 1; done
-prep() { adb shell cmd uimode night yes; adb shell settings put global hide_error_dialogs 1; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; }
+for i in $(seq 30); do curl -sf http://127.0.0.1:8787/test/solo && break; sleep 1; done; THEME=${THEME:-dark}
+prep() { adb shell cmd uimode night $([ "$THEME" = light ] && echo no || echo yes); adb shell settings put global hide_error_dialogs 1; adb shell pm grant $P android.permission.POST_NOTIFICATIONS; }
 alive() {
   [ "$(timeout 10 adb get-state 2>/dev/null | tr -d '\r')" = device ] && return
   echo "EMULATOR DIED, starting it again"; pkill -9 -f qemu-system; rm -f ~/.android/avd/test.avd/*.lock
@@ -14,11 +14,12 @@ alive() {
 }
 pic() { timeout 20 adb exec-out screencap -p > "screens/$1.png"; }
 prep
-for p in ${PAGES:-warm-up home train progress history community you today adjust avoid workout finish programs quiz routine picker exercise howto own plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account body privacy notifications invite edit-profile crew welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline}; do
-  alive; adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null; timeout 30 adb shell am start -S -W -n $P/com.repwise.app.ui.GalleryActivity --es page "$p" >/dev/null
+for p in ${PAGES:-warm-up new-home new-you new-history new-community home train progress history community you today adjust avoid workout finish programs quiz routine picker exercise howto own plates ask strength records badges badge level founder goals goal-new muscles recovery month balance review share-week detail settings training look health data help account body privacy notifications invite edit-profile crew welcome recap compete challenges boards friends requests together duel compare make search saved shared report person bell post comments copy join offline celebrate one-set rest composer signin splash-1 splash-2 splash-3 kit1 kit2}; do
+  case $p in warm-up|new-*) ;; *) curl -sf http://127.0.0.1:8787/test/full >/dev/null;; esac
+  alive; adb shell am force-stop com.google.android.apps.nexuslauncher; adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null; timeout 30 adb shell am start -S -W -n $P/com.repwise.app.ui.GalleryActivity --es page "$([ "$p" = warm-up ] && echo new-home || echo "$p")" --es theme "$THEME" >/dev/null
   [ "$p" = warm-up ] && sleep 20
-  sleep 8; pic "$p"
-  case $p in home|train|progress|community|you|today|workout|programs|exercise|strength|records|badges|goals|recovery|month|balance|review|detail|settings|training|look|data|privacy|notifications|invite|edit-profile|crew|compete|boards|compare|person|post)
+  case $p in one-set|rest|celebrate) sleep 9;; esac; sleep 8; pic "$p"
+  case $p in home|train|progress|community|you|today|workout|programs|exercise|strength|records|badges|goals|recovery|month|balance|review|detail|settings|training|look|data|privacy|notifications|invite|edit-profile|crew|compete|boards|compare|person|post|celebrate|composer|kit1|kit2|one-set|comments)
     adb shell input swipe 540 1700 540 500 250; sleep 1.5; pic "$p-2";; esac
 done
 adb logcat -d -b crash | grep -v " I " | tail -80

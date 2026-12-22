@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,37 +67,26 @@ import java.util.Date
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Hex medal: filled in the tier colour when earned, outlined grey when not yet. */
+private var medalSheet: androidx.compose.ui.graphics.ImageBitmap? = null
+
+/** A badge as a weight plate: iron, bronze, steel, red, gold. Not earned yet: grey and faded. */
 @Composable
 fun HexMedal(text: String, tier: Int, earned: Boolean, size: Dp = 64.dp) {
-    val fill = Color(tierColor(tier))
-    val outline = Brand.Divider
+    val ctx = LocalContext.current
+    val sheet = remember { medalSheet ?: BarbellArt.load(ctx, "med").also { medalSheet = it } }
+    val grey = remember { androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }) }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val r = this.size.minDimension / 2 * 0.94f
-            val path = Path().apply {
-                for (i in 0 until 6) {
-                    val a = Math.toRadians(60.0 * i)
-                    val x = center.x + r * sin(a).toFloat()
-                    val y = center.y - r * cos(a).toFloat()
-                    if (i == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-            if (earned) {
-                drawPath(path, fill)
-                drawPath(path, Color.White.copy(alpha = 0.85f), style = Stroke(width = r * 0.08f, join = StrokeJoin.Round))
-            } else {
-                drawPath(path, outline, style = Stroke(width = r * 0.08f, join = StrokeJoin.Round))
-            }
+        if (sheet != null) Canvas(Modifier.size(size)) {
+            val w = sheet.width / 5
+            drawImage(sheet, androidx.compose.ui.unit.IntOffset(w * tier.coerceIn(0, 4), 0), androidx.compose.ui.unit.IntSize(w, sheet.height),
+                dstSize = androidx.compose.ui.unit.IntSize(this.size.width.toInt(), this.size.height.toInt()),
+                alpha = if (earned) 1f else 0.4f, colorFilter = if (earned) null else grey)
         }
         Text(
-            text,
-            color = if (earned) Color.White else Brand.Muted,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = (size.value * 0.26f).sp,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
+            text, color = if (earned) Color.White else Brand.Muted,
+            style = com.repwise.app.ui.theme.numberStyle((size.value * if (text.length <= 2) 0.25f else if (text.length == 3) 0.19f else 0.15f).toInt().coerceAtLeast(9)),
+            textAlign = TextAlign.Center, maxLines = 1,
+            modifier = Modifier.offset(x = -size * 0.025f, y = -size * 0.015f),
         )
     }
 }
@@ -158,7 +147,7 @@ fun TrophiesScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
                                     Modifier.width(96.dp).clickable { open = b }.semantics { contentDescription = b.def.title() },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    HexMedal(b.def.medal(), b.def.tier, true, 72.dp)
+                                    HexMedal(b.def.medal(), b.def.tier, true, 92.dp)
                                     Spacer(Modifier.size(6.dp))
                                     Text(b.def.title(), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2)
                                 }
@@ -223,7 +212,7 @@ fun TrophiesScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
 private fun NextBadgeRow(p: BadgeProgress) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HexMedal(p.def.medal(), p.def.tier, false, 48.dp)
+            HexMedal(p.def.medal(), p.def.tier, false, 68.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(p.def.title(), style = MaterialTheme.typography.bodyLarge)
                 LinearProgressIndicator(progress = { p.fraction }, modifier = Modifier.fillMaxWidth())
@@ -251,7 +240,7 @@ private fun BestLiftRow(r: BestLift, isNew: Boolean = false, onShare: () -> Unit
                     style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
                 )
             }
-            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", r.name), tint = Brand.Blue) }
+            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", r.name), tint = Brand.Link) }
         }
     }
 }
@@ -260,7 +249,7 @@ private fun BestLiftRow(r: BestLift, isNew: Boolean = false, onShare: () -> Unit
 fun BadgeDialog(b: EarnedBadge, onShare: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { HexMedal(b.def.medal(), b.def.tier, true, 96.dp) },
+        icon = { HexMedal(b.def.medal(), b.def.tier, true, 150.dp) },
         title = { Text(b.def.title(), textAlign = TextAlign.Center) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -272,4 +261,23 @@ fun BadgeDialog(b: EarnedBadge, onShare: () -> Unit, onDismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = null); Spacer(Modifier.size(6.dp)); Text(tr("Share")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Close")) } },
     )
+}
+
+/** Your newest badges in one row, on You. */
+@Composable
+fun BadgeShelf(vm: MainViewModel, onAll: () -> Unit) {
+    val trophies by vm.trophies.collectAsStateWithLifecycle()
+    val t = trophies ?: return
+    RedCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Badges"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = onAll) { Text(tr("See all"), fontWeight = FontWeight.Bold) }
+        }
+        if (t.earned.isEmpty()) Text(tr("Finish a workout to earn your first badge."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            t.earned.take(5).forEach { b ->
+                Box(Modifier.semantics { contentDescription = b.def.title() }) { HexMedal(b.def.medal(), b.def.tier, true, 56.dp) }
+            }
+        }
+    }
 }

@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -91,3 +93,40 @@ fun StepLine(step: Int, of: Int, modifier: Modifier = Modifier) {
         Box(Modifier.fillMaxWidth(step.toFloat() / of).height(6.dp).clip(CircleShape).background(Brand.Blue))
     }
 }
+
+/** One row in a card: icon tile, title, line, and what's at the end (an arrow by default). */
+@Composable
+fun CardRow(icon: ImageVector, title: String, sub: String?, onClick: () -> Unit, end: @Composable () -> Unit = { RowArrow() }) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 64.dp).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        IconTile(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (!sub.isNullOrBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+        }
+        end()
+    }
+}
+
+@Composable
+fun RowArrow() = Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
+
+/** A titled card holding rows, with a thin line between them. */
+@Composable
+fun RowGroup(title: String?, vararg rows: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title != null) Text(title, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, fontWeight = FontWeight.Bold)
+        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                rows.forEachIndexed { i, r -> if (i > 0) androidx.compose.material3.HorizontalDivider(color = Brand.Divider); r() }
+            }
+        }
+    }
+}
+
+/** A plain card in the approved shape. */
+@Composable
+fun RedCard(modifier: Modifier = Modifier, hot: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
+    Surface(shape = RoundedCornerShape(20.dp), color = if (hot) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+    }

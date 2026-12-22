@@ -46,7 +46,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -425,7 +424,7 @@ private fun ProgramDetailSheet(
                     alternatives.forEach { a -> PillChip(a.name, a.id == p.id) { onPickAlternative(a) } }
                 }
             }
-            Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+            Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
             Text(p.name, style = MaterialTheme.typography.headlineSmall)
             Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -435,7 +434,7 @@ private fun ProgramDetailSheet(
                 )
                 Text(tr("Where this program puts the work. Bigger = more sets."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
             }
-            com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Blue) }
+            com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Link) }
             p.weeks?.takeIf { !isCurrent }?.let { w ->
                 val finish = java.time.LocalDate.now().plusWeeks(w.toLong())
                 val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale(com.repwise.app.engine.I18n.lang))

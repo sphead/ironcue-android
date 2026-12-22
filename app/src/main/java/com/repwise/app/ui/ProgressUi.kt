@@ -51,7 +51,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -133,7 +132,7 @@ fun StreakCard(s: Streak) {
 fun LockedCard(title: String, blurb: String, onUnlock: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onUnlock)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Lock, contentDescription = null, tint = Brand.Blue)
+            Icon(Icons.Filled.Lock, contentDescription = null, tint = Brand.Link)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, style = MaterialTheme.typography.titleMedium)
@@ -420,7 +419,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
             if (!pro && teaser != null) {
                 Surface(shape = RoundedCornerShape(12.dp), color = Brand.BlueSoft) {
                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null, tint = Brand.Blue)
+                        Icon(Icons.Filled.Lock, contentDescription = null, tint = Brand.Link)
                         Text(teaser, style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
                     }
                 }

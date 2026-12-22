@@ -176,16 +176,20 @@ object WorkoutPrefs {
 object Focus {
     private val d get() = WorkoutPrefs.alwaysDark || ThemePrefs.isDark
     val isDark get() = d
-    val Bg get() = if (d) Color(0xFF0E0F11) else Color(0xFFF6F7F9)
-    val Card get() = if (d) Color(0xFF17191C) else Color(0xFFFFFFFF)
-    val Control get() = if (d) Color(0xFF24272C) else Color(0xFFEEF0F3)
-    val Track get() = if (d) Color(0xFF2A2D33) else Color(0xFFE2E5EA)
-    val Border get() = if (d) Color(0xFF33363D) else Color(0xFFD7DAE0)
+    val Bg get() = if (d) Color(0xFF111216) else Color(0xFFF6F5F7)
+    val Card get() = if (d) Color(0xFF1B1C21) else Color(0xFFFFFFFF)
+    val Control get() = if (d) Color(0xFF2B2C33) else Color(0xFFEEF0F3)
+    val Track get() = if (d) Color(0xFF2B2C33) else Color(0xFFE2E5EA)
+    val Border get() = if (d) Color(0xFF2E2F37) else Color(0xFFD7DAE0)
     val Text get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111318)
     val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF5B616B)
     /** Dark: the accent's bright workout shade with dark text on it. Light: the main accent with white text. */
     val Accent get() = Color(if (d) AccentPrefs.current.focus else AccentPrefs.current.main)
     val OnAccent get() = if (d) Color(0xFF0E0F11) else Color(0xFFFFFFFF)
+    /** Buttons and progress: the accent itself with white text, in both looks. */
+    val Fill get() = Color(AccentPrefs.current.main)
+    val OnFill get() = Color.White
+    val Soft get() = Fill.copy(alpha = if (d) 0.28f else 0.12f)
     val Done get() = if (d) Color(0xFF4ADE80) else Color(0xFF16A34A)
     val Warn get() = if (d) Color(0xFFFDE68A) else Color(0xFFB45309)
 }

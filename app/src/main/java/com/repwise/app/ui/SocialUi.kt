@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.TopAppBarDefaults
 import com.repwise.app.ui.theme.brandPage
 import androidx.compose.ui.graphics.graphicsLayer
@@ -92,7 +94,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -191,7 +192,7 @@ internal fun PersonAvatar(name: String, size: Int = 40, username: String? = null
 /** The checkmark next to the official Ironcue account's name (set by the server only). */
 @Composable
 private fun OfficialBadge(size: Int = 16) {
-    Icon(Icons.Filled.Verified, contentDescription = tr("Official Ironcue account"), tint = Brand.Blue, modifier = Modifier.size(size.dp))
+    Icon(Icons.Filled.Verified, contentDescription = tr("Official Ironcue account"), tint = Brand.Link, modifier = Modifier.size(size.dp))
 }
 
 /** A display name with the checkmark when it's the official account. */
@@ -374,7 +375,7 @@ private fun CommunityHome(
                             NameLine(p.displayName, p.official, MaterialTheme.typography.titleMedium, bold = true)
                             Text("@${p.username}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                             p.founder?.let { FounderBadge(it) }
-                            Text(tr("My profile"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
+                            Text(tr("My profile"), style = MaterialTheme.typography.labelLarge, color = Brand.Link)
                         }
                         IconButton(onClick = onEditProfile) { Icon(Icons.Filled.Edit, contentDescription = tr("Edit profile"), tint = Brand.Muted) }
                     }
@@ -448,7 +449,7 @@ private fun CommunityHome(
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OfficialBadge(14)
-                            Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                            Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
                         }
                         Text(t.tip?.let { com.repwise.app.engine.OfficialTips.text(it) } ?: tr("Update Ironcue to see this tip."), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Text(com.repwise.app.engine.OfficialTips.disclaimer, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -676,11 +677,11 @@ private fun StoryPostCard(
                     }
                 }
             }
-            if (pinned) Text(tr("PINNED"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+            if (pinned) Text(tr("PINNED"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
             when (p.kind) {
                 "text" -> Text(p.text.orEmpty(), style = MaterialTheme.typography.bodyLarge)
                 "tip" -> {
-                    Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                    Text(tr("TIP OF THE WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
                     Text(
                         p.tip?.let { com.repwise.app.engine.OfficialTips.text(it) } ?: tr("Update Ironcue to see this tip."),
                         style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
@@ -719,7 +720,7 @@ private fun StoryPostCard(
             if (!preview && p.kind == "workout") ReactionRow(p, vm, doubleTaps, onComments = { if (onOpen != null) onOpen() else comments = true }, onChanged = onChanged)
             if (comments) CommentsSheet(vm, p, onDismiss = { comments = false; onChanged() })
             if (onOpen != null && !preview && p.kind == "workout") {
-                TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(tr("See the whole workout"), color = Brand.Blue) }
+                TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 0.dp)) { Text(tr("See the whole workout"), color = Brand.Link) }
             }
         }
     }
@@ -835,7 +836,7 @@ private fun PostBadges(keys: List<String>) {
             }
         }
         if (defs.size > 2) Surface(onClick = { all = true }, shape = RoundedCornerShape(50), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-            Text("+${defs.size - 2}", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontWeight = FontWeight.ExtraBold, color = Brand.Blue)
+            Text("+${defs.size - 2}", Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontWeight = FontWeight.ExtraBold, color = Brand.Link)
         }
     }
     open?.let { d ->
@@ -1559,7 +1560,7 @@ private fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = t
 @Composable
 internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms: () -> Unit, onGoToWorkout: () -> Unit, onDismiss: () -> Unit,
     /** Embedded = your own profile as the You tab: no dialog and no top bar (the tab has its own). */
-    embedded: Boolean = false, onEdit: (() -> Unit)? = null) {
+    embedded: Boolean = false, onEdit: (() -> Unit)? = null, onBadges: (() -> Unit)? = null) {
     var grid by remember { mutableStateOf(true) }
     var page by remember { mutableStateOf<IroncueApi.UserPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -1588,7 +1589,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                 // Your own posts only: the average of the last 30 days, drawn faintly behind each workout's chart.
                 val avg30 = if (p.mine && embedded) ownAverage(p.posts) else null
                 LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    p.founder?.let { n -> item(key = "founder") { FounderBadge(n) } }
+                    if (!p.mine) p.founder?.let { n -> item(key = "founder") { FounderBadge(n) } }
                     if (p.official) item {
                         // The official account's banner.
                         Surface(shape = RoundedCornerShape(16.dp), color = Brand.Blue) {
@@ -1603,7 +1604,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                     }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            if (p.mine) LifterCard(p, programName(p.programId)) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Avatar(p.displayName, 64, p.username)
                                 Column {
                                     NameLine(p.displayName, p.official, MaterialTheme.typography.titleLarge, bold = true)
@@ -1619,12 +1620,19 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                                     "${p.posts.size}" to tr("Posts"),
                                 ).forEach { (v, l) ->
                                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(v, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                                        Text(v, style = com.repwise.app.ui.theme.numberStyle(34))
                                         Text(l, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                                     }
                                 }
                             }
-                            if (p.mine && onEdit != null) OutlinedButton(onClick = onEdit, Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(tr("Edit profile")) }
+                            if (p.mine && onEdit != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                val ctx = androidx.compose.ui.platform.LocalContext.current
+                                val quiet = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Brand.Line, contentColor = Brand.Ink)
+                                Button(onClick = onEdit, Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp), colors = quiet) { Text(tr("Edit profile"), fontWeight = FontWeight.Bold, maxLines = 1) }
+                                Button(onClick = { ShareCards.shareLifter(ctx, p.displayName, p.username, p.level ?: 1, programName(p.programId), p.topLifts.map { tr(it.name) to "${Units.w(it.kg)} × ${it.reps}" }) },
+                                    Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(16.dp), colors = quiet) { Text(tr("Share card"), fontWeight = FontWeight.Bold, maxLines = 1) }
+                            }
+                            if (p.mine && onBadges != null) BadgeShelf(vm, onBadges)
                             if (!p.mine) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (p.isFollowing) OutlinedButton(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, false) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Following")) }
                                 else Button(onClick = { scope.launch { vm.withAccount { IroncueApi.follow(it, username, true) }; reload++ } }, Modifier.weight(1f)) { Text(tr("Follow")) }
@@ -1638,7 +1646,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                             if (comparing) CompareDialog(vm, username) { comparing = false }
                         }
                     }
-                    if (p.topLifts.isNotEmpty()) item(key = "toplifts") {
+                    if (!p.mine && p.topLifts.isNotEmpty()) item(key = "toplifts") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(tr("TOP LIFTS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1666,10 +1674,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                         }
                     }
                     item(key = "gridswitch") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = grid, onClick = { grid = true }, label = { Text(tr("Grid")) })
-                            FilterChip(selected = !grid, onClick = { grid = false }, label = { Text(tr("List")) })
-                        }
+                        Segments(listOf(true to tr("Grid"), false to tr("List")), grid) { grid = it }
                     }
                     if (grid) {
                         // Profile grid (approved Dec 14): one tile per workout; tap to open it.
@@ -2147,7 +2152,7 @@ private fun OfficialToolsCard(vm: MainViewModel, onPosted: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Campaign, null, tint = Brand.Blue, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Filled.Campaign, null, tint = Brand.Link, modifier = Modifier.size(22.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2228,7 +2233,7 @@ private fun UpcomingTipsDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 t.upcoming.forEachIndexed { i, u ->
                     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (i == 0) tr("Next: tip {0}", u.tip) else tr("Tip {0}", u.tip), style = MaterialTheme.typography.labelMedium, color = Brand.Blue)
+                            Text(if (i == 0) tr("Next: tip {0}", u.tip) else tr("Tip {0}", u.tip), style = MaterialTheme.typography.labelMedium, color = Brand.Link)
                             Text(com.repwise.app.engine.OfficialTips.text(u.tip) ?: u.english, style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = { toggle(u.tip, true) }) { Text(tr("Skip")) }
@@ -2420,5 +2425,49 @@ private fun OwnSpider(w: IroncueApi.FeedItem, avg: List<Float>) {
             size = 170.dp, description = w.muscles.joinToString { (k, n) -> "${muscleLabel(k)} $n" },
         )
         Text(w.muscles.take(3).joinToString(" · ") { (k, n) -> "${muscleLabel(k)} $n" }, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+    }
+}
+
+/** Your lifter card: level, name, program. Tap it to see your top lifts on the back. */
+@Composable
+private fun LifterCard(p: IroncueApi.UserPage, program: String?) {
+    var back by rememberSaveable { mutableStateOf(false) }
+    val off = motionOff()
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (back) 180f else 0f, androidx.compose.animation.core.tween(if (off) 0 else 550), label = "card")
+    val rose = Color(0xFFF3D3D9)
+    Surface(
+        onClick = { back = !back }, shape = RoundedCornerShape(26.dp), color = Color(0xFF2A0C14), border = BorderStroke(1.dp, Color(0xFF7A2436)),
+        modifier = Modifier.fillMaxWidth().height(226.dp).graphicsLayer { rotationY = turn; cameraDistance = 14 * density }.semantics(mergeDescendants = true) {},
+    ) {
+        if (turn <= 90f) Box(Modifier.fillMaxSize()) {
+            BarbellPicture("face", Modifier.align(Alignment.TopEnd).requiredSize(380.dp, 342.dp).offset(x = 100.dp, y = (-4).dp))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.22f to Color(0xFF2A0C14), 0.75f to Color(0x332A0C14))))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.4f to Color.Transparent, 0.95f to Color(0xFF2A0C14))))
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Top) {
+                Avatar(p.displayName, 52, p.username)
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${p.level ?: 1}", color = Color.White, style = com.repwise.app.ui.theme.numberStyle(54))
+                    Text(tr("Level"), color = rose, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Column(Modifier.align(Alignment.BottomStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(p.displayName, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val line = listOfNotNull(program, p.gym?.let { tr("Trains at {0}", it) }).joinToString(" · ")
+                if (line.isNotEmpty()) Text(line, color = rose, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                p.founder?.let { FounderBadge(it) }
+            }
+        } else Column(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("TOP LIFTS"), color = Color(0xFFF0637A), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            if (p.topLifts.isEmpty()) Text(tr("Turn on \"Show my top 3 on my public profile\" in Records to see your lifts here."), color = rose, style = MaterialTheme.typography.bodyMedium)
+            p.topLifts.take(3).forEach { l ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr(l.name), Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${Units.num(l.kg)} × ${l.reps}", color = Color.White, style = com.repwise.app.ui.theme.numberStyle(28))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(tr("Tap to turn back"), color = rose, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

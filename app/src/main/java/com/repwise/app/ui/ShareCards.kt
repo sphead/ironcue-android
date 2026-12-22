@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import android.graphics.RectF
+import androidx.compose.ui.graphics.asAndroidBitmap
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -81,7 +83,7 @@ object ShareCards {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; typeface = kit.heavy; textSize = 58f }
         c.drawText("Iron", 222f, 192f, p)
         val iron = p.measureText("Iron")
-        p.color = 0xFFC9DAFF.toInt()
+        p.color = 0xFFFFD5DB.toInt()
         c.drawText("cue", 222f + iron, 192f, p)
         return kit
     }
@@ -108,7 +110,7 @@ object ShareCards {
     }
 
     private fun footer(k: Kit) {
-        centered(k, "ironcue.app", H - 120f, 40f, k.heavy, 0xFFDBE6FF.toInt())
+        centered(k, "ironcue.app", H - 120f, 40f, k.heavy, 0xFFFFE3E8.toInt())
         drawShareQr(k.canvas, W - 80f - 170f, H - 80f - 170f, 170)
     }
 
@@ -119,31 +121,47 @@ object ShareCards {
         val c = k.canvas
         val cx = W / 2f
         val cy = 760f
-        // Soft halo, then the medal.
-        c.drawPath(hexPath(cx, cy, 330f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF })
-        val medal = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tierColor(b.def.tier); style = Paint.Style.FILL; strokeJoin = Paint.Join.ROUND }
-        c.drawPath(hexPath(cx, cy, 270f), medal)
-        c.drawPath(hexPath(cx, cy, 270f), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 14f; strokeJoin = Paint.Join.ROUND })
-        centered(k, b.def.medal(), cy + 70f, 210f, k.numbers, maxWidth = 380f)
-        centered(k, tr("BADGE EARNED"), 1180f, 40f, k.heavy, 0xFFC9DAFF.toInt())
+        // Soft halo, then the plate.
+        c.drawCircle(cx, cy, 340f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33FFFFFF })
+        BarbellArt.load(context, "med")?.asAndroidBitmap()?.let { m ->
+            val w = m.width / 5; val x = w * b.def.tier.coerceIn(0, 4)
+            c.drawBitmap(m, android.graphics.Rect(x, 0, x + w, m.height), RectF(cx - 330f, cy - 330f, cx + 330f, cy + 330f), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        centered(k, b.def.medal(), cy + 45f, 150f, k.numbers, maxWidth = 210f)
+        centered(k, tr("BADGE EARNED"), 1180f, 40f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, b.def.title(), 1290f, 92f, k.heavy)
-        val y = paragraph(k, b.def.description(), 1390f, 46f, 0xFFE5EDFF.toInt())
-        centered(k, dateText(b.earnedAt), y + 40f, 40f, k.regular, 0xFFC9DAFF.toInt())
+        val y = paragraph(k, b.def.description(), 1390f, 46f, 0xFFFFECEF.toInt())
+        centered(k, dateText(b.earnedAt), y + 40f, 40f, k.regular, 0xFFFFD5DB.toInt())
+        footer(k)
+        return k.bmp
+    }
+
+    /** Your lifter card, to share. */
+    fun lifter(context: Context, name: String, username: String, level: Int, program: String?, lifts: List<Pair<String, String>>): Bitmap {
+        val k = begin(context, 0xFF5A1626.toInt(), 0xFF16090D.toInt())
+        BarbellArt.load(context, "face")?.asAndroidBitmap()?.let { m ->
+            k.canvas.drawBitmap(m, null, RectF(300f, 300f, 300f + 1180f, 300f + 1180f * m.height / m.width), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 150 })
+        }
+        centered(k, tr("Level {0}", level), 560f, 64f, k.heavy, 0xFFFFD5DB.toInt())
+        centered(k, name, 740f, 130f, k.heavy)
+        centered(k, "@$username" + (program?.let { " · $it" } ?: ""), 830f, 46f, k.regular, 0xFFFFECEF.toInt())
+        var y = 1080f
+        lifts.take(3).forEach { (n, w) -> centered(k, n, y, 46f, k.regular, 0xFFFFECEF.toInt()); centered(k, w, y + 100f, 110f, k.numbers); y += 210f }
         footer(k)
         return k.bmp
     }
 
     fun record(context: Context, r: BestLift): Bitmap {
         val k = begin(context)
-        centered(k, tr("PERSONAL RECORD"), 520f, 46f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, tr("PERSONAL RECORD"), 520f, 46f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, r.name, 650f, 96f, k.heavy)
         val main = if (r.bodyweightOnly) tr("{0} reps", r.reps) else "${Units.num(r.weightKg)} ${Units.label} × ${r.reps}"
         centered(k, main, 960f, 230f, k.numbers, maxWidth = W - 120f)
         if (!r.bodyweightOnly && r.reps > 1) {
-            centered(k, tr("Estimated max {0}", Units.w(r.bestMaxKg)), 1100f, 56f, k.regular, 0xFFE5EDFF.toInt())
+            centered(k, tr("Estimated max {0}", Units.w(r.bestMaxKg)), 1100f, 56f, k.regular, 0xFFFFECEF.toInt())
         }
-        centered(k, dateText(r.at), 1220f, 40f, k.regular, 0xFFC9DAFF.toInt())
-        centered(k, tr("Planned by my coach in Ironcue"), 1500f, 44f, k.regular, 0xFFDBE6FF.toInt())
+        centered(k, dateText(r.at), 1220f, 40f, k.regular, 0xFFFFD5DB.toInt())
+        centered(k, tr("Planned by my coach in Ironcue"), 1500f, 44f, k.regular, 0xFFFFE3E8.toInt())
         footer(k)
         return k.bmp
     }
@@ -152,7 +170,7 @@ object ShareCards {
     fun week(context: Context, now: List<Float>, last: List<Float>, target: List<Float>, sets: Int): Bitmap {
         val k = begin(context)
         val c = k.canvas
-        centered(k, tr("MY WEEK"), 470f, 46f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, tr("MY WEEK"), 470f, 46f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, tr("{0} sets", sets), 590f, 110f, k.numbers)
         val cx = W / 2f; val cy = 1030f; val r = 330f
         val n = com.repwise.app.engine.Radar.axes.size
@@ -179,7 +197,7 @@ object ShareCards {
             lp.textAlign = when { kotlin.math.abs(x - cx) < 4 -> Paint.Align.CENTER; x > cx -> Paint.Align.LEFT; else -> Paint.Align.RIGHT }
             c.drawText(g.label, x, y + 14f, lp)
         }
-        centered(k, tr("White: this week · pink: last week · dashed: target"), 1530f, 38f, k.regular, 0xFFDBE6FF.toInt())
+        centered(k, tr("White: this week · pink: last week · dashed: target"), 1530f, 38f, k.regular, 0xFFFFE3E8.toInt())
         footer(k)
         return k.bmp
     }
@@ -231,11 +249,11 @@ object ShareCards {
     /** "Trained together": who you trained with live, and the workout. */
     fun together(context: Context, names: List<String>, title: String, subtitle: String): Bitmap {
         val k = begin(context)
-        centered(k, tr("TRAINED TOGETHER"), 620f, 46f, k.heavy, 0xFFC9DAFF.toInt())
+        centered(k, tr("TRAINED TOGETHER"), 620f, 46f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, (listOf(tr("Me")) + names.take(5)).joinToString(" + "), 760f, 84f, k.heavy)
         centered(k, title.take(40), 880f, 56f, k.regular)
-        centered(k, subtitle, 970f, 50f, k.numbers, 0xFFDBE6FF.toInt())
-        paragraph(k, tr("Training live with friends on Ironcue, wherever we are."), 1150f, 40f, 0xFFDBE6FF.toInt())
+        centered(k, subtitle, 970f, 50f, k.numbers, 0xFFFFE3E8.toInt())
+        paragraph(k, tr("Training live with friends on Ironcue, wherever we are."), 1150f, 40f, 0xFFFFE3E8.toInt())
         footer(k)
         return k.bmp
     }
@@ -244,5 +262,7 @@ object ShareCards {
         share(context, together(context, names, title, subtitle), "ironcue-together.png", tr("Share"))
 
     fun shareBadge(context: Context, b: EarnedBadge) = share(context, badge(context, b), "ironcue-badge.png", tr("Share badge"))
+    fun shareLifter(context: Context, name: String, username: String, level: Int, program: String?, lifts: List<Pair<String, String>>) =
+        share(context, lifter(context, name, username, level, program, lifts), "ironcue-card.png", tr("Share card"))
     fun shareRecord(context: Context, r: BestLift) = share(context, record(context, r), "ironcue-record.png", tr("Share record"))
 }

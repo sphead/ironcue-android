@@ -257,7 +257,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                             } else {
                                 (listOf(how.setup) + how.cues).forEachIndexed { i, step ->
                                     Row {
-                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Blue, modifier = Modifier.width(26.dp))
+                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Link, modifier = Modifier.width(26.dp))
                                         Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
                                     }
                                 }
@@ -390,7 +390,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Icon(androidx.compose.material.icons.Icons.Filled.Lock, contentDescription = null, tint = Brand.Muted, modifier = Modifier.size(18.dp))
                                             Text(tr("Your best for each number of reps"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                                            Text(tr("Pro"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                                            Text(tr("Pro"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
                                         }
                                     }
                                 } else if (shown.isNotEmpty()) {

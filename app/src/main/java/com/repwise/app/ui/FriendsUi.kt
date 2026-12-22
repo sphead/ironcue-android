@@ -48,7 +48,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -557,8 +556,8 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
             }
             Surface(onClick = onAdd, shape = RoundedCornerShape(16.dp), color = Brand.Page, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.width(84.dp).heightIn(min = 96.dp)) {
                 Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(28.dp))
-                    Text(tr("Add"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Brand.Link, modifier = Modifier.size(28.dp))
+                    Text(tr("Add"), style = MaterialTheme.typography.labelLarge, color = Brand.Link)
                 }
             }
         }

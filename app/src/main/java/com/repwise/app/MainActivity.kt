@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
         vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
         // The system splash is plain near-black; the animated splash (SplashOverlay) takes over at once.
-        splash.setOnExitAnimationListener { provider -> provider.remove() }
+        splash.setOnExitAnimationListener { provider -> provider.remove(); enableEdgeToEdge() }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
         com.repwise.app.ui.theme.AccentPrefs.load(this)
         com.repwise.app.ui.theme.WorkoutPrefs.load(this)

@@ -21,7 +21,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +68,7 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
                             Text(metricName(d.metric) + " · " + tr("{0} days", d.days), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                         }
                         when (d.status) {
-                            "active" -> Text(tr("{0} days left", ((d.endsAt ?: now) - now).coerceAtLeast(0) / DAY + 1), style = MaterialTheme.typography.labelMedium, color = Brand.Blue)
+                            "active" -> Text(tr("{0} days left", ((d.endsAt ?: now) - now).coerceAtLeast(0) / DAY + 1), style = MaterialTheme.typography.labelMedium, color = Brand.Link)
                             "done" -> Text(when (d.result) { "won" -> tr("You won 🏆"); "lost" -> tr("They won"); else -> tr("Tie") },
                                 fontWeight = FontWeight.Bold, color = if (d.result == "won") Brand.Up else Brand.Muted)
                         }

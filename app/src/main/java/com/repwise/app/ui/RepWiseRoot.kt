@@ -374,6 +374,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(Tab.YOU.route) {
                 YouScreen(
                     vm,
+                    onBadges = { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.BADGES) },
                     onProfile = { if (account != null) nav.navigate(ROUTE_PROFILE) else nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onSettings = { nav.navigate(ROUTE_SETTINGS) },
                 )
@@ -405,6 +406,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenBody = { nav.navigate(ROUTE_BODY) },
                         onOpenWorkout = { nav.navigate("workout/$it") },
                         onOpenAccount = { nav.switchTab(Tab.YOU.route) },
+                        onStart = { if (active != null) goToWorkout() else vm.startPlannedWorkout(goToWorkout) },
                     )
                 }
             }

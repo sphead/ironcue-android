@@ -165,7 +165,7 @@ fun WeekRadar(sets: List<LoggedSet>, muscleOf: Map<Long, Muscle>, daysPerWeek: I
         )
         RadarKey(listOf(Brand.Blue to tr("This week"), Color(0xFFF472B6) to tr("Last week"), Brand.Muted to tr("Target")))
         Text(com.repwise.app.engine.Radar.compareLine(thisWeek, lastWeek), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-        androidx.compose.material3.TextButton(onClick = {
+        com.repwise.app.ui.TextButton(onClick = {
             ShareCards.share(ctx, ShareCards.week(ctx, now0, last0, tgt, thisWeek.values.sum()), "ironcue-week.png", tr("Share my week"))
         }) { Text(tr("Share my week")) }
     }

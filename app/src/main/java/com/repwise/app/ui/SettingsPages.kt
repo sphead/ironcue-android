@@ -45,7 +45,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.MainViewModel
-import com.repwise.app.auth.IroncueApi
 import com.repwise.app.engine.Radar
 import com.repwise.app.engine.Units
 import com.repwise.app.engine.tr

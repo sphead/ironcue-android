@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.TopAppBarDefaults
@@ -278,7 +279,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
                         )
                     },
                 )
-                section == Section.COMPETE -> CompeteScreen(vm, onUser = { openUser = it }, onMonthly = { section = Section.CHALLENGES })
+                section == Section.COMPETE -> CompeteScreen(vm, onUser = { openUser = it }, onMonthly = { section = Section.CHALLENGES }, onBoards = { section = Section.BOARDS })
                 section == Section.HOME -> CommunityHome(
                     vm,
                     onSection = { section = it },
@@ -1109,15 +1110,10 @@ private fun BoardRow(rank: Int, name: String, detail: String, value: String, min
 
 // ---------------------------------------------------------------- monthly challenges
 
-private fun challengeTitle(kind: String, target: Int): String = when (kind) {
+internal fun challengeTitle(kind: String, target: Int): String = when (kind) {
     "workouts" -> tr("{0} workouts this month", target)
     "sets" -> tr("{0} sets this month", target)
     else -> tr("Set {0} records this month", target)
-}
-private fun challengeBlurb(kind: String, target: Int): String = when (kind) {
-    "workouts" -> tr("Any workout counts. Finish {0} to earn this month's badge.", target)
-    "sets" -> tr("Every completed set counts, across all your workouts.")
-    else -> tr("Any new personal record counts: heavier, more reps, or a higher estimated max.")
 }
 private fun badgeLabel(id: String): String = runCatching {
     val ym = java.time.YearMonth.parse(id.substring(0, 7))
@@ -1128,80 +1124,19 @@ private fun badgeLabel(id: String): String = runCatching {
 private fun ChallengesSection(vm: MainViewModel) {
     val data by vm.communityChallenges.collectAsStateWithLifecycle()
     val me by vm.socialProfile.collectAsStateWithLifecycle()
-    val local = remember(data) { vm.monthProgress() }
     LaunchedEffect(Unit) { vm.loadChallenges() }
-    val d = data
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "first-week") { FirstWeekCard(vm) }
-        item(key = "own") { OwnChallengesBlock(vm, canCreate = me?.public == true) }
-        if (d == null) { item { CircularProgressIndicator() }; return@LazyColumn }
-        val main = d.list.firstOrNull { it.kind == "workouts" }
-        main?.let { c ->
-            item {
-                val progress = if (c.joined) (local[c.kind] ?: c.progress) else 0
-                val daysLeft = ((c.endsAt - System.currentTimeMillis()) / 86_400_000L).coerceAtLeast(0)
-                Surface(shape = RoundedCornerShape(16.dp), color = Color(0xFF1E3A8A)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row {
-                            Text(tr("THIS MONTH'S CHALLENGE"), style = MaterialTheme.typography.labelMedium, color = Color(0xFFC3D4FF), modifier = Modifier.weight(1f))
-                            Text(tr("{0} days left", daysLeft), style = MaterialTheme.typography.labelMedium, color = Color(0xFFC3D4FF))
-                        }
-                        Text(challengeTitle(c.kind, c.target), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                        Text(challengeBlurb(c.kind, c.target), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0E7FF))
-                        Row {
-                            Text(if (c.joined) tr("{0} of {1} done", progress.coerceAtMost(c.target), c.target) else tr("Not joined yet"), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text(tr("{0} joined", c.members), color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                        if (c.joined) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                repeat(c.target) { i -> Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(6.dp)).background(if (i < progress) Color(0xFF8AB4FF) else Color(0xFF2E3D66))) }
-                            }
-                        }
-                        if (c.following > 0) Text(if (c.following == 1) tr("1 person you follow is in it.") else tr("{0} people you follow are in it.", c.following), style = MaterialTheme.typography.bodySmall, color = Color(0xFFE0E7FF))
-                        if (c.joined) TextButton(onClick = { vm.joinChallenge(c.id, false) }) { Text(tr("Leave"), color = Color(0xFFC3D4FF)) }
-                        else Button(onClick = { vm.joinChallenge(c.id, true) }, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Join")) }
-                    }
-                }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FirstWeekCard(vm)
+        OwnChallengesBlock(vm, canCreate = me?.public == true)
+        Label(tr("This month"))
+        MonthChallenges(vm)
+        data?.let { d ->
+            Label(tr("Your badges"))
+            RedCard {
+                if (d.badges.isEmpty()) Small(tr("Finish a challenge to earn its badge."))
+                else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { d.badges.forEach { MiniPlate(badgeLabel(it), false, 52.dp) } }
             }
-        }
-        item {
-            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tr("Also this month"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    d.list.filter { it.kind != "workouts" }.forEach { c ->
-                        val progress = if (c.joined) (local[c.kind] ?: c.progress) else 0
-                        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(challengeTitle(c.kind, c.target), style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    if (c.joined) tr("{0} of {1} · {2} joined", progress.coerceAtMost(c.target), c.target, c.members) else tr("{0} joined", c.members),
-                                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                                )
-                            }
-                            if (c.joined) OutlinedButton(onClick = { vm.joinChallenge(c.id, false) }) { Text(tr("Leave")) }
-                            else Button(onClick = { vm.joinChallenge(c.id, true) }) { Text(tr("Join")) }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("Your badges"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    if (d.badges.isEmpty()) Text(tr("Finish a challenge to earn its badge."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    else Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        d.badges.forEach { id ->
-                            Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1E3A8A)), contentAlignment = Alignment.Center) {
-                                Text(badgeLabel(id), color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Text(tr("Joining shares only your count for this month (workouts, sets or records), never your workouts."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            Small(tr("Joining shares only your count for this month (workouts, sets or records), never your workouts."))
         }
     }
 }

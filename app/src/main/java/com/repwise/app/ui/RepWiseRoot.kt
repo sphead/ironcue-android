@@ -551,6 +551,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val momentContext = androidx.compose.ui.platform.LocalContext.current
     if (celebration == null) wonBadge?.let { b -> BadgeDialog(b, onShare = { ShareCards.shareBadge(momentContext, b) }) { wonBadge = null } }
         ?: newLevel?.let { l -> LevelUpDialog(l.level, l.fraction, tr("{0} XP to level {1}", l.needed - l.into, l.level + 1), onShare = null) { newLevel = null } }
+    // The crew's week, once, from Sunday evening to Tuesday, when nothing else is on the screen.
+    if (celebration == null && wonBadge == null && newLevel == null) CrewRecapMoment(vm)
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->
         ProfileEditor(vm) {

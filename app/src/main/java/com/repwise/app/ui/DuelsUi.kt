@@ -1,5 +1,9 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -44,106 +48,83 @@ private const val DAY = 86_400_000L
 private fun metricLabel(metric: String, n: Int) = if (metric == "sets") tr("{0} sets", n) else tr("{0} workouts", n)
 internal fun metricName(metric: String) = if (metric == "sets") tr("Most sets") else tr("Most workouts")
 
-/** Duels on the Friends tab: invites to answer, running duels with the score, and results. */
+/** Your duels, a card each: the invite, the score so far, or how it ended. */
 @Composable
 fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
     val data by vm.duels.collectAsStateWithLifecycle()
+    val me by vm.socialProfile.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadDuels() }
-    val list = data?.list.orEmpty()
-    if (list.isEmpty()) return
     val now = System.currentTimeMillis()
-    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr("DUELS"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
-            list.forEach { d ->
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            TextButton(onClick = { onUser(d.username) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                                Text(tr("You vs {0}", d.displayName), fontWeight = FontWeight.Bold, color = Brand.Ink)
-                            }
-                            Text(metricName(d.metric) + " · " + tr("{0} days", d.days), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        }
-                        when (d.status) {
-                            "active" -> Text(tr("{0} days left", ((d.endsAt ?: now) - now).coerceAtLeast(0) / DAY + 1), style = MaterialTheme.typography.labelMedium, color = Brand.Link)
-                            "done" -> Text(when (d.result) { "won" -> tr("You won 🏆"); "lost" -> tr("They won"); else -> tr("Tie") },
-                                fontWeight = FontWeight.Bold, color = if (d.result == "won") Brand.Up else Brand.Muted)
-                        }
-                    }
-                    when {
-                        d.status == "pending" && d.incoming -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { vm.answerDuel(d.id, "accept") }, Modifier.weight(1f).heightIn(min = 44.dp)) { Text(tr("Accept")) }
-                            OutlinedButton(onClick = { vm.answerDuel(d.id, "decline") }, Modifier.weight(1f).heightIn(min = 44.dp)) { Text(tr("Decline")) }
-                        }
-                        d.status == "pending" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("Waiting for them to accept."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { vm.answerDuel(d.id, "cancel") }) { Text(tr("Cancel")) }
-                        }
-                        else -> {
-                            val me by vm.socialProfile.collectAsStateWithLifecycle()
-                            val them = Color(0xFF7C4DBC)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                @Composable fun side(name: String, user: String?, n: Int, label: String) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    PersonAvatar(name, 52, user)
-                                    Text("$n", style = com.repwise.app.ui.theme.numberStyle(48))
-                                    Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
-                                }
-                                side(me?.displayName ?: tr("You"), me?.username, d.mine, tr("You"))
-                                Text("VS", style = com.repwise.app.ui.theme.numberStyle(28), color = Brand.Link)
-                                side(d.displayName, d.username, d.theirs, d.displayName)
-                            }
-                            val part = if (d.mine + d.theirs == 0) 0.5f else d.mine.toFloat() / (d.mine + d.theirs)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(Modifier.weight(part.coerceIn(0.04f, 0.96f)).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Brand.Blue))
-                                Box(Modifier.weight((1 - part).coerceIn(0.04f, 0.96f)).height(9.dp).clip(RoundedCornerShape(5.dp)).background(them))
-                            }
-                        }
-                    }
-                }
+    data?.list.orEmpty().forEach { d ->
+        if (d.status == "pending") RedCard(hot = d.incoming) {
+            Label(if (d.incoming) tr("Duel invite") else tr("Duel sent"), Brand.Link)
+            PersonRow(tr("You vs {0}", d.displayName), metricName(d.metric) + " · " + tr("{0} days", d.days), d.username, size = 48.dp, onClick = { onUser(d.username) }) {
+                if (!d.incoming) TextButton(onClick = { vm.answerDuel(d.id, "cancel") }) { Text(tr("Cancel")) }
             }
+            if (d.incoming) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { BigButton(tr("Accept")) { vm.answerDuel(d.id, "accept") } }
+                Box(Modifier.weight(1f)) { BigButton(tr("Decline"), quiet = true) { vm.answerDuel(d.id, "decline") } }
+            } else Small(tr("Waiting for them to accept."))
+        } else RedCard(hot = d.status == "active") {
+            Label(if (d.status == "active") tr("Duel · {0} days left", ((d.endsAt ?: now) - now).coerceAtLeast(0) / DAY + 1) else tr("Duel"), Brand.Link)
+            Row(Modifier.fillMaxWidth().clickable { onUser(d.username) }, verticalAlignment = Alignment.CenterVertically) {
+                @Composable fun side(name: String, user: String?, n: Int, label: String) = Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    PersonAvatar(name, 52, user); Text("$n", style = com.repwise.app.ui.theme.numberStyle(48)); Small(label)
+                }
+                side(me?.displayName ?: tr("You"), me?.username, d.mine, tr("You"))
+                Text("VS", style = com.repwise.app.ui.theme.numberStyle(28), color = Brand.Link)
+                side(d.displayName, d.username, d.theirs, d.displayName)
+            }
+            val part = (if (d.mine + d.theirs == 0) 0.5f else d.mine.toFloat() / (d.mine + d.theirs)).coerceIn(0.04f, 0.96f)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(part).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Brand.Blue))
+                Box(Modifier.weight(1 - part).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Them))
+            }
+            if (d.status == "done") Text(when (d.result) { "won" -> tr("You won 🏆"); "lost" -> tr("They won"); else -> tr("Tie") }, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium,
+                color = if (d.result == "won") Brand.Up else Brand.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Small(metricName(d.metric), Modifier.fillMaxWidth(), center = true)
         }
     }
 }
 
-/** Challenges friends made: join, see the top 10, and make your own. */
+/** Goals friends made for a group: your progress, who's in it, and Join. */
 @Composable
 fun OwnChallengesBlock(vm: MainViewModel, canCreate: Boolean, showEmpty: Boolean = true) {
     val list by vm.ownChallenges.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadOwnChallenges() }
     var creating by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Friends' challenges"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (canCreate) TextButton(onClick = { creating = true }) { Text(tr("Make one")) }
-        }
-        val l = list.orEmpty()
-        if (l.isEmpty() && showEmpty) Text(tr("Make a challenge for you and your friends. People who follow you can join."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+    val l = list.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (l.isNotEmpty() || showEmpty) Label(tr("Friends' challenges"))
+        if (l.isEmpty() && showEmpty) Small(tr("Make a challenge for you and your friends. People who follow you can join."))
         l.forEach { c ->
-            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(c.title, fontWeight = FontWeight.Bold)
-                    Text(listOf(metricLabel(c.metric, c.target), tr("{0} days left", ((c.endsAt - now) / DAY + 1).coerceAtLeast(0)), tr("by {0}", c.ownerName), tr("{0} joined", c.members)).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    if (c.joined) LinearProgressIndicator(progress = { (c.progress.toFloat() / c.target).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
-                    c.top.take(5).forEachIndexed { i, e ->
-                        Row {
-                            Text("${i + 1}. ${if (e.you) tr("You") else e.displayName}", style = MaterialTheme.typography.bodySmall, fontWeight = if (e.you) FontWeight.Bold else null, modifier = Modifier.weight(1f))
-                            Text("${e.progress.coerceAtMost(c.target)}/${c.target}", style = MaterialTheme.typography.bodySmall)
-                        }
+            RedCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    IconTile(Icons.Filled.Flag)
+                    Column(Modifier.weight(1f)) {
+                        Text(c.title, style = MaterialTheme.typography.titleSmall)
+                        Small(listOf(metricLabel(c.metric, c.target), tr("{0} days left", (c.endsAt - now).coerceAtLeast(0) / DAY + 1), tr("by {0}", c.ownerName), tr("{0} joined", c.members)).joinToString(" · "))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        when {
-                            c.mine -> TextButton(onClick = { vm.deleteOwnChallenge(c.id) }) { Text(tr("Delete"), color = Brand.Down) }
-                            c.joined -> TextButton(onClick = { vm.joinOwnChallenge(c.id, false) }) { Text(tr("Leave")) }
-                            else -> Button(onClick = { vm.joinOwnChallenge(c.id, true) }, Modifier.heightIn(min = 44.dp)) { Text(tr("Join")) }
-                        }
+                    if (!c.mine && !c.joined) Button(onClick = { vm.joinOwnChallenge(c.id, true) }) { Text(tr("Join")) }
+                }
+                if (c.joined) Meter((c.progress.toFloat() / c.target.coerceAtLeast(1)).coerceIn(0f, 1f))
+                c.top.take(5).forEachIndexed { i, e ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${i + 1}", Modifier.width(24.dp), style = com.repwise.app.ui.theme.numberStyle(22), color = if (e.you) Brand.Link else Brand.Muted)
+                        Text(if (e.you) tr("You") else e.displayName, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Small("${e.progress.coerceAtMost(c.target)}/${c.target}")
                     }
                 }
+                if (c.mine || c.joined) LineButton(if (c.mine) tr("Delete") else tr("Leave")) { if (c.mine) deleting = c.id else vm.joinOwnChallenge(c.id, false) }
             }
         }
+        if (canCreate) BigButton(tr("Make a challenge"), quiet = true) { creating = true }
     }
     if (creating) ChallengeMakerDialog(vm, group = true) { creating = false }
+    deleting?.let { id -> AlertDialog(onDismissRequest = { deleting = null }, title = { Text(tr("Delete this challenge?")) },
+        confirmButton = { TextButton(onClick = { deleting = null; vm.deleteOwnChallenge(id) }) { Text(tr("Delete"), color = Brand.Down) } }, dismissButton = { TextButton(onClick = { deleting = null }) { Text(tr("Cancel")) } }) }
 }
 
 /** Streaks among people you follow (weeks in a row on goal), from the boards. */

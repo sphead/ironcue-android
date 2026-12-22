@@ -138,6 +138,9 @@ object IroncueApi {
     suspend fun joinCrew(token: String, code: String): Result<Crew> =
         call("POST", "/v1/crew/join", token, JSONObject().put("code", code)) { body -> crewOf(body.getJSONObject("crew")) }
 
+    /** Cheers the whole crew (once a day; the server decides). */
+    suspend fun cheerCrew(token: String): Result<Unit> = call("POST", "/v1/crew/cheer", token, JSONObject()) { }
+
     suspend fun leaveCrew(token: String): Result<Unit> = call("POST", "/v1/crew/leave", token, JSONObject()) { }
 
     /** Owner only. */

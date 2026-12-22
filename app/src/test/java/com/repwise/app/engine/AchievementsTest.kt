@@ -66,6 +66,32 @@ class AchievementsTest {
         assertTrue("workouts-1" !in new)
     }
 
+    @Test fun badgesFromFacts() {
+        var f = BadgeFacts()
+        repeat(4) { f = f.plus(BadgeKind.GOOD_SPORT, start, "duel-$it") }
+        f = f.plus(BadgeKind.GOOD_SPORT, start + 1, "duel-0")   // the same duel counts once
+        assertEquals(4, f.count(BadgeKind.GOOD_SPORT))
+        val before = Achievements.compute(workout(1, start, 60.0), infos, 3, lbs = false, facts = f, offsetMs = utc)
+        assertTrue(before.earned.none { it.def.kind == BadgeKind.GOOD_SPORT })
+        assertEquals(4.0, before.next.first { it.def.kind == BadgeKind.GOOD_SPORT }.current, 0.0)
+        f = f.plus(BadgeKind.GOOD_SPORT, start + day, "duel-9").atLeast(BadgeKind.CREW_GOAL, 4, start).atLeast(BadgeKind.CREW_GOAL, 1, start + day)
+        val after = Achievements.compute(workout(1, start, 60.0), infos, 3, lbs = false, facts = f, offsetMs = utc)
+        assertEquals(start + day, after.earned.first { it.def.kind == BadgeKind.GOOD_SPORT }.earnedAt)
+        assertEquals(4, f.count(BadgeKind.CREW_GOAL))
+        assertEquals(f, BadgeFacts.decode(f.encode()))
+        assertEquals(BadgeFacts(), BadgeFacts.decode("streak=9@1;good_sport=-1@0;x|<b>:1"))
+        assertEquals(BadgeFacts(), BadgeFacts.decode(null))
+    }
+
+    @Test fun balancedNeedsEveryGroupFor30Days() {
+        val all = listOf(Muscle.CHEST, Muscle.BACK, Muscle.SHOULDERS, Muscle.BICEPS, Muscle.QUADS, Muscle.CORE).mapIndexed { i, m -> 10L + i to ExerciseInfo(10L + i, "E$i", m, EquipType.MACHINE, true, 2.5) }.toMap()
+        fun day12(ids: Collection<Long>) = (0L until 12L).flatMap { w -> ids.flatMap { e -> List(6) { LoggedSet(e, w + 1, 20.0, 8, 2, start + w * 2 * day) } } }
+        fun has(s: List<LoggedSet>) = Achievements.compute(s, all, 3, lbs = false, offsetMs = utc).earned.any { it.def.kind == BadgeKind.BALANCED }
+        assertTrue(has(day12(all.keys)))
+        assertTrue(!has(day12(all.keys.filter { it != 14L })))   // never legs
+        assertTrue(!has(day12(all.keys).filter { it.workoutId <= 7 }))   // only 7 workouts
+    }
+
     @Test fun poundPlateClubUses45s() {
         assertEquals(135.0, Achievements.plateClubKg(1, lbs = true) * Units.LB_PER_KG, 1e-6)
         assertEquals(225.0, Achievements.plateClubKg(2, lbs = true) * Units.LB_PER_KG, 1e-6)

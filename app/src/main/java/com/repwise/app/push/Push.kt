@@ -104,6 +104,8 @@ object Push {
             "reply" -> tr("{0} also commented", name) to tr("Tap to see the conversation.")
             "reaction" -> tr("{0} reacted to your workout", name) to tr("Tap to see it.")
             "follow" -> tr("{0} started following you", name) to tr("Tap to see their profile.")
+            "live_invite" -> tr("{0} invited you to train", name) to tr("Tap to join their workout.")
+            "crew_cheer" -> tr("{0} cheered your crew", name) to tr("See how your week went together.")
             "announce" -> tr("Ironcue") to tr("There is news. Tap to read it.")
             else -> return
         }

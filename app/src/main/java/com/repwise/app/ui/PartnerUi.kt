@@ -309,6 +309,8 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
     // The crew page has two sub-pages: Manage crew and Plan together.
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("main") }
     val fs by vm.friendsState.collectAsStateWithLifecycle()
+    var together by remember { mutableStateOf(false) }
+    if (together) TrainTogetherScreen(vm, fs.friends.filter { it.crew }.map { it.id }.toSet(), onDismiss = { together = false }, onStarted = onGoToWorkout)
     androidx.activity.compose.BackHandler(enabled = page != "main") { page = "main" }
     ps.crew?.takeIf { ps.justJoined }?.let { c ->
         CrewWelcomeDialog(
@@ -377,6 +379,7 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                         }
                         val mine by vm.programView.collectAsStateWithLifecycle()
                         CrewHeroCard(crew, ps.myId, ps.feed, next = mine?.progress?.day?.title, onStreak = { vm.noteCrewWeeks(it) })
+                        if (live == null) BigButton(tr("Train together")) { together = true }
                         CrewPlanRow(crew, mine) { page = "plan" }
                         LeaderboardCard(vm, crew, ps.myId, ps.scores)
                         if (crew.sync != null && crew.program == null) SyncCard(vm, crew, ps.myId, ps.busy)

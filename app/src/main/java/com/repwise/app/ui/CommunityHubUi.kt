@@ -1,5 +1,7 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.rememberScrollState
@@ -55,54 +57,63 @@ private val Gold = Color(0xFFF5B83D)
 private val GoldBg = Color(0xFF2A2312)
 private val Live = Color(0xFF4ADE80)
 
-/**
- * Compete: every way to compete in one place. Your crew's Fair fight (against your own past), duels and friends'
- * challenges, this month's community challenges, and "Challenge someone".
- */
+/** Compete: your duels, "Challenge someone", this month's challenges, friends' challenges, the crew's Fair fight and Boards. */
 @Composable
-fun CompeteScreen(vm: MainViewModel, onUser: (String) -> Unit, onMonthly: () -> Unit) {
+fun CompeteScreen(vm: MainViewModel, onUser: (String) -> Unit, onMonthly: () -> Unit, onBoards: () -> Unit) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val duels by vm.duels.collectAsStateWithLifecycle()
-    val own by vm.ownChallenges.collectAsStateWithLifecycle()
     val me by vm.socialProfile.collectAsStateWithLifecycle()
     var making by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.loadDuels(); vm.loadOwnChallenges() }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text(tr("Every way to compete, in one place."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted) }
-        ps.crew?.takeIf { it.members.size > 1 }?.let { c -> item(key = "fair") { LeaderboardCard(vm, c, ps.myId, ps.scores) } }
-        item { Text(tr("CHALLENGES"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold) }
-        if (duels?.list.isNullOrEmpty() && own.isNullOrEmpty()) item {
-            Text(tr("No challenges yet. Challenge a friend, or make a goal for a group."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-        }
-        if (!duels?.list.isNullOrEmpty()) item(key = "duels") { DuelsCard(vm, onUser) }
-        item(key = "own") { OwnChallengesBlock(vm, canCreate = false, showEmpty = false) }
-        item(key = "make") {
-            Surface(onClick = { making = true }, enabled = me?.public == true, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                Box(contentAlignment = Alignment.Center) { Text("+ " + tr("Challenge someone"), color = if (me?.public == true) Brand.Blue else Brand.Muted, fontWeight = FontWeight.Bold) }
-            }
-            if (me?.public != true) Text(tr("Turn on your public profile to challenge people."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(top = 6.dp))
-        }
-        item { Text(tr("THIS MONTH"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, fontWeight = FontWeight.Bold) }
-        item {
-            HubCard(onClick = onMonthly) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Community challenges"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        Text(tr("Monthly goals everyone can join"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    }
-                    Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
+    LaunchedEffect(Unit) { vm.loadDuels(); vm.loadOwnChallenges(); vm.loadChallenges() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (duels?.list.isNullOrEmpty()) NoteCard(Icons.Filled.EmojiEvents, tr("No duels yet"), tr("Challenge a friend, or make a goal for a group."))
+        else DuelsCard(vm, onUser)
+        BigButton(tr("Challenge someone"), enabled = me?.public == true) { making = true }
+        if (me?.public != true) Small(tr("Turn on your public profile to challenge people."))
+        Label(tr("This month"))
+        MonthChallenges(vm)
+        OwnChallengesBlock(vm, canCreate = false, showEmpty = false)
+        ps.crew?.takeIf { it.members.size > 1 }?.let { c -> LeaderboardCard(vm, c, ps.myId, ps.scores) }
+        Rows(
+            { CardRow(Icons.Filled.Leaderboard, tr("Boards"), tr("See where you rank"), onBoards) },
+            { CardRow(Icons.Filled.MilitaryTech, tr("Challenge badges"), tr("The ones you earned"), onMonthly) },
+        )
     }
     if (making) ChallengeMakerDialog(vm) { making = false }
 }
 
+/** This month's challenges for everyone: the workouts one with a bar, the others in a list. */
 @Composable
-private fun HubCard(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val inner = @Composable { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
-    if (onClick != null) Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) { inner() }
-    else Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) { inner() }
+internal fun MonthChallenges(vm: MainViewModel) {
+    val data by vm.communityChallenges.collectAsStateWithLifecycle()
+    val local = remember(data) { vm.monthProgress() }
+    val d = data ?: return Skeleton(1)
+    fun left(end: Long) = (end - System.currentTimeMillis()).coerceAtLeast(0) / 86_400_000L + 1
+    val month = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.getDefault()).replaceFirstChar { it.uppercase() }
+    d.list.firstOrNull { it.kind == "workouts" }?.let { c ->
+        val n = if (c.joined) (local[c.kind] ?: c.progress).coerceAtMost(c.target) else 0
+        RedCard {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconTile(Icons.Filled.EmojiEvents)
+                Column(Modifier.weight(1f)) {
+                    Text(tr("{0} challenge", month), style = MaterialTheme.typography.titleSmall)
+                    Small((if (c.joined) tr("{0} of {1} workouts", n, c.target) else challengeTitle(c.kind, c.target)) + " · " + tr("{0} days left", left(c.endsAt)))
+                }
+                if (!c.joined) Button(onClick = { vm.joinChallenge(c.id, true) }) { Text(tr("Join")) }
+            }
+            if (c.joined) Meter(n / c.target.coerceAtLeast(1).toFloat())
+            if (c.following > 0) Small(if (c.following == 1) tr("1 person you follow is in it.") else tr("{0} people you follow are in it.", c.following))
+            if (c.joined) LineButton(tr("Leave")) { vm.joinChallenge(c.id, false) }
+        }
+    }
+    val rest = d.list.filter { it.kind != "workouts" }
+    if (rest.isNotEmpty()) Rows(*rest.map { c -> @Composable {
+        val n = if (c.joined) (local[c.kind] ?: c.progress).coerceAtMost(c.target) else 0
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconTile(if (c.kind == "sets") Icons.Filled.Flag else Icons.Filled.MilitaryTech)
+            Column(Modifier.weight(1f)) { Text(challengeTitle(c.kind, c.target), style = MaterialTheme.typography.titleSmall); Small(if (c.joined) tr("{0} of {1} · {2} joined", n, c.target, c.members) else tr("Not joined yet")) }
+            if (c.joined) OutlinedButton(onClick = { vm.joinChallenge(c.id, false) }) { Text(tr("Leave")) } else Button(onClick = { vm.joinChallenge(c.id, true) }) { Text(tr("Join")) }
+        }
+    } }.toTypedArray())
 }
 

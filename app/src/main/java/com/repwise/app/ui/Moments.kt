@@ -1,5 +1,15 @@
 package com.repwise.app.ui
 
+import com.repwise.app.engine.CrewWeekRecap
+import com.repwise.app.engine.CrewRecap
+import com.repwise.app.auth.IroncueApi
+import com.repwise.app.MainViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -87,7 +97,14 @@ fun BadgeDialog(b: EarnedBadge, onShare: () -> Unit, earned: Set<String> = empty
                 if (next != null) Small(tr("Next: {0}", next.title()))
             }
         },
-    ) { BigButton(tr("Share"), onClick = onShare); LineButton(tr("Close"), onClick = onDismiss) }
+        ) {
+        val context = LocalContext.current
+        TrophyBar.load(context)
+        val on = TrophyBar.chosen(b.def.id)
+        BigButton(tr("Share"), onClick = onShare)
+        BigButton(if (on) tr("On your trophy bar") else tr("Put it on my trophy bar"), enabled = !on, quiet = true) { TrophyBar.put(context, b.def.id) }
+        LineButton(tr("Close"), onClick = onDismiss)
+    }
 }
 
 /** A new level: the plate with your number and the ring to the next one. */
@@ -97,3 +114,64 @@ fun LevelUpDialog(level: Int, part: Float, sub: String, onShare: (() -> Unit)?, 
         if (onShare != null) BigButton(tr("Share"), onClick = onShare)
         BigButton(tr("Continue"), quiet = onShare != null, onClick = onDismiss)
     }
+
+/** Shows the crew's finished week once, when it's time (see [com.repwise.app.engine.CrewRecap]) and no workout is open. */
+@Composable
+fun CrewRecapMoment(vm: MainViewModel) {
+    val context = LocalContext.current
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val crew = ps.crew ?: return
+    val prefs = remember { context.getSharedPreferences("crew_recap", android.content.Context.MODE_PRIVATE) }
+    var seen by remember { mutableStateOf(prefs.getString("week", null)) }
+    val monday = CrewRecap.week(System.currentTimeMillis()) ?: return
+    if (active != null || seen == monday.toString()) return
+    val recap = remember(ps.feed, crew, monday) {
+        CrewRecap.make(ps.feed.map { CrewRecap.Session(it.userId, it.startedAt, it.records.firstOrNull()) }, crewOrder(crew, ps.myId).map { CrewRecap.Member(it.id, it.target) }, crew.weeklyGoal, monday, crew.createdAt)
+    } ?: return
+    CrewRecapDialog(vm, crew, ps.myId, recap) { prefs.edit().putString("week", monday.toString()).apply(); seen = monday.toString() }
+}
+
+/** "Full bar!": the crew's bar, how everyone did, weeks in a row, and a cheer for everyone. */
+@Composable
+private fun CrewRecapDialog(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, r: CrewWeekRecap, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sent by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.noteCrewWeeks(r.streakWeeks) }
+    val together = tr("{0} workouts together", r.total)
+    FullPage(tr("Your crew's week"), onDismiss, actions = {
+        IconButton(onClick = {
+            val text = tr("Our crew did {0} workouts together this week.", r.total) + " " + tr("Tracked with Ironcue · ironcue.app")
+            runCatching { context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) }
+        }) { Icon(Icons.Filled.Share, tr("Share")) }
+    }, bottom = {
+        BigButton(if (sent) tr("Cheer sent") else tr("Send a cheer to everyone"), enabled = !sent) {
+            sent = true
+            scope.launch { if (vm.withAccount { IroncueApi.cheerCrew(it) } !is IroncueApi.Result.Ok) sent = false }
+        }
+        BigButton(tr("Same goal next week"), quiet = true, onClick = onDismiss)
+    }) {
+        BarbellPicture("crew", Modifier.fillMaxWidth().height(190.dp))
+        BigTitle(if (r.full) tr("Full bar!") else if (r.reached) tr("Goal reached!") else tr("Your week together"),
+            if (r.full) tr("Everyone hit their goal.") + " " + together + "." else tr("{0} of {1} workouts together", r.total, r.goal))
+        Rows(*r.rows.mapIndexed { i, row -> @Composable {
+            val m = crew.members.firstOrNull { it.id == row.id }
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CrewAvatar(m?.name ?: "?", crewColor(i), 44)
+                Column(Modifier.weight(1f)) {
+                    Text(if (row.id == myId) tr("You") else firstName(m?.name ?: ""), style = MaterialTheme.typography.titleSmall)
+                    Small(when {
+                        row.record != null -> tr("{0} record", tr(row.record))
+                        m?.back == true && row.id != myId -> tr("Back after a break")
+                        row.done == 1 -> tr("1 workout")
+                        else -> tr("{0} workouts", row.done)
+                    })
+                }
+                if (row.hit) MiniPlate("${row.done}", gold = row.record != null) else Small("${row.done}")
+            }
+        } }.toTypedArray())
+        if (r.streakWeeks > 0) NoteCard(Icons.Filled.Flag, if (r.streakWeeks == 1) tr("1 week on goal") else tr("{0} weeks in a row on goal", r.streakWeeks),
+            if (r.streakWeeks < 4) tr("4 in a row earns the crew badge.") else null)
+    }
+}

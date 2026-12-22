@@ -38,6 +38,17 @@ def down(): sh("input swipe 540 1700 540 700 350")
 def back(): sh("input keyevent 4"); time.sleep(1)
 
 
+def reset():
+    """A clean start from Home, whatever page or sheet was open."""
+    sh(f"am force-stop {PKG}"); start(); time.sleep(7)
+
+
+def page(name, more=0, wait=2):
+    """A page and what's further down."""
+    shot(name, wait)
+    for i in range(more): down(); shot(f"{name}-{i + 2}")
+
+
 def start(): sh(f"monkey -p {PKG} -c android.intent.category.LAUNCHER 1")
 
 
@@ -47,9 +58,11 @@ sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 start()
 for i in range(4): shot("splash", 0.25)
 shot("signin", 6)
-tap("Continue without an account"); shot("consent")
+tap("Continue with Google"); shot("consent", 3)
 tap("I've read the health", exact=False); tap("Agree and continue", scroll=2)
 shot("setup1"); tap("Build muscle"); shot("setup1-picked"); tap("Continue")
 tap("At a gym"); shot("setup2"); tap("Continue"); tap("Some experience"); tap("No", scroll=2); shot("setup3"); tap("See my first workout")
-shot("home-first", 4)
+shot("after-setup", 4)
+tap("Not now"); tap("Maybe later")
+shot("home-first", 2)
 exec(open(os.path.join(os.path.dirname(__file__), "tour.py")).read())

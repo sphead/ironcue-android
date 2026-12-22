@@ -59,6 +59,7 @@ private const val WORD_IN = 1.7f
 private const val WORD_OUT = 2.3f
 private const val OPEN = 2.35f
 private const val END = 2.85f
+private const val LOGO = 0.5f          // the finished logo is this much smaller than the barbell picture
 
 /**
  * Splash (approved Dec 21): the plates slide onto the barbell, it turns to face you and melts into the logo, the name
@@ -127,7 +128,7 @@ fun SplashOverlay(onDone: () -> Unit) {
     val word = remember {
         measurer.measure(
             buildAnnotatedString { append("Iron"); withStyle(SpanStyle(color = SplashRose)) { append("cue") } },
-            TextStyle(fontFamily = com.repwise.app.ui.theme.Jakarta, color = Color.White, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.2).sp),
+            TextStyle(fontFamily = com.repwise.app.ui.theme.Jakarta, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp),
         )
     }
     Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
@@ -144,7 +145,9 @@ fun SplashOverlay(onDone: () -> Unit) {
         drawPath(bg, SplashBlack, alpha = a)
         // The barbell, then the logo (which grows and clears as the app opens through it).
         val fa = a * (1f - seg(open, .1f, .55f))
-        val side = min(size.width, size.height) * (1f + 3f * open)
+        // Full size while the bar is seen from the side (it runs off both edges); half size once it faces you.
+        val shrink = seg(t, 1f, 1.6f).let { it * it * (3 - 2 * it) }
+        val side = min(size.width, size.height) * (1f - LOGO * shrink + 3f * open)
         frame?.takeIf { fa > 0f }?.let { img ->
             clipPath(hole, ClipOp.Difference) {
                 drawImage(
@@ -155,7 +158,7 @@ fun SplashOverlay(onDone: () -> Unit) {
         }
         val rise = 1f - (1f - seg(t, WORD_IN, WORD_IN + .35f)).pow(3)
         val wa = a * rise * (1f - seg(t, WORD_OUT, WORD_OUT + .15f))
-        if (wa > 0f) drawText(word, topLeft = Offset(c.x - word.size.width / 2, c.y + min(size.width, size.height) * .42f + 14.dp.toPx() * (1f - rise)), alpha = wa)
+        if (wa > 0f) drawText(word, topLeft = Offset(c.x - word.size.width / 2, c.y + min(size.width, size.height) * .24f + 14.dp.toPx() * (1f - rise)), alpha = wa)
     }
 }
 

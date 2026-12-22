@@ -531,6 +531,7 @@ class MainViewModel(
         backup?.reset(clearTombstones = true)
         partner?.reset()
         friends?.reset()
+        com.repwise.app.ui.Photos.clear()
         billing?.clearServerPro()
         repo.deleteAllPersonalData()
         com.repwise.app.notify.Notifier.clear(context)
@@ -616,6 +617,7 @@ class MainViewModel(
         backup?.sync()   // last backup before signing out
         com.repwise.app.push.Push.unregister(context.applicationContext, accounts?.sessionToken)
         friends?.reset()
+        com.repwise.app.ui.Photos.clear()
         accounts?.sessionToken?.let { com.repwise.app.auth.IroncueApi.signOut(it) }   // best effort
         backup?.reset()
         partner?.reset()

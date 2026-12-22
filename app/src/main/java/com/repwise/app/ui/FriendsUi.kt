@@ -445,7 +445,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                                     ) {
                                         // Live dot: pulses next to friends training right now.
                                         Box {
-                                            PersonAvatar(f.name, 40)
+                                            PersonAvatar(f.name, 40, f.username)
                                             if (f.live != null) LiveDot(11.dp, Modifier.align(Alignment.BottomEnd))
                                         }
                                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
@@ -545,7 +545,7 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
                     modifier = Modifier.width(150.dp),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PersonAvatar(f.name, 36)
+                        PersonAvatar(f.name, 36, f.username)
                         Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val st = fs.asked[live.session.id] ?: live.status
                         Text(
@@ -779,7 +779,7 @@ fun TrainTogetherScreen(vm: MainViewModel, preselect: Set<String> = emptySet(), 
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            PersonAvatar(f.name, 40)
+                            PersonAvatar(f.name, 40, f.username)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(f.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)

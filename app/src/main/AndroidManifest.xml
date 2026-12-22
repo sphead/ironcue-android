@@ -64,12 +64,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Old icon choices (the coloured icons are gone): kept so nobody who picked one loses the app from their home screen. -->
         <activity-alias
             android:name=".IconMidnight"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_midnight"
-            android:roundIcon="@mipmap/ic_launcher_midnight"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -80,8 +81,8 @@
             android:name=".IconTeal"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_teal"
-            android:roundIcon="@mipmap/ic_launcher_teal"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -92,8 +93,8 @@
             android:name=".IconPurple"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_purple"
-            android:roundIcon="@mipmap/ic_launcher_purple"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -104,8 +105,8 @@
             android:name=".IconSunset"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_sunset"
-            android:roundIcon="@mipmap/ic_launcher_sunset"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -125,6 +126,12 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/today_widget_info" />
+        </receiver>
+        <receiver android:name=".widget.PlateWidgetReceiver" android:exported="true" android:label="@string/widget_plate">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/plate_widget_info" />
         </receiver>
 
         <!-- Health Connect: privacy explanation (Android 13 and older, and Android 14+). -->

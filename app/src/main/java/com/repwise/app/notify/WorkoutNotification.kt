@@ -23,6 +23,8 @@ data class WorkoutNotice(
     /** "80 kg × 8" */
     val target: String?,
     val restEndsAt: Long?,
+    /** Sets done and planned, for the heat bar. */
+    val done: Int = 0, val total: Int = 0,
     val canLog: Boolean,
 )
 
@@ -91,6 +93,7 @@ object WorkoutNotification {
         } else {
             b.setShowWhen(false)
         }
+        if (n.total > 0) b.setProgress(n.total, n.done.coerceIn(0, n.total), false)
         if (n.canLog) b.addAction(0, tr("Log set"), action(Action.DONE))
         runCatching { NotificationManagerCompat.from(ctx).notify(ID, b.build()) }
     }

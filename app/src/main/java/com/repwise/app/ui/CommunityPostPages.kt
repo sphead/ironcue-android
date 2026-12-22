@@ -70,33 +70,13 @@ internal fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () 
     var comments by remember { mutableStateOf(startComments) }
     FullPage(tr("Post"), onDismiss) {
         StoryPostCard(p, vm, onUser = onUser, onCopy = onCopy, onChanged = { onChanged(); onDismiss() })
-        if (w.exercises.isNotEmpty()) RedCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(tr("All exercises"), style = MaterialTheme.typography.titleSmall)
-                    Small(tr("{0} exercises", w.exercises.size) + " · " + tr("{0} min · {1} sets", w.minutes, w.sets))
-                }
-                if (p.copyable && !p.mine) Button(onClick = onCopy) { Text(tr("Copy this workout")) }
-            }
-            w.exercises.forEach { e ->
-                HorizontalDivider(color = Brand.Divider)
-                Row(Modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(tr(e.name), 44.dp) }
-                    Column(Modifier.weight(1f)) {
-                        Text(tr(e.name), style = MaterialTheme.typography.titleSmall, maxLines = 2)
-                        Small(if (e.sets == 1) tr("1 set") else tr("{0} sets", e.sets))
-                    }
-                    if (e.best.isNotBlank()) Text(com.repwise.app.engine.PostUnits.best(e.best, w.unit), style = MaterialTheme.typography.titleSmall)
-                }
-            }
-        }
+        if (p.copyable && !p.mine) BigButton(tr("Copy this workout"), onClick = onCopy)
         val extra = listOfNotNull(if (!w.live) tr("Added later") else null, if (w.watch) "✓ " + tr("Tracked with watch") else null)
         if (extra.isNotEmpty()) Small(extra.joinToString(" · "))
-        PostRadarAndLifts(w, liftsToo = false)
         PostBadges(w.badges)
         if (p.canComment || p.comments > 0) {
             Label(tr("Comments · {0}", p.comments))
-            BigButton(if (p.comments > 0) tr("See the comments") else tr("Add a comment"), quiet = true) { comments = true }
+            BigButton(if (p.comments > 0) tr("See the comments") else tr("Stamp it or say something"), quiet = true) { comments = true }
         }
     }
     if (comments) CommentsSheet(vm, p, onDismiss = { comments = false; onChanged() })

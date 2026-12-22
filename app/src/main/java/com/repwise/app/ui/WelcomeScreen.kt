@@ -73,7 +73,7 @@ fun WelcomeScreen(
 private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Unit, signingIn: Boolean, modifier: Modifier) {
     var legalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
     Box(Modifier.fillMaxSize().brandPage()) {
-        BarbellPicture("low", Modifier.fillMaxWidth(1f).offset(y = 24.dp).graphicsLayer { scaleX = 1.22f; scaleY = 1.22f; translationX = -size.width * 0.02f })
+        ForgeView(com.repwise.app.engine.IronPiece.KETTLEBELL, 0, Modifier.fillMaxWidth().padding(top = 54.dp).height(300.dp))
         Box(
             Modifier.fillMaxSize().background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(0.28f to Brand.Page.copy(alpha = 0f), 0.52f to Brand.Page, 1f to Brand.Page),
@@ -84,9 +84,9 @@ private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Un
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))) {
                 androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.repwise.app.R.drawable.ic_logo_tile), contentDescription = "Ironcue", modifier = Modifier.fillMaxSize())
             }
-            Text(tr("Keep your training safe"), style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+            Text(tr("Your iron starts rough"), style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
                 color = Brand.Ink, modifier = Modifier.padding(top = 14.dp))
-            Text(tr("Sign in so you can back up your workouts and train with friends. It's optional."), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted,
+            Text(tr("Every workout shapes it. Your coach suggests each weight, and you decide what to lift. Signing in backs it up; it's optional."), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted,
                 modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
             message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) }
             androidx.compose.material3.Button(

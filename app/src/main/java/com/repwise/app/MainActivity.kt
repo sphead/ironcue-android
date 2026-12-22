@@ -46,7 +46,6 @@ class MainActivity : ComponentActivity() {
         // The system splash is plain near-black; the animated splash (SplashOverlay) takes over at once.
         splash.setOnExitAnimationListener { provider -> provider.remove(); enableEdgeToEdge() }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
-        com.repwise.app.ui.theme.AccentPrefs.load(this)
         com.repwise.app.ui.theme.WorkoutPrefs.load(this)
         com.repwise.app.engine.Plates.setup = com.repwise.app.ui.PlatePrefs.load(this)
         com.repwise.app.ui.theme.ThemePrefs.systemDark =
@@ -130,7 +129,7 @@ class MainActivity : ComponentActivity() {
         // Leaving the app: line up reminders from the latest data, and ping when a running rest ends.
         com.repwise.app.notify.Notifier.scheduleRest(this, vm.restEndsAt.value)
         com.repwise.app.notify.Notifier.refresh(this)
-        com.repwise.app.widget.WidgetData.save(this, vm.plan.value, vm.weekGoal.value, vm.activeWorkout.value != null)
+        com.repwise.app.widget.WidgetData.save(this, vm.plan.value, vm.weekGoal.value, vm.activeWorkout.value != null, vm.forgeName(), vm.lastGrooves.value)
         val ctx = applicationContext
         lifecycleScope.launch { com.repwise.app.widget.WidgetData.refresh(ctx) }
     }

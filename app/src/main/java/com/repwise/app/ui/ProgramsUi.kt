@@ -118,19 +118,18 @@ private fun goalColor(id: String): Color = when (id) {
 /** One program as a card: the body with the worked muscles coloured, its name, what it's for, days and gear. */
 @Composable
 private fun ProgramCube(vm: MainViewModel, program: TrainingProgram, active: Boolean, pro: Boolean, isNew: Boolean, onClick: () -> Unit) {
-    val female by vm.bodyFemale.collectAsStateWithLifecycle()
     val badge = when { active -> tr("Active"); isNew -> tr("NEW"); program.free -> tr("Free"); pro -> null; else -> tr("Pro") }
-    RedCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick), hot = active) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            BodyThumb(remember(program.id) { vm.heatOfNames(program.days.flatMap { d -> d.slots.map { it.names.first() } }) }, female, Modifier.width(104.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(program.name, style = MaterialTheme.typography.titleMedium)
-                Small(program.line)
-                Small(com.repwise.app.engine.ProgramShelf.gearText(program))
-                badge?.let { Text(it.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (active) Brand.Link else if (isNew) Brand.Gold else if (program.free) Brand.Up else Brand.Link, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold) }
-            }
-            RowArrow()
-        }
+    TicketCard(program.name, listOfNotNull(badge, program.line, com.repwise.app.engine.ProgramShelf.gearText(program)).joinToString(" · "),
+        remember(program.id) { ProgramTicket.week(program, program.dayOptions.first()) }, com.repwise.app.engine.IronPiece.of(program.id), active, onClick)
+}
+
+/** A program's week on its ticket: a letter for each training day, spread over the week. */
+internal object ProgramTicket {
+    fun week(p: TrainingProgram, days: Int): List<String?> =
+        spread(com.repwise.app.engine.ProgramCatalog.weekDays(p, com.repwise.app.engine.ProgramCatalog.start(p, days, 0L)).map { it.day.title.take(1).uppercase() }, days)
+    fun spread(letters: List<String>, days: Int): List<String?> {
+        val slots = listOf(listOf(), listOf(0), listOf(0, 3), listOf(0, 2, 4), listOf(0, 1, 3, 4), listOf(0, 1, 2, 3, 4), listOf(0, 1, 2, 3, 4, 5), listOf(0, 1, 2, 3, 4, 5, 6))[days.coerceIn(0, 7)]
+        return List(7) { d -> slots.indexOf(d).takeIf { it >= 0 }?.let { letters.getOrNull(it) ?: "•" } }
     }
 }
 

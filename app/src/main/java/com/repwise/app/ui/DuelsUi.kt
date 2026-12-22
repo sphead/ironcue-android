@@ -76,10 +76,8 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
                 side(d.displayName, d.username, d.theirs, d.displayName)
             }
             val part = (if (d.mine + d.theirs == 0) 0.5f else d.mine.toFloat() / (d.mine + d.theirs)).coerceIn(0.04f, 0.96f)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.weight(part).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Brand.Blue))
-                Box(Modifier.weight(1 - part).height(9.dp).clip(RoundedCornerShape(5.dp)).background(Them))
-            }
+            // Whoever does more pushes the plate toward the other side.
+            DuelLane(part)
             if (d.status == "done") Text(when (d.result) { "won" -> tr("You won 🏆"); "lost" -> tr("They won"); else -> tr("Tie") }, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium,
                 color = if (d.result == "won") Brand.Up else Brand.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Small(metricName(d.metric), Modifier.fillMaxWidth(), center = true)

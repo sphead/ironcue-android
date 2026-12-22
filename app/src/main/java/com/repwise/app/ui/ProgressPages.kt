@@ -160,7 +160,12 @@ internal fun LiftsTab(vm: MainViewModel, onOpen: (String) -> Unit, onLift: (Long
                         IconTile(Icons.Filled.FitnessCenter)
                         Column(Modifier.weight(1f)) { Text(l.name, style = MaterialTheme.typography.titleLarge); Small(tr("Your fastest growing lift")) }
                     }
-                    BarbellPicture("l%02d".format(Locale.ROOT, Plates.load(m.last().kg).perSide.size.coerceIn(0, 4) * 9), Modifier.fillMaxWidth().height(150.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Units.num(m.first().kg), style = numberStyle(40), color = Brand.Muted)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.Muted)
+                        Text(Units.num(m.last().kg), style = numberStyle(76).copy(brush = IronArt.ember))
+                        Small(Units.label)
+                    }
                     Row {
                         Small(tr("{0} in {1}", Units.w(m.first().kg), monthName(m.first().month.month)), Modifier.weight(1f))
                         Text(tr("{0} now", Units.w(m.last().kg)), style = MaterialTheme.typography.titleSmall, color = Brand.Up)
@@ -197,7 +202,7 @@ internal fun LiftsTab(vm: MainViewModel, onOpen: (String) -> Unit, onLift: (Long
 
 // ---------------------------------------------------------------- History
 
-/** A month of plates: red = you trained, gold = you set a record that day. Then that month's workouts. */
+/** A month as a city: a building per workout. Then that month's workouts. */
 @Composable
 internal fun HistoryTab(vm: MainViewModel, onOpenWorkout: (Long) -> Unit) {
     val history by vm.history.collectAsStateWithLifecycle()
@@ -209,49 +214,25 @@ internal fun HistoryTab(vm: MainViewModel, onOpenWorkout: (Long) -> Unit) {
     val now = java.time.YearMonth.now()
     val firstMonth = remember(byDay) { byDay.keys.minOrNull()?.let { java.time.YearMonth.from(it) } ?: now }
     var at by rememberSaveable { mutableStateOf(0) }
-    var picked by remember { mutableStateOf<LocalDate?>(null) }
     val month = now.minusMonths(at.toLong())
     val inMonth = history.filter { java.time.YearMonth.from(day(it)) == month }.sortedByDescending { it.workout.startedAt }
-    val shown = picked?.let { byDay[it] } ?: inMonth
+    val shown = inMonth
     LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item(key = "cal") {
             RedCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { at++; picked = null }, enabled = month > firstMonth) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Previous month")) }
+                    IconButton(onClick = { at++ }, enabled = month > firstMonth) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, tr("Previous month")) }
                     Text(monthName(month.month) + (if (month.year == now.year) "" else " ${month.year}") + " · " + (if (inMonth.size == 1) tr("1 workout") else tr("{0} workouts", inMonth.size)),
                         Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
-                    IconButton(onClick = { at = maxOf(0, at - 1); picked = null }, enabled = at > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, tr("Next month")) }
+                    IconButton(onClick = { at = maxOf(0, at - 1) }, enabled = at > 0) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, tr("Next month")) }
                 }
-                Row(Modifier.fillMaxWidth()) {
-                    java.time.DayOfWeek.entries.forEach { d -> Text(d.getDisplayName(DayStyle.NARROW, loc()), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, textAlign = TextAlign.Center) }
-                }
-                val lead = month.atDay(1).dayOfWeek.value - 1
-                val today = LocalDate.now()
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (week in 0 until (lead + month.lengthOfMonth() + 6) / 7) Row(Modifier.fillMaxWidth()) {
-                        for (col in 0 until 7) {
-                            val n = week * 7 + col - lead + 1
-                            Box(Modifier.weight(1f).height(46.dp), contentAlignment = Alignment.Center) {
-                                if (n in 1..month.lengthOfMonth()) {
-                                    val date = month.atDay(n); val done = byDay[date]
-                                    if (done != null) {
-                                        val gold = done.any { (recs[it.workout.id] ?: 0) > 0 }
-                                        Box(Modifier.clip(CircleShape).clickable(onClickLabel = tr("Open")) { if (done.size == 1) onOpenWorkout(done[0].workout.id) else picked = if (picked == date) null else date }
-                                            .semantics { contentDescription = tr("{0}: trained", n) + if (gold) ", " + tr("New record") else "" }) { MiniPlate("$n", gold, 44.dp) }
-                                    } else Box(Modifier.size(40.dp).then(if (date == today) Modifier.border(2.dp, Brand.Link, CircleShape) else Modifier), contentAlignment = Alignment.Center) {
-                                        Text("$n", style = MaterialTheme.typography.bodyMedium, color = if (date > today) Brand.Muted.copy(alpha = 0.5f) else Brand.Muted)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                Small(tr("Gold = you set a record that day"), Modifier.fillMaxWidth(), center = true)
+                Skyline(inMonth.reversed().map { h -> House("${day(h).dayOfMonth}", h.volumeKg, h.setCount) })
+                Small(if (inMonth.isEmpty()) tr("Every workout adds a building. Lift more and it gets taller.") else tr("Taller is more weight. Every lit window is a set."), Modifier.fillMaxWidth(), center = true)
             }
         }
-        if (history.isEmpty()) item { EmptyState(tr("Your bar is waiting"), tr("Finished workouts will show up here.")) }
+        if (history.isEmpty()) item { EmptyState(tr("Your first building goes here"), tr("Finished workouts will show up here.")) }
         else if (shown.isEmpty()) item { Small(tr("No workouts this month."), Modifier.fillMaxWidth(), center = true) }
-        else item(key = "list$month$picked") {
+        else item(key = "list$month") {
             Rows(*shown.map { h -> @Composable {
                 val n = recs[h.workout.id] ?: 0; val date = day(h)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onOpenWorkout(h.workout.id) }.heightIn(min = 64.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {
@@ -353,6 +334,9 @@ fun ProgressRecordsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenWorkout: 
     fun value(r: BestLift) = if (r.bodyweightOnly) tr("{0} reps", r.reps) else "${Units.num(r.weightKg)} × ${r.reps}"
     Screen(tr("Records"), onBack) {
         if (best.isEmpty()) { EmptyState(tr("Your records show up here"), tr("Your best set on every exercise shows up here.")); return@Screen }
+        // Three banners: your main lifts, heaviest first.
+        val roof = remember(best, exs) { best.sortedWith(compareBy<BestLift>({ if (it.exerciseId in vm.stats.value.tracked.map { t -> t.id }) 0 else 1 }, { if (it.bodyweightOnly) 1 else 0 }, { -it.bestMaxKg })).take(3) }
+        RecordBanners(roof.map { r -> BannerInfo(r.name, if (r.bodyweightOnly) "${r.reps}" else Units.num(r.weightKg), if (r.bodyweightOnly) tr("reps") else Units.label + " × ${r.reps}", Instant.ofEpochMilli(r.at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM", loc()))) })
         newest?.let { r ->
             Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Gold.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -402,16 +386,6 @@ object TrophyBar {
 }
 
 /** A bar holding badge plates in their own metals. */
-@Composable
-fun TrophyBarPicture(tiers: List<Int>, modifier: Modifier) {
-    val ctx = LocalContext.current
-    val names = listOf("l00") + tiers.take(4).mapIndexed { i, t -> "y$i${t.coerceIn(0, 4)}" }
-    val images by produceState(emptyList<androidx.compose.ui.graphics.ImageBitmap>(), names) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { names.mapNotNull { BarbellArt.load(ctx, it) } }
-    }
-    Box(modifier, contentAlignment = Alignment.Center) { images.forEach { Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Fit, colorFilter = BarbellArt.filter) } }
-}
-
 private fun kindTitle(k: BadgeKind) = when (k) {
     BadgeKind.WORKOUTS -> tr("Workouts"); BadgeKind.STREAK -> tr("Streaks"); BadgeKind.VOLUME -> tr("Weight lifted"); BadgeKind.RECORDS -> tr("Records"); BadgeKind.PLATE_CLUB -> tr("Plate clubs")
     BadgeKind.WARMED_UP, BadgeKind.BALANCED, BadgeKind.EASY_WEEK -> tr("Training smart"); BadgeKind.GYM_PARTNER, BadgeKind.CREW_GOAL, BadgeKind.GOOD_SPORT -> tr("Together")
@@ -430,13 +404,22 @@ fun ProgressBadgesScreen(vm: MainViewModel, onBack: () -> Unit) {
     val top = t?.let { TrophyBar.of(it.earned) }.orEmpty()
     Screen(tr("Badges and level"), onBack, actions = { top.firstOrNull()?.let { b -> IconButton(onClick = { ShareCards.shareBadge(context, b) }) { Icon(Icons.Filled.Share, tr("Share")) } } }) {
         if (t == null) { Skeleton(); return@Screen }
-        TrophyBarPicture(top.map { it.def.tier }, Modifier.fillMaxWidth().height(176.dp).semantics { contentDescription = tr("Your trophy bar") + ": " + top.joinToString { it.def.title() } })
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { Text(tr("Your trophy bar"), style = MaterialTheme.typography.titleLarge); Small(if (top.isEmpty()) tr("Finish a workout to earn your first badge.") else tr("Your best badges")) }
-            Text("${xp.level}", style = numberStyle(46)); Small(" " + tr("level"))
+        val shelf by vm.shelf.collectAsStateWithLifecycle()
+        RedCard {
+            Column { Text(tr("Your badge shelf"), style = MaterialTheme.typography.titleLarge); Small(if (top.isEmpty()) tr("Finish a workout to earn your first badge.") else tr("Your best badges")) }
+            ShelfRow {
+                top.forEach { b -> Box(Modifier.weight(1f).clip(CircleShape).clickable { open = b }.semantics { contentDescription = b.def.title() }, contentAlignment = Alignment.Center) { HexMedal(b.def.medal(), b.def.tier, true, 70.dp) } }
+                if (top.isEmpty()) Spacer(Modifier.height(60.dp))
+            }
         }
-        Meter(xp.fraction)
-        Small(tr("{0} XP to level {1}", xp.needed - xp.into, xp.level + 1))
+        RedCard {
+            LevelPour(xp.level + 1, xp.fraction, size = 170.dp)
+            Small(tr("{0} XP to level {1}", xp.needed - xp.into, xp.level + 1), Modifier.fillMaxWidth(), center = true)
+        }
+        if (shelf.isNotEmpty()) RedCard {
+            Text(tr("Pieces you finished"), style = MaterialTheme.typography.titleLarge)
+            ShelfRow { shelf.takeLast(4).forEach { s -> IronImage(IronArt.forge(s.piece, com.repwise.app.engine.Forge.STAGES), Modifier.weight(1f, fill = false).size(84.dp)) } }
+        }
         if (t.next.isNotEmpty()) {
             Label(tr("Up next"))
             t.next.take(3).forEach { p -> RedCard {
@@ -533,9 +516,11 @@ private fun GoalCard(g: GoalView, onRemove: () -> Unit) {
     val part = g.status.currentKg?.let { (it / g.goal.targetKg.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f) } ?: 0f
     val color = when (g.status.state) { GoalState.ACHIEVED, GoalState.ON_TRACK -> Brand.Up; GoalState.BEHIND, GoalState.MISSED -> Brand.Warn; GoalState.NEED_DATA -> Brand.Muted }
     var asking by remember { mutableStateOf(false) }
-    RedCard(hot = true) {
+    RedCard {
+        // The number cracks more the closer you get.
+        CrackedNumber(Units.num(g.goal.targetKg), com.repwise.app.engine.GoalCracks.count(g.status.currentKg ?: 0.0, g.goal.targetKg), size = 150.dp)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Ring(part, 112.dp, width = 8.dp) { MiniPlate("${(part * 100).toInt()}%", false, 92.dp) }
+            Text("${(part * 100).toInt()}%", style = numberStyle(40))
             Column(Modifier.weight(1f)) {
                 Text(g.name, style = MaterialTheme.typography.titleLarge)
                 val by = Instant.ofEpochMilli(g.goal.deadline).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM", loc()))
@@ -675,12 +660,14 @@ fun RecoveryScreen(vm: MainViewModel, onBack: () -> Unit, onOpenPro: () -> Unit,
     val muscleOf by vm.muscleOf.collectAsStateWithLifecycle()
     val now = System.currentTimeMillis()
     val r = remember(sets, muscleOf, now / 600_000L) { BodyMaps.recovery(sets, muscleOf, now) }
-    val fixed = r.mapValues { (_, v) -> c(when (v) { BodyMaps.Recovery.RESTING -> BodyMaps.resting; BodyMaps.Recovery.ALMOST -> BodyMaps.almost; else -> BodyMaps.ready }) }
+    // Muscles as hot iron: red-hot after training, then warm, then cool steel when ready.
+    val hot = Color(0xFFD8323F); val warm = Color(0xFFE0962E); val cool = Color(0xFF8B909C)
+    val fixed = r.mapValues { (_, v) -> when (v) { BodyMaps.Recovery.RESTING -> hot; BodyMaps.Recovery.ALMOST -> warm; else -> cool } }
     val best = BodyMaps.bestToday(r)
     val tired = BodyMaps.groups.filter { r[it] == BodyMaps.Recovery.RESTING }
     Screen(tr("Recovery"), onBack) {
         Body3D(listOf(BodySlot(female), BodySlot(female, back = true)), Brand.Blue, Modifier.fillMaxWidth().height(360.dp).blur(if (pro) 0.dp else 8.dp), fixed = if (pro) fixed else emptyMap(), label = tr("Recovery map"))
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.align(Alignment.CenterHorizontally)) { Dot(c(BodyMaps.ready), tr("Ready")); Dot(c(BodyMaps.almost), tr("Almost")); Dot(c(BodyMaps.resting), tr("Resting")) }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.align(Alignment.CenterHorizontally)) { Dot(hot, tr("Hot: rest it")); Dot(warm, tr("Warm: almost")); Dot(cool, tr("Cool: ready")) }
         if (!pro) { LockedCard(tr("Recovery map"), tr("See which muscles are rested and ready, and which need another day."), onOpenPro); return@Screen }
         RedCard {
             Label(tr("Best today"), Brand.Link)
@@ -850,7 +837,7 @@ fun ShareWeekScreen(vm: MainViewModel, onBack: () -> Unit) {
     Screen(tr("Share your week"), onBack) {
         Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF16090D), contentColor = Color.White, border = BorderStroke(1.dp, Color(0xFF6A2636)), modifier = Modifier.fillMaxWidth().height(500.dp)) {
             Box(Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3A101B), Color(0xFF16090D))))) {
-                BarbellPicture("l09", Modifier.fillMaxWidth().height(150.dp))
+                IronImage("hd12", Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(width = 170.dp, height = 104.dp))
                 Column(Modifier.padding(18.dp)) {
                     Spacer(Modifier.height(104.dp))
                     Text(tr("MY WEEK · {0}", date.uppercase()), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF0637A))
@@ -907,9 +894,10 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
     composing?.let { PostComposer(vm, it) { composing = null } }
     setUpFirst?.let { pending -> ProfileEditor(vm) { setUpFirst = null; if (vm.socialProfile.value?.public == true) composing = pending } }
     val item = history.firstOrNull { it.workout.id == workoutId }
+    val grooves = remember(sets, byId) { com.repwise.app.engine.IronPlate.grooves(sets.filter { it.completed }.groupBy { it.exerciseId }.mapNotNull { (id, s) -> byId[id]?.muscle?.let { it to s.size } }) }
     fun post() { scope.launch { val sum = vm.postSummaryFor(workoutId) ?: return@launch; if (socialProfile?.public == true) composing = sum else setUpFirst = sum } }
     Screen(workout?.title ?: tr("Workout"), onBack, actions = {
-        if (item != null) IconButton(onClick = { shareWorkout(context, vm.shareSummaryFor(item)) }) { Icon(Icons.Filled.Share, tr("Share")) }
+        if (item != null) IconButton(onClick = { shareWorkout(context, vm.shareSummaryFor(item), PlateInfo.of(grooves, item.volumeKg, sets.count { it.completed })) }) { Icon(Icons.Filled.Share, tr("Share")) }
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreHoriz, tr("More")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -921,10 +909,9 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
     }) {
         val w = workout
         if (w == null) { EmptyState(tr("Workout not found"), tr("This workout was deleted.")); return@Screen }
-        val heat = remember(sets, byId) { heatOf(sets.mapNotNull { byId[it.exerciseId]?.toInfo() }.distinctBy { it.id }) }
         RedCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                BodyThumb(heat, female, Modifier.width(150.dp))
+                PlateView(grooves, Modifier.size(150.dp), turns = true)
                 Column {
                     @Composable fun line(n: String, u: String) = Row(verticalAlignment = Alignment.CenterVertically) { Text(n, style = numberStyle(36)); Small(" $u") }
                     line("${sets.count { it.completed }}", tr("sets")); if (item != null) { line("${item.durationMin}", tr("min")); line(Units.short(item.volumeKg), Units.label) }

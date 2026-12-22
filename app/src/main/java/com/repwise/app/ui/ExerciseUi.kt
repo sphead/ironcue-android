@@ -267,6 +267,17 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                         }
                     }
 
+                    // ---- the climb: the heaviest set of each of the last 12 workouts, with a flag on the best
+                    item(key = "climb") {
+                        val tops = remember(st) { st.sessions.sortedBy { it.at }.mapNotNull { d -> d.sets.maxOfOrNull { it.weightKg }?.takeIf { it > 0 } }.takeLast(12) }
+                        if (weighted && tops.size >= 2) RedCard {
+                            val goal = next?.sets?.firstOrNull()?.weightKg?.takeIf { it > tops.last() }
+                            Text(tr("The climb"), style = MaterialTheme.typography.titleLarge)
+                            ClimbChart(tops, goal)
+                            Small(goal?.let { tr("Next camp: {0}", Units.w(it)) } ?: tr("Your best set so far is {0}", Units.w(tops.max())))
+                        }
+                    }
+
                     // ---- progress
                     item(key = "progress") {
                         RedCard {

@@ -64,7 +64,7 @@ fun defaultReminderDays(daysPerWeek: Int?): Set<Int> = when (daysPerWeek) {
 
 /** Asks for Android 13+'s notification permission when needed, then runs `then(granted)`. */
 @Composable
-private fun rememberPermissionAsk(then: (Boolean) -> Unit): () -> Unit {
+internal fun rememberPermissionAsk(then: (Boolean) -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { then(it) }
     return {

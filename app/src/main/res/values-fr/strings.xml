@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ironcue_widget_description">La séance du jour et ton objectif de la semaine</string>
+    <string name="widget_plate">Ton disque</string>
+    <string name="widget_plate_description">Ta dernière séance en disque, et ta semaine</string>
 </resources>

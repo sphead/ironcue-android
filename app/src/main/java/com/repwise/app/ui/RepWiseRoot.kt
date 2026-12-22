@@ -483,7 +483,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 )
             }
             composable(ROUTE_TRAINING_SETTINGS) {
-                TrainingSettingsScreen(profile, onSave = { vm.saveProfile(it); nav.popBackStack() }, onBack = { nav.popBackStack() })
+                TrainingSettingsScreen(profile, vm.programView.collectAsStateWithLifecycle().value?.program, onSave = { vm.saveProfile(it); nav.popBackStack() }, onBack = { nav.popBackStack() })
             }
         }
     }

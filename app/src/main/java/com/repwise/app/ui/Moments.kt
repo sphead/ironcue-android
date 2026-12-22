@@ -152,8 +152,8 @@ internal fun CrewRecapDialog(vm: MainViewModel, crew: IroncueApi.Crew, myId: Str
         }
         BigButton(tr("Same goal next week"), quiet = true, onClick = onDismiss)
     }) {
-        BarbellPicture("crew", Modifier.fillMaxWidth().height(190.dp))
-        BigTitle(if (r.full) tr("Full bar!") else if (r.reached) tr("Goal reached!") else tr("Your week together"),
+        CrewPlateView(r.rows.map { if (it.hit) 1f else minOf(.8f, it.done * .25f) }, Modifier.height(230.dp).align(Alignment.CenterHorizontally))
+        BigTitle(if (r.full) tr("The plate is whole!") else if (r.reached) tr("Goal reached!") else tr("Your week together"),
             if (r.full) tr("Everyone hit their goal.") + " " + together + "." else tr("{0} of {1} workouts together", r.total, r.goal))
         Rows(*r.rows.mapIndexed { i, row -> @Composable {
             val m = crew.members.firstOrNull { it.id == row.id }

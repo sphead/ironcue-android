@@ -132,7 +132,7 @@ private fun Gallery(vm: MainViewModel, page: String) {
         "share-week" -> ShareWeekScreen(vm, nil)
         "detail" -> history.firstOrNull()?.let { WorkoutDetailScreen(vm, it.workout.id, nil, nil) }
         "settings" -> SettingsScreen(vm, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
-        "training" -> profile?.let { TrainingSettingsScreen(it, {}, nil) }
+        "training" -> profile?.let { TrainingSettingsScreen(it, vm.programView.value?.program, {}, nil) }
         "look", "health", "data", "help", "account" -> profile?.let {
             AccountScreen(it, acct, it.useLbs, null, nil, nil, nil, nil, onRetakeHealthCheck = nil, onDeleteAll = nil, section = AccountSection.valueOf(page.uppercase()))
         }

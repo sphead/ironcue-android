@@ -84,7 +84,7 @@ fun InviteDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         }
         Surface(shape = RoundedCornerShape(20.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth()) {
             Column {
-                BarbellPicture("low", Modifier.fillMaxWidth().height(170.dp))
+                HalvesView(Modifier.fillMaxWidth().height(206.dp).padding(top = 14.dp), joined = i.friendsQualified > 0)
                 Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
                     Label(tr("Your code"), Brand.Link)
                     Text(i.code, style = numberStyle(54), modifier = Modifier.semantics { contentDescription = i.code.toCharArray().joinToString(" ") })

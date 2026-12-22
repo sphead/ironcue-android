@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -236,11 +237,11 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     val waitingForNext = finishedOrder != null && sets.filter { it.exerciseOrder == finishedOrder }.let { b -> b.isNotEmpty() && b.all { it.completed } } && focusId == null
     val restLeft = restEndsAt?.let { it - now }?.takeIf { it > 0 }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .background(Focus.Bg),
-    ) {
+    // Heat rises with every set you log, and sinks while you rest.
+    val resting = focusMode && restView && restLeft != null && focused != null && !focused.completed && !waitingForNext
+    Box(Modifier.fillMaxSize().background(Focus.Bg)) {
+    HeatFill(if (resting) .62f * restLeft!! / max(1L, restTotal) else if (sets.isEmpty()) 0f else .78f * sets.count { it.completed } / sets.size)
+    Column(Modifier.fillMaxSize()) {
         // ---- header
         Row(
             Modifier
@@ -398,7 +399,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     next = tr("Next: set {0} of {1}", block.indexOfFirst { it.id == focused.id } + 1, block.size),
                     nextSub = listOfNotNull(ex?.name, (focused.targetWeightKg ?: focused.weightKg).takeIf { it > 0 }?.let { Units.w(it) + " × " + (focused.targetReps ?: focused.reps) }).joinToString(" · "),
                     onChange = { vm.extendRest(it) }, onSkip = { vm.skipRest(); restView = false }, onEdit = { restView = false },
-                ) else FocusCard(
+                ) else HeatCard { FocusCard(
                     onTooHeavy = {
                         scope.launch {
                             val r = vm.tooHeavyToday(focused.exerciseOrder)
@@ -461,7 +462,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     } else emptyList(),
                     onHowTo = { ex?.let { howTo = it.name } },
                     onPlates = { platesFor = it },
-                )
+                ) }
             } else if (sets.isNotEmpty()) {
                 Surface(shape = RoundedCornerShape(20.dp), color = Focus.Card) {
                     Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -474,9 +475,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
             }
 
             // ---- overview of the whole session
-            if (blocks.isNotEmpty()) {
+            if (blocks.isNotEmpty()) HeatCard {
                 Text(tr("YOUR WORKOUT"), color = Focus.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
-            }
             // Only the current exercise (and its back-to-back partner) is open; the rest are one-line rows.
             val currentOrder = focused?.exerciseOrder
             val currentGroup = focused?.supersetGroup
@@ -499,7 +499,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 )
             }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            }
+            HeatCard { Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = { showPicker = true },
                     shape = RoundedCornerShape(12.dp),
@@ -516,7 +517,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                     else ButtonDefaults.buttonColors(containerColor = Focus.Control, contentColor = Focus.Text),
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) { Text(tr("Finish"), style = MaterialTheme.typography.labelLarge) }
-            }
+            } }
             Spacer(Modifier.height(12.dp))
         }
         // One rest timer for both views: a bar at the bottom.
@@ -542,6 +543,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         }
     }
 
+    }
     // ---- dialogs
     if (showSafety) SafetyDialog { showSafety = false }
     swapRef?.let { ref ->
@@ -736,37 +738,26 @@ private fun RestView(
     leftMs: Long, totalMs: Long, block: List<SetEntity>, saved: String?, next: String, nextSub: String,
     onChange: (Int) -> Unit, onSkip: () -> Unit, onEdit: () -> Unit,
 ) {
-    val fraction = (leftMs.toFloat() / max(1L, totalMs)).coerceIn(0f, 1f)
-    val ring by androidx.compose.animation.core.animateFloatAsState(fraction, androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing), label = "rest")
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF166534)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White) }
             Text(saved ?: tr("Set saved"), color = Focus.Text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
         SetLine(block.map { it.completed }, block.indexOfFirst { !it.completed })
-        Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(260.dp).semantics { contentDescription = tr("Rest, {0} left", fmtDuration(leftMs)) }, contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 16.dp.toPx()
-                    val arcSize = Size(size.width - stroke, size.height - stroke)
-                    drawArc(Focus.Track, 0f, 360f, false, Offset(stroke / 2, stroke / 2), arcSize, style = Stroke(stroke))
-                    drawArc(Focus.Fill, -90f, 360f * ring, false, Offset(stroke / 2, stroke / 2), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("Rest"), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
-                    Text(fmtDuration(leftMs), color = Focus.Text, style = numberStyle(84))
-                    Text(tr("of {0}", fmtDuration(totalMs)), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
+        // The number, with the heat behind it sinking to nothing.
+        val label = tr("Rest, {0} left", fmtDuration(leftMs))
+        Column(Modifier.fillMaxWidth().padding(vertical = 26.dp).clearAndSetSemantics { contentDescription = label }, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(fmtDuration(leftMs), color = Focus.Text, style = numberStyle(132), maxLines = 1, softWrap = false)
+            Text(tr("The heat sinks as you rest"), color = Focus.Muted, style = MaterialTheme.typography.bodyMedium)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        HeatCard { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
             @Composable fun b(t: String, label: String, on: () -> Unit) = Surface(onClick = on, shape = RoundedCornerShape(14.dp), color = Focus.Control, modifier = Modifier.semantics { contentDescription = label }) {
-                Text(t, Modifier.padding(horizontal = 18.dp, vertical = 13.dp), color = Focus.Text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text(t, Modifier.padding(horizontal = 14.dp, vertical = 13.dp), color = Focus.Text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             b("− 15 s", tr("15 seconds less")) { if (leftMs > 15_000) onChange(-15) else onSkip() }
             b(tr("Skip rest"), tr("Skip rest"), onSkip)
             b("+ 15 s", tr("15 seconds more")) { onChange(15) }
-        }
+        } }
         Surface(shape = RoundedCornerShape(20.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Border)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconTile(Icons.Filled.FitnessCenter)
@@ -1269,30 +1260,35 @@ internal fun DarkChip(label: String, icon: androidx.compose.ui.graphics.vector.I
 }
 
 
-/** New record during the workout (approved Dec 13): a gold burst with the exercise name, about 1.6 s. */
+/** New record during the workout: the old number breaks and the new one drops in, about 3 s. Tap to close it sooner. */
 @Composable
 fun RecordBurst(vm: MainViewModel) {
-    val burst by vm.recordBurst.collectAsStateWithLifecycle()
+    val b by vm.recordBurst.collectAsStateWithLifecycle()
     var shown by remember { mutableStateOf(false) }
-    val scale = remember { androidx.compose.animation.core.Animatable(1f) }
-    val off = motionOff()
+    val seen = remember { b.n }
     val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(burst.first) {
-        if (burst.first == 0) return@LaunchedEffect
+    LaunchedEffect(b.n) {
+        if (b.n == seen) return@LaunchedEffect
         view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-        view.announceForAccessibility(tr("New record!") + " " + burst.second)
+        view.announceForAccessibility(tr("New record!") + " " + b.name)
         shown = true
-        if (!off) { scale.snapTo(0.6f); scale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f)) }
-        kotlinx.coroutines.delay(1600); shown = false
+        delay(3200); shown = false
     }
     androidx.compose.animation.AnimatedVisibility(shown, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(RoundedCornerShape(28.dp)).background(Color(0xF2F5B83D)).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("🏆", fontSize = 54.sp)
-                Text(tr("New record!"), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                if (burst.second.isNotBlank()) Text(burst.second, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelLarge)
-            }
+        Column(
+            Modifier.fillMaxSize().background(Color(0xF014060A)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { shown = false }.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+        ) {
+            Text(tr("New record!"), color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+            if (b.name.isNotBlank()) Text(b.name + " · " + tr("{0} reps", b.reps), color = Color(0xFFF0CDD3), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            androidx.compose.runtime.key(b.n) { BreakNumber(Units.num(b.from), Units.num(b.to), size = 170.dp) }
+            Text(tr("{0} more than your best", Units.w(b.to - b.from)), color = Color.White, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+/** A card on the workout screen, so its text stays readable over the heat. */
+@Composable
+private fun HeatCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) = Surface(shape = RoundedCornerShape(22.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Border), modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
 }

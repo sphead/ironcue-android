@@ -1076,7 +1076,11 @@ class MainViewModel(
             .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
             .put("badges", org.json.JSONArray(badges.map { org.json.JSONObject().put("key", com.repwise.app.engine.PostBadges.key(it)).put("tier", it.tier.coerceIn(0, 5)) }))
             .put("live", com.repwise.app.engine.AntiCheat.loggedLive(minutes, done.size))
-            .apply { facts.changePct?.let { put("changePct", it) } }
+            .apply {
+                facts.changePct?.let { put("changePct", it) }
+                broken(logged, before)?.let { put("broken", it) }
+                training?.shelf?.value?.firstOrNull { kotlin.math.abs(it.at - end) < 60_000 }?.let { pieceJson(it) }?.let { put("piece", it) }
+            }
     }
 
     /** "80 kg × 8" / "175 lb × 8" (your unit), "12 reps" or, for holds and carries, "45 s". Shared with others, so it isn't translated. */
@@ -1712,16 +1716,17 @@ class MainViewModel(
         }
     }
 
-    private val _recordBurst = MutableStateFlow(0 to "")
+    data class RecordBreak(val n: Int = 0, val name: String = "", val from: Double = 0.0, val to: Double = 0.0, val reps: Int = 0)
+    private val _recordBurst = MutableStateFlow(RecordBreak())
     /** Bumped when a set beats your best on that exercise (before this workout): the record burst plays. */
-    val recordBurst: StateFlow<Pair<Int, String>> = _recordBurst.asStateFlow()
+    val recordBurst: StateFlow<RecordBreak> = _recordBurst.asStateFlow()
 
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value
         if (checked && set.weightKg > 0 && set.reps > 0) {
             val before = loggedSets.value.filter { it.exerciseId == set.exerciseId && it.workoutId != set.workoutId }.maxOfOrNull { it.weightKg }
             if (before != null && set.weightKg > before && com.repwise.app.engine.AntiCheat.plausibleRecord(set.weightKg, set.reps, before)) {
-                _recordBurst.value = (_recordBurst.value.first + 1) to (exercises.value.firstOrNull { it.id == set.exerciseId }?.name ?: "")
+                _recordBurst.value = RecordBreak(_recordBurst.value.n + 1, exercises.value.firstOrNull { it.id == set.exerciseId }?.name ?: "", before, set.weightKg, set.reps)
             }
         }
         repo.updateSet(set.copy(completed = checked))
@@ -1838,6 +1843,7 @@ class MainViewModel(
                 },
                 restEndsAt = rest,
                 canLog = next != null,
+                done = sets.count { it.completed }, total = sets.size,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -1878,6 +1884,40 @@ class MainViewModel(
     /** A post's muscles for the small body; from its exercises when it doesn't say. */
     fun postHeat(w: com.repwise.app.auth.IroncueApi.FeedItem): Map<String, Double> =
         com.repwise.app.ui.heatOfMuscles(w.muscles).ifEmpty { heatOfNames(w.exercises.map { it.name }) }
+
+    /** The plate for a post: sets per muscle, from the post itself or from its exercises (older posts). */
+    fun postGrooves(w: com.repwise.app.auth.IroncueApi.FeedItem): List<Int> =
+        com.repwise.app.engine.IronPlate.groovesOfKeys(w.muscles).takeIf { g -> g.any { it > 0 } }
+            ?: com.repwise.app.engine.IronPlate.grooves(w.exercises.mapNotNull { e -> muscleNamed(e.name)?.let { it to e.sets } })
+    /** The muscle an exercise (English name) trains. */
+    fun muscleNamed(n: String): com.repwise.app.model.Muscle? = exercises.value.firstOrNull { (canonicalName(it.id) ?: it.name).equals(n, ignoreCase = true) }?.muscle
+
+    /** The record a post can show as a broken number: the biggest weight jump of the workout. */
+    private fun broken(sets: List<LoggedSet>, before: List<LoggedSet>): org.json.JSONObject? = sets.groupBy { it.exerciseId }.mapNotNull { (id, rows) ->
+        val top = rows.maxWith(compareBy<LoggedSet>({ it.weightKg }, { it.reps }))
+        val old = before.filter { it.exerciseId == id }.maxOfOrNull { it.weightKg } ?: 0.0
+        if (old <= 0 || top.weightKg <= old || !com.repwise.app.engine.AntiCheat.plausibleRecord(top.weightKg, top.reps, old)) null else Triple(id, old, top)
+    }.maxByOrNull { (_, old, top) -> (top.weightKg - old) / old }?.let { (id, old, top) ->
+        org.json.JSONObject().put("name", canonicalName(id) ?: "").put("from", old).put("to", top.weightKg).put("reps", top.reps.coerceIn(1, 100))
+    }
+    private fun pieceJson(s: com.repwise.app.engine.ShelfPiece): org.json.JSONObject? {
+        val w = com.repwise.app.engine.ProgramCatalog.byId(s.program)?.weeks ?: return null
+        return org.json.JSONObject().put("kind", s.piece.key).put("weeks", w).put("workouts", s.workouts).put("program", s.program)
+    }
+
+    /** Finished programs' pieces, oldest first. */
+    val shelf: StateFlow<List<com.repwise.app.engine.ShelfPiece>> = training?.shelf ?: MutableStateFlow(emptyList())
+
+    /** The piece on Home as a picture name, for the widget. */
+    fun forgeName(): String {
+        val (p, stage) = com.repwise.app.ui.forgeOf(programView.value, history.value.size, currentProfile?.daysPerWeek ?: 3)
+        return com.repwise.app.ui.IronArt.forge(p, stage)
+    }
+    /** The last workout's plate, for the widget. */
+    val lastGrooves: StateFlow<List<Int>> = combine(repo.completedSets, localizedExercises) { rows, exs ->
+        val last = rows.maxOfOrNull { it.startedAt }; val byId = exs.associate { it.id to it.muscle }
+        if (last == null) emptyList() else com.repwise.app.engine.IronPlate.grooves(rows.filter { it.startedAt == last }.groupBy { it.exerciseId }.mapNotNull { (id, s) -> byId[id]?.let { it to s.size } })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun noteCrewWeeks(weeks: Int) { training?.let { it.setBadgeFacts(it.badgeFacts.value.atLeast(com.repwise.app.engine.BadgeKind.CREW_GOAL, weeks, System.currentTimeMillis())) } }
 
@@ -1969,7 +2009,9 @@ class MainViewModel(
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text })).put("unit", com.repwise.app.engine.PostUnits.mine)
                     .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
-                    .apply { facts.changePct?.let { put("changePct", it) } }
+                    .apply { facts.changePct?.let { put("changePct", it) }; broken(logged, history)?.let { put("broken", it) } }
+                val finishedPiece = training?.shelf?.value?.lastOrNull()?.takeIf { System.currentTimeMillis() - it.at in 0..60_000 }
+                finishedPiece?.let { pieceJson(it) }?.let { summaryJson.put("piece", it) }
                 partner?.postSummary(org.json.JSONObject()
                     .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
                     .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
@@ -1989,6 +2031,7 @@ class MainViewModel(
                     facts = facts,
                     post = summaryJson,
                     together = togetherWith,
+                    finished = finishedPiece,
                 )
             }
         }

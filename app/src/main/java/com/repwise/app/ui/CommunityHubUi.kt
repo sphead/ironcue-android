@@ -93,15 +93,15 @@ internal fun MonthChallenges(vm: MainViewModel) {
     d.list.firstOrNull { it.kind == "workouts" }?.let { c ->
         val n = if (c.joined) (local[c.kind] ?: c.progress).coerceAtMost(c.target) else 0
         RedCard {
+            JarView(n, c.target)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconTile(Icons.Filled.EmojiEvents)
                 Column(Modifier.weight(1f)) {
                     Text(tr("{0} challenge", month), style = MaterialTheme.typography.titleSmall)
                     Small((if (c.joined) tr("{0} of {1} workouts", n, c.target) else challengeTitle(c.kind, c.target)) + " · " + tr("{0} days left", left(c.endsAt)))
                 }
                 if (!c.joined) Button(onClick = { vm.joinChallenge(c.id, true) }) { Text(tr("Join")) }
             }
-            if (c.joined) Meter(n / c.target.coerceAtLeast(1).toFloat())
+            if (c.joined && n >= c.target) Small(tr("Full! The badge is yours."), color = Brand.Up)
             if (c.following > 0) Small(if (c.following == 1) tr("1 person you follow is in it.") else tr("{0} people you follow are in it.", c.following))
             if (c.joined) TextButton(onClick = { vm.joinChallenge(c.id, false) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Leave")) }
         }

@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
@@ -187,7 +188,7 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
     val w = remember(history, now / 60_000L) { com.repwise.app.engine.ProgressWeek.compute(history.map { it.workout.startedAt to it.volumeKg }, now) }
     val levels = remember(stats) { com.repwise.app.engine.MuscleWeek.levels(stats.weeklySets, stats.weeklyTarget) }
     LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item(key = "bar") { BarThenAndNow(vm) }
+        item(key = "race") { LiftRaces(vm) }
         item(key = "muscles") {
             // Big: the picture across the card (front or back), the line under it.
             val line = com.repwise.app.engine.MuscleWeek.line(levels)
@@ -279,45 +280,36 @@ private fun BodyShortcut(label: String, proOnly: Boolean, pro: Boolean, onClick:
     }
 }
 
-/** Your main barbell lift: the headline, then the bar as it was each month. Nothing to show without a barbell lift. */
+private data class Race(val name: String, val then: Double, val now: Double, val goal: Double)
+
+/** Race your old self: your main lifts a month ago and today, on the way to a goal. */
 @Composable
-private fun BarThenAndNow(vm: MainViewModel) {
+private fun LiftRaces(vm: MainViewModel) {
     val best by vm.bestLifts.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
-    val exercises by vm.exercises.collectAsStateWithLifecycle()
-    val pick = remember(best, stats, exercises) {
-        val barbell = exercises.filter { it.equipType == com.repwise.app.model.EquipType.BARBELL }.map { it.id }.toSet()
-        val tracked = stats.tracked.map { it.id }
-        best.filter { !it.bodyweightOnly && it.exerciseId in barbell }
-            .map { it to com.repwise.app.engine.MonthlyBar.of(vm.exerciseStats(it.exerciseId).sessions.flatMap { d -> d.sets.map { s -> d.at to s.weightKg } }) }
-            .filter { it.second.isNotEmpty() }
-            .sortedWith(compareByDescending<Pair<com.repwise.app.engine.BestLift, List<com.repwise.app.engine.MonthlyBar.Month>>> { it.second.size }.thenByDescending { it.first.exerciseId in tracked }.thenByDescending { it.first.bestMaxKg })
-            .firstOrNull()
-    } ?: return
-    val (lift, months) = pick
-    val loc = java.util.Locale(com.repwise.app.engine.I18n.lang)
-    var at by remember(lift.exerciseId, months.size) { mutableStateOf(months.lastIndex) }
-    val now = months[at.coerceIn(0, months.lastIndex)]
+    val goals by vm.goals.collectAsStateWithLifecycle()
+    val races = remember(best, stats, goals) {
+        val tracked = stats.tracked.map { it.id }; val now = System.currentTimeMillis()
+        val out = ArrayList<Race>()
+        for (l in best.filter { !it.bodyweightOnly }.sortedWith(compareBy<com.repwise.app.engine.BestLift>({ tracked.indexOf(it.exerciseId).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { -it.bestMaxKg })).take(12)) {
+            if (out.size == 3) break
+            val p = com.repwise.app.engine.LiftRace.pair(vm.exerciseStats(l.exerciseId).sessions.flatMap { d -> d.sets.map { s -> d.at to s.weightKg } }, now) ?: continue
+            // Your own goal when it's still ahead, else the next round number about 10% up.
+            val mine = goals.firstOrNull { it.goal.exerciseId == l.exerciseId }?.goal?.targetKg ?: 0.0; val top = maxOf(p.first, p.second)
+            val step = if (Units.lbs) Units.fromDisplay(10.0) else 5.0
+            out += Race(l.name, p.first, p.second, if (mine > top) mine else kotlin.math.ceil(top * 1.1 / step) * step)
+        }
+        out.toList()
+    }
+    if (races.isEmpty()) return
+    val ahead = races.count { it.now > it.then }; val most = races.maxBy { it.now - it.then }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        com.repwise.app.engine.MonthlyBar.gain(months)?.let { g ->
-            Text(tr("You're lifting {0} more than in {1}", Units.w(g), months.first().month.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, loc)),
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        }
+        Text(tr("Race your old self"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         RedCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(lift.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(if (months.size > 1) tr("Your bar, then and now") else tr("Your heaviest this month"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                }
-                Text(Units.num(now.kg), style = com.repwise.app.ui.theme.numberStyle(52))
-                Text(" " + Units.label, color = Brand.Muted)
-            }
-            val load = com.repwise.app.engine.Plates.load(now.kg)
-            BarbellPicture("l%02d".format(java.util.Locale.ROOT, load.perSide.size.coerceIn(0, 4) * 9), Modifier.fillMaxWidth().height(130.dp))
-            Text(if (load.perSide.isEmpty()) tr("Just the bar") else tr("Each side: {0}", load.perSide.joinToString(" + ") { if (it % 1.0 == 0.0) "${it.toInt()}" else "$it" }),
-                style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (months.size > 1) Segments(months.mapIndexed { i, m -> i to m.month.month.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, loc).replaceFirstChar { it.uppercase() } }, at) { at = it }
+            races.forEach { RaceLane(it.name, it.then, it.now, it.goal) }
+            Small(tr("Dashed: a month ago. Red: the last 30 days."))
         }
+        if (ahead > 0) NoteCard(Icons.Filled.Flag, if (ahead == races.size) tr("You're ahead on all of them") else tr("You're ahead on {0} of {1}", ahead, races.size), tr("{0} moved most: {1}", most.name, Units.w(most.now - most.then)))
     }
 }
 

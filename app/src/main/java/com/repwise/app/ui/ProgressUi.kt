@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -148,7 +149,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            BarbellPicture("face", Modifier.fillMaxWidth().height(230.dp))
+            Row(Modifier.fillMaxWidth().height(110.dp)) { com.repwise.app.engine.IronPiece.entries.forEach { IronImage(IronArt.forge(it, com.repwise.app.engine.Forge.STAGES), Modifier.weight(1f).fillMaxHeight()) } }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (pro) tr("You have Pro") else tr("Ironcue Pro"), style = MaterialTheme.typography.headlineLarge)
                 Text(tr("Plans, charts and forecasts that grow with you."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)

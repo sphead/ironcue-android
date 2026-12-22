@@ -104,15 +104,20 @@ private fun HubTile(icon: ImageVector, title: String, count: Int, modifier: Modi
         }
     }
 
-/** No crew yet: a bar with your plate on it, waiting for a friend's. */
+/** Each person's part of the crew plate, 0 to 1: their own weekly target when they show it, else an equal share of the goal. */
+internal fun crewParts(crew: IroncueApi.Crew, myId: String?, done: Map<String, Int>): List<Float> {
+    val share = maxOf(1, (crew.weeklyGoal + crew.members.size - 1) / maxOf(crew.members.size, 1))
+    return crewOrder(crew, myId).map { m -> minOf(1f, (done[m.id] ?: 0).toFloat() / maxOf(1, m.target ?: share)) }
+}
+
+/** No crew yet: half a plate, waiting for a friend's half. */
 @Composable
 private fun StartCrewCard(vm: MainViewModel, onInvite: () -> Unit, onCrew: () -> Unit) {
-    val summary by vm.weekGoal.collectAsStateWithLifecycle()
-    RedCard(hot = true) {
+    RedCard {
         Label(tr("Start a crew"), Brand.Link)
-        BarbellPicture(if ((summary?.workouts ?: 0) > 0) "l09" else "l00", Modifier.fillMaxWidth().height(150.dp))
-        Text(if ((summary?.workouts ?: 0) > 0) tr("Your plate is on. Who's next?") else tr("Your bar is waiting. Who's in?"), style = MaterialTheme.typography.titleLarge)
-        Small(tr("Each friend adds their own plate when they hit their week."))
+        HalvesView(Modifier.fillMaxWidth().height(210.dp))
+        Text(tr("You have half a plate"), style = MaterialTheme.typography.titleLarge)
+        Small(tr("Invite a friend and they bring the other half."))
         BigButton(tr("Invite a friend"), onClick = onCrew)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { TextButton(onClick = onInvite) { Text(tr("You both get Pro days")) } }
     }
@@ -151,7 +156,7 @@ private fun CrewCard(vm: MainViewModel, onOpen: () -> Unit, onTogether: () -> Un
                 Box(Modifier.weight(1f)) { Label(tr("Your crew"), Brand.Link) }
                 Small(tr("{0} of {1} workouts together", p.total, p.weeklyGoal))
             }
-            BarbellPicture("crew", Modifier.fillMaxWidth().height(150.dp))
+            CrewPlateView(crewParts(crew, ps.myId, p.perMember), Modifier.height(190.dp).align(Alignment.CenterHorizontally))
             Row(Modifier.fillMaxWidth()) {
                 crewOrder(crew, ps.myId).take(4).forEachIndexed { i, m -> CrewPerson(m, m.id == ps.myId, crewColor(i), p.perMember[m.id] ?: 0, Modifier.weight(1f)) }
             }
@@ -553,20 +558,11 @@ fun CompareDialog(vm: MainViewModel, username: String, onDismiss: () -> Unit) {
             Text(d.displayName, style = MaterialTheme.typography.titleLarge); PersonAvatar(d.displayName, 52, username)
         }
         if (you.values.sum() + them.values.sum() == 0) { EmptyState(tr("Nothing to compare yet"), tr("No sets logged by either of you this week yet.")); return@FullPage }
-        val top = (you.values + them.values).max().coerceAtLeast(1)
         RedCard {
             Small(tr("Sets this week"), Modifier.fillMaxWidth(), center = true)
             Radar.axes.forEach { g ->
                 val a = you.getValue(g); val b = them.getValue(g)
-                Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$a", style = numberStyle(24)); Text(g.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center); Text("$b", style = numberStyle(24))
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(Modifier.weight(1f).height(9.dp).clip(CircleShape).background(Brand.Track), contentAlignment = Alignment.CenterEnd) { Box(Modifier.fillMaxWidth(a / top.toFloat()).height(9.dp).clip(CircleShape).background(Brand.Blue)) }
-                        Box(Modifier.weight(1f).height(9.dp).clip(CircleShape).background(Brand.Track)) { Box(Modifier.fillMaxWidth(b / top.toFloat()).height(9.dp).clip(CircleShape).background(Them)) }
-                    }
-                }
+                MirrorRow(g.label, a.toDouble(), b.toDouble(), "$a", "$b")
             }
         }
         // Both of you on the 3D bodies.
@@ -715,9 +711,9 @@ internal fun InviteCard(invite: IroncueApi.Invite, onNewLink: () -> Unit, busy: 
 /** You opened a crew link: the shared bar, what a crew is, and Join. */
 @Composable
 internal fun PendingJoinCard(vm: MainViewModel, code: String, busy: Boolean, inCrew: Boolean) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    BarbellPicture("crew", Modifier.fillMaxWidth().height(170.dp))
+    HalvesView(Modifier.fillMaxWidth().height(230.dp))
     Label(tr("Crew invite"), Brand.Link)
-    Text(tr("A friend wants you on the bar"), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+    Text(tr("A friend has the other half"), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
     Small(if (inCrew) tr("You're already in a crew. Leave it first to join another one.") else tr("Share workouts, one weekly goal and live sessions. Free for you, always."), Modifier.fillMaxWidth(), center = true)
     BigButton(tr("Join"), enabled = !busy && !inCrew) { vm.joinCrew(code) }
     LineButton(tr("Not now")) { vm.setPendingJoinCode(null) }
@@ -730,9 +726,11 @@ fun CrewWelcomeDialog(crew: IroncueApi.Crew, myId: String?, share: Boolean, onSh
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page {
             PageBody(Modifier.padding(top = 24.dp)) {
-                BarbellPicture("crew", Modifier.fillMaxWidth().height(170.dp))
+                var joined by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { kotlinx.coroutines.delay(500); joined = true }
+                HalvesView(Modifier.fillMaxWidth().height(230.dp), joined)
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Label(tr("Welcome to the crew"), Brand.Link) }
-                BigTitle(tr("You're on {0}'s bar", owner), crew.program?.let { p -> com.repwise.app.engine.ProgramCatalog.byId(p.id)?.let { it.name + tr(", {0} days a week. Same exercises, your own weights.", p.daysPerWeek) } }
+                BigTitle(tr("You and {0} have a whole plate", owner), crew.program?.let { p -> com.repwise.app.engine.ProgramCatalog.byId(p.id)?.let { it.name + tr(", {0} days a week. Same exercises, your own weights.", p.daysPerWeek) } }
                     ?: if (crew.sync != null) tr("The crew trains on the same days. Same split, your own weights.") else tr("Everyone trains their own program, and you see each other's workouts."))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { crewOrder(crew, myId).take(6).forEachIndexed { i, m -> CrewAvatar(m.name, crewColor(i), 48) } }
                 Rows({ SwitchRow(null, tr("Share my workouts with the crew"), tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."), share, onChange = onShare) })
@@ -810,6 +808,18 @@ private fun LivePage(vm: MainViewModel, l: com.repwise.app.partner.LiveState, ot
         val now = sets.filter { !it.completed }.minByOrNull { it.exerciseOrder * 100 + it.setIndex } ?: sets.lastOrNull()
         val mine = sets.filter { it.exerciseOrder == now?.exerciseOrder }
         val names by vm.exercises.collectAsStateWithLifecycle()
+        others.maxByOrNull { it.first.setsDone }?.first?.let { one ->
+            val me = sets.count { it.completed }; val theirs = one.setsDone; val name = firstName(one.name)
+            RedCard {
+                TiltBar(theirs, me)
+                Row {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Text("$theirs", style = numberStyle(40)); Small(name) }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Text("$me", style = numberStyle(40)); Small(tr("You")) }
+                }
+                Text(if (theirs == me) tr("Level. Keep it there!") else if (theirs > me) tr("{0} is {1} sets ahead. Lift to level it.", name, theirs - me) else tr("You're {0} sets ahead of {1}.", me - theirs, name),
+                    Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+            }
+        }
         if (now != null) Lane(tr("You"), names.firstOrNull { it.id == now.exerciseId }?.let { tr(it.name) } ?: "", mine.count { it.completed }, mine.size, null, true, null)
         if (others.isEmpty()) EmptyState(tr("Nobody's here yet"), if (l.friend) tr("Waiting for your friend to join") else tr("Waiting for {0} to join", ps.crew?.othersLabel(ps.myId)?.ifBlank { null } ?: tr("your crew")))
         others.forEach { (p, online) ->

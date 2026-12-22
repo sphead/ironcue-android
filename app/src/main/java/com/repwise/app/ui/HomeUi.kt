@@ -152,9 +152,8 @@ fun HomeScreen(
             AccountButton(onOpenYou)
         }
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // This week as a barbell: a plate for each workout. Edge to edge, like the design.
-            // Its place is kept while it loads: added later, the list would stay on the next card and hide it above the top.
-            item(key = "barbell") { weekGoal?.let { g -> BarbellWeek(g.workouts, g.target) } ?: Box(Modifier.fillMaxWidth().aspectRatio(2.05f)) }
+            // The Forge: your iron, shaped a little by every workout of the program.
+            item(key = "forge") { Forge(vm, history.size, profile?.daysPerWeek ?: 3) }
             item(key = "paused") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ProRenewalCard(vm)
@@ -212,17 +211,28 @@ fun HomeScreen(
     }
 }
 
-/** The barbell across the screen, with how many plates are on. */
+/** The piece on Home: which one, and how far (0 to 12). */
+internal fun forgeOf(pv: com.repwise.app.ProgramView?, workouts: Int, days: Int): Pair<com.repwise.app.engine.IronPiece, Int> {
+    val part = if (pv != null) com.repwise.app.engine.Forge.part(pv.active.completed, pv.progress.daysPerWeek, pv.progress.weeks) else com.repwise.app.engine.Forge.part(workouts, days, null)
+    return com.repwise.app.engine.IronPiece.of(pv?.program?.id) to com.repwise.app.engine.Forge.stage(part)
+}
+
 @Composable
-private fun BarbellWeek(done: Int, target: Int) {
-    Box(Modifier.fillMaxWidth()) {
-        BarbellHero(done, target, Modifier.fillMaxWidth().aspectRatio(2.05f).graphicsLayer { scaleX = 1.1f; scaleY = 1.1f })
-        Surface(shape = androidx.compose.foundation.shape.CircleShape, color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.align(Alignment.BottomEnd)) {
-            Text(tr("{0} of 4 plates on", com.repwise.app.engine.PlateCount.on(done, target)), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
-        }
+private fun Forge(vm: MainViewModel, workouts: Int, days: Int) {
+    val pv by vm.programView.collectAsStateWithLifecycle()
+    val (piece, stage) = forgeOf(pv, workouts, days)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ForgeView(piece, stage, Modifier.fillMaxWidth().height(230.dp))
+        val weeks = pv?.progress?.weeks
+        Small(
+            if (stage == 0) tr("Raw iron. Your first workout starts to shape it.") else if (stage >= com.repwise.app.engine.Forge.STAGES) tr("Finished. It's on your shelf.")
+            else if (weeks != null) tr("Week {0} of {1} · every workout shapes it", pv!!.progress.week, weeks) else tr("Every workout shapes it"),
+            Modifier.fillMaxWidth(), center = true,
+        )
     }
 }
+
+internal fun minutesOf(item: com.repwise.app.engine.PlannedExercise): Int = kotlin.math.max(1, Math.round(com.repwise.app.engine.SessionPlanner.estimateMinutes(listOf(item))).toInt())
 
 /** "4 × 7 · 50 kg" for a planned exercise. */
 private fun setsLine(item: com.repwise.app.engine.PlannedExercise): String {
@@ -342,6 +352,7 @@ fun TrainScreen(
     val history by vm.history.collectAsStateWithLifecycle()
     val load by vm.profile.collectAsStateWithLifecycle()
     var browse by remember { mutableStateOf(false) }
+    var part by remember { mutableStateOf(0) }
     var page by remember { mutableStateOf<com.repwise.app.data.ExerciseEntity?>(null) }
     Column(Modifier.fillMaxSize()) {
         Text(tr("Train"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
@@ -369,10 +380,7 @@ fun TrainScreen(
                 val pv = programView
                 val running = active != null
                 val rest = !running && (p?.items?.isEmpty() ?: true)
-                val female by vm.bodyFemale.collectAsStateWithLifecycle()
                 RedCard(hot = true) {
-                    val heat = remember(p) { p?.items.orEmpty().flatMap { com.repwise.app.engine.MuscleWeek.bodyGroups(it.exercise.muscle) }.toSet().associateWith { 1.0 } }
-                    if (heat.isNotEmpty()) Body3D(listOf(BodySlot(female), BodySlot(female, back = true)), Brand.Blue, Modifier.fillMaxWidth().height(210.dp), heat = heat, label = tr("Muscles in today's workout"))
                     Column {
                         Text(
                             if (running) tr("IN PROGRESS") else pv?.takeIf { !it.locked && it.progress.weeks != null }?.let { tr("{0} · WEEK {1} OF {2}", it.program.name.uppercase(), it.progress.week, it.progress.weeks!!) } ?: tr("PICKED BY THE COACH"),
@@ -380,6 +388,19 @@ fun TrainScreen(
                         )
                         Text(if (rest) (if (p == null) tr("Updating today's plan…") else tr("Rest day")) else active?.title ?: p?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                         if (!rest && p != null && !running) Text((if (p.items.size == 1) tr("1 exercise") else tr("{0} exercises", p.items.size)) + " · " + tr("about {0} min", p.estimatedMinutes), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    // The workout as one bar: longer parts take more minutes. Tap one to see it.
+                    if (!running && !rest && p != null) {
+                        val at = part.coerceIn(0, p.items.lastIndex); val it0 = p.items[at]
+                        val mins = remember(p) { p.items.map { minutesOf(it) } }
+                        WorkoutStrip(mins, at, p.items.map { it.exercise.name }) { part = it }
+                        Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), contentAlignment = Alignment.Center) { ExerciseThumb(it0.exercise.name, 50.dp) }
+                            Column(Modifier.weight(1f)) {
+                                Text(it0.exercise.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Small(setsLine(it0) + " · " + tr("about {0} min", mins[at]))
+                            }
+                        }
                     }
                     if (!running && !rest) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(tr("Minutes"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)

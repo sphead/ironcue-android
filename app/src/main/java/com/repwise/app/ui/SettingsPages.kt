@@ -118,6 +118,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onTraining: () -> Unit
                 RowArrow()
             }
         }
+        QuickPanel(vm, profile, social, account != null, onAccount) { mine = null; onPrivacy() }
         Label(tr("TRAINING"))
         Rows(
             { CardRow(Icons.Filled.Tune, tr("Training"), profile?.let { listOf(tr("{0} days", it.daysPerWeek), it.goal.label.lowercase()).joinToString(" · ") } ?: tr("Goal, experience, days, equipment, about you"), onTraining) },
@@ -140,6 +141,74 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onTraining: () -> Unit
         )
     }
     mine?.let { u -> UserPageDialog(vm, u, onOpenPrograms = {}, onGoToWorkout = {}, onDismiss = { mine = null }) }
+}
+
+/** The four things people change most: pounds or kilos, reminders, days a week, and whether your profile is public. */
+@Composable
+private fun QuickPanel(vm: MainViewModel, profile: ProfileEntity?, social: IroncueApi.Profile?, signedIn: Boolean, onAccount: () -> Unit, onSetUp: () -> Unit) {
+    val context = LocalContext.current
+    val useLbs by vm.useLbs.collectAsStateWithLifecycle()
+    var n by remember { mutableStateOf(com.repwise.app.notify.Notifier.settings(context)) }
+    var asking by remember { mutableStateOf(false) }
+    val days = profile?.daysPerWeek ?: 3
+    fun remind(on: Boolean) { val s = com.repwise.app.notify.Notifier.settings(context).copy(reminders = on, asked = true).let { if (on && it.days.isEmpty()) it.copy(days = defaultReminderDays(days)) else it }; com.repwise.app.notify.Notifier.save(context, s); n = s }
+    val ask = rememberPermissionAsk { granted -> remind(granted) }
+    @Composable fun tile(icon: ImageVector, title: String, m: Modifier, end: @Composable () -> Unit) = Surface(m, shape = RoundedCornerShape(20.dp), color = Brand.Card, contentColor = Brand.Ink, border = BorderStroke(1.dp, Brand.Line)) {
+        Column(Modifier.heightIn(min = 158.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { IconTile(icon); Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold); end() }
+    }
+    fun setDays(d: Int) { if (profile != null && d in 2..6) vm.saveProfile(profile.copy(daysPerWeek = d)) }
+    @Composable fun step(sign: String, label: String, on: Boolean, go: () -> Unit) = Surface(onClick = go, enabled = on, shape = RoundedCornerShape(12.dp), color = Brand.Quiet, contentColor = if (on) Brand.Ink else Brand.Muted, modifier = Modifier.size(44.dp).semantics { contentDescription = label }) {
+        Box(contentAlignment = Alignment.Center) { Text(sign, style = MaterialTheme.typography.titleLarge) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        tile(Icons.Filled.FitnessCenter, tr("Weight"), Modifier.weight(1f)) { Segments(listOf(true to "lb", false to "kg"), useLbs) { if (it != useLbs) vm.toggleUnits() } }
+        tile(Icons.Filled.Notifications, tr("Reminders"), Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Small(if (n.reminders) java.time.LocalTime.of(n.hour.coerceIn(0, 23), n.minute.coerceIn(0, 59)).format(DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withLocale(loc())) else tr("Off"), Modifier.weight(1f))
+                Switch(n.reminders, { if (it) ask() else remind(false) }, Modifier.semantics { contentDescription = tr("Reminders") })
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        tile(Icons.Filled.Tune, tr("Days a week"), Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                step("−", tr("Fewer days"), days > 2) { setDays(days - 1) }
+                Text("$days", Modifier.weight(1f), style = numberStyle(32), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                step("+", tr("More days"), days < 6) { setDays(days + 1) }
+            }
+        }
+        tile(Icons.Filled.Lock, tr("Profile"), Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Small(if (social == null) tr("Not set up") else if (social.public) tr("Public") else tr("Private"), Modifier.weight(1f))
+                Switch(social?.public == true, { if (!signedIn) onAccount() else if (social == null) onSetUp() else asking = true }, Modifier.semantics { contentDescription = tr("Public profile") })
+            }
+        }
+    }
+    if (asking && social != null) AskPublic(vm, social) { asking = false }
+}
+
+/** Asked before a profile goes public and before it goes private. */
+@Composable
+private fun AskPublic(vm: MainViewModel, p: IroncueApi.Profile, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDone, title = { Text(if (p.public) tr("Make your profile private?") else tr("Make your profile public?")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (p.public) tr("Your posts, likes and follows are hidden until you turn it back on.") else tr("Anyone on Ironcue can see your name, your posts and your training rings. Your body and health data are never shown."))
+                error?.let { Small(it, color = Brand.Down) }
+            }
+        },
+        confirmButton = { Button(enabled = !busy, onClick = {
+            busy = true; error = null
+            scope.launch {
+                val r = vm.withAccount { IroncueApi.setProfile(it, p.copy(public = !p.public)) }
+                busy = false
+                if (r is IroncueApi.Result.Ok) { vm.setSocialProfile(r.value); vm.syncCommunity(force = true); onDone() } else error = tr("Couldn't save. Try again.")
+            }
+        }) { Text(if (p.public) tr("Make it private") else tr("Make it public")) } },
+        dismissButton = { TextButton(onClick = onDone) { Text(tr("Cancel")) } })
 }
 
 /** One page of settings: look, health, your data, help or account. */
@@ -298,30 +367,12 @@ private fun LookSection(useLbs: Boolean, onToggleUnits: () -> Unit) {
     Chips(listOf("system" to tr("Follow phone"), "en" to "English", "fr" to "Français", "es" to "Español"), { it == lang }) { code ->
         if (code != lang) { LanguagePrefs.set(context, code); (context as? android.app.Activity)?.recreate() }
     }
-    Label(tr("Colour"))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AccentColor.entries.forEach { c ->
-            val on = AccentPrefs.current == c
-            Surface(onClick = { AccentPrefs.set(context, c) }, shape = CircleShape, color = Color(c.main), border = if (on) BorderStroke(3.dp, Brand.Ink) else null, modifier = Modifier.size(48.dp).semantics { contentDescription = c.label; selected = on }) {
-                if (on) Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = Color.White) }
-            }
-        }
-    }
-    Label(tr("App icon"))
-    var icon by remember { mutableStateOf(AppIcons.current(context)) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppIcons.Icon.entries.forEach { ic ->
-            val on = icon == ic
-            Image(painterResource(ic.preview), ic.label, Modifier.size(62.dp).clip(RoundedCornerShape(18.dp)).then(if (on) Modifier.border(3.dp, Brand.Link, RoundedCornerShape(18.dp)) else Modifier).clickable { AppIcons.set(context, ic); icon = ic }.semantics { selected = on })
-        }
-    }
-    Small(tr("Your home screen may take a moment to show the new icon."))
 }
 
 // ---------------------------------------------------------------- Training settings
 
 @Composable
-fun TrainingSettingsScreen(p: ProfileEntity, onSave: (ProfileEntity) -> Unit, onBack: () -> Unit) {
+fun TrainingSettingsScreen(p: ProfileEntity, program: com.repwise.app.engine.TrainingProgram?, onSave: (ProfileEntity) -> Unit, onBack: () -> Unit) {
     var goal by remember { mutableStateOf(p.goal) }
     var days by remember { mutableIntStateOf(p.daysPerWeek) }
     var equipment by remember { mutableStateOf(p.equipment) }
@@ -343,6 +394,10 @@ fun TrainingSettingsScreen(p: ProfileEntity, onSave: (ProfileEntity) -> Unit, on
     }
     SettingsPage(tr("Training settings"), onBack, actions = { Button(onClick = { save() }) { Text(tr("Save")) } }) {
         error?.let { NoteCard(Icons.Filled.WarningAmber, it) }
+        // Your week with these answers: the program you follow, or the split the coach would use.
+        val q = program?.takeIf { days in it.dayOptions }
+        val split = if (days <= 3) tr("Full-body sessions") to listOf("F", "F", "F") else if (days == 4) tr("Upper / lower split") to listOf("U", "L", "U", "L") else tr("Push / pull / legs split") to listOf("P", "P", "L", "P", "P", "L")
+        TicketCard(q?.name ?: split.first, tr("Your week with these answers"), if (q != null) ProgramTicket.week(q, days) else ProgramTicket.spread(split.second, days), com.repwise.app.engine.IronPiece.of(q?.id), on = true)
         Label(tr("Main goal"))
         Segments(listOf(Goal.STRENGTH to tr("Stronger"), Goal.HYPERTROPHY to tr("Muscle"), Goal.ENDURANCE to tr("Fit")), goal) { goal = it }
         Label(tr("Days a week"))
@@ -353,12 +408,6 @@ fun TrainingSettingsScreen(p: ProfileEntity, onSave: (ProfileEntity) -> Unit, on
         Label(tr("Experience"))
         Segments(listOf(Experience.BEGINNER to tr("New"), Experience.INTERMEDIATE to tr("Some"), Experience.ADVANCED to tr("Experienced")), experience) { experience = it }
         Small(experience.blurb)
-        RedCard(hot = true) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconTile(Icons.Filled.AutoAwesome)
-                Column { Text(tr("{0} days", days), style = MaterialTheme.typography.titleSmall); Small(if (days <= 3) tr("Full-body sessions") else if (days == 4) tr("Upper / lower split") else tr("Push / pull / legs split")) }
-            }
-        }
         Label(tr("Your name"))
         OutlinedTextField(name, { name = it.filter { c -> !c.isISOControl() }.take(40); error = null }, Modifier.fillMaxWidth(), singleLine = true)
         Label(tr("About you (optional)"))
@@ -563,6 +612,8 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
     var muted by remember { mutableStateOf<List<String>>(emptyList()) }
     var reload by remember { mutableIntStateOf(0) }
     var people by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    social?.takeIf { asking }?.let { AskPublic(vm, it) { asking = false } }
     LaunchedEffect(reload) {
         vm.refreshFriends(); vm.loadSocial()
         val r = vm.withAccount { IroncueApi.mutedList(it) }
@@ -589,7 +640,7 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
         }
         error?.let { Small(it, color = Brand.Down) }
         Rows(
-            { SwitchRow(Icons.Filled.Person, tr("Public profile"), tr("Off hides your posts, likes and follows."), s.public, !busy) { save(s.copy(public = it)) } },
+            { SwitchRow(Icons.Filled.Person, tr("Public profile"), tr("Off hides your posts, likes and follows."), s.public, !busy) { asking = true } },
             { SwitchRow(Icons.Filled.Search, tr("Show up in search"), tr("People can find you by name, program or gym."), s.discoverable, !busy && s.public) { save(s.copy(discoverable = it)) } },
             { SwitchRow(Icons.Filled.EmojiEvents, tr("Show me on boards"), tr("Your rank appears on leaderboards."), s.onBoards, !busy && s.public) { save(s.copy(onBoards = it)) } },
             { SwitchRow(Icons.Filled.ContentCopy, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), s.allowCopy, !busy && s.public) { save(s.copy(allowCopy = it)) } },

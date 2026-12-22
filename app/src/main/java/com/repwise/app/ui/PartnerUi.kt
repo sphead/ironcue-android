@@ -687,7 +687,17 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
                 Text(tr("THIS WEEK"), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
-            BarbellPicture("crew", Modifier.fillMaxWidth().height(160.dp))
+            CrewPlateView(crewParts(crew, myId, p.perMember), Modifier.height(210.dp))
+            // The plates you finished together in the last weeks (only weeks someone trained).
+            val past = remember(feed, crew) {
+                (4 downTo 1).mapNotNull { w ->
+                    val q = CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis() - w * 604_800_000L, since = crew.createdAt)
+                    crewParts(crew, myId, q.perMember).takeIf { x -> x.any { it > 0 } }?.let { w to it }
+                }
+            }
+            if (past.isNotEmpty()) Row(Modifier.fillMaxWidth()) {
+                past.forEach { (w, parts) -> Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { CrewPlateView(parts, Modifier.size(58.dp)); Small(if (w == 1) tr("Last week") else tr("{0} weeks ago", w), center = true) } }
+            }
             Row(Modifier.fillMaxWidth()) {
                 order.take(6).forEachIndexed { i, m ->
                     val n = p.perMember[m.id] ?: 0

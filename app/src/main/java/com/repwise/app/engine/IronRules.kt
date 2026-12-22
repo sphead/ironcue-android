@@ -79,9 +79,9 @@ object WeekRings {
     fun of(starts: List<Long>, now: Long, zone: ZoneId = ZoneId.systemDefault()): List<Int> {
         val past = starts.filter { it in 1..now }
         val first = past.minOrNull() ?: return emptyList()
-        val current = WeekGoal.weekStart(now, zone)
+        val current = BodyMaps.weekStart(now, zone)
         // Half a week added, so a clock change can't move a week.
-        fun back(t: Long) = ((current - WeekGoal.weekStart(t, zone) + WEEK / 2) / WEEK).toInt()
+        fun back(t: Long) = ((current - BodyMaps.weekStart(t, zone) + WEEK / 2) / WEEK).toInt()
         val count = (back(first) + 1).coerceIn(1, KEEP)
         val out = IntArray(count)
         for (s in past) { val b = back(s); if (b in 0 until count) out[count - 1 - b] = minOf(7, out[count - 1 - b] + 1) }

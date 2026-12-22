@@ -66,42 +66,10 @@ object ThemePrefs {
     }
 }
 
-/**
- * The colour chosen in Account → Appearance: buttons, links, highlights and progress bars. Green for "done" and red
- * for warnings never change. Each preset is checked for contrast (white on the main colour, ink on the soft colour,
- * links on cards, dark text on the workout accent: 4.5:1 or more).
- */
-enum class AccentColor(
-    private val labelEn: String,
-    val main: Long, val softL: Long, val softD: Long, val borderL: Long, val borderD: Long,
-    val inkL: Long, val inkD: Long, val linkL: Long, val linkD: Long, val focus: Long,
-) {
-    /** The Ironcue red (approved Dec 21): what everyone gets unless they picked a colour. */
-    IRON("Iron red", 0xFFB82A43, 0xFFFFF1F3, 0xFF2C1A20, 0xFFEFB4C0, 0xFF7A2436, 0xFF8E1B31, 0xFFFFC2CB, 0xFFB3243E, 0xFFF0637A, 0xFFF0637A),
-    BLUE("Blue", 0xFF2563EB, 0xFFEEF2FF, 0xFF1C2742, 0xFFC7D2FE, 0xFF2E3D66, 0xFF1E3A8A, 0xFFC3D4FF, 0xFF1D4ED8, 0xFF8AB4FF, 0xFF6EA8FF),
-    TEAL("Teal", 0xFF0F766E, 0xFFF0FDFA, 0xFF132B2A, 0xFF99F6E4, 0xFF1F4A47, 0xFF134E4A, 0xFFA7F3E4, 0xFF0F766E, 0xFF5EEAD4, 0xFF2DD4BF),
-    PURPLE("Purple", 0xFF7C3AED, 0xFFF5F3FF, 0xFF251C3D, 0xFFDDD6FE, 0xFF3E2E66, 0xFF4C1D95, 0xFFDDD6FE, 0xFF6D28D9, 0xFFC4B5FD, 0xFFA78BFA),
-    ORANGE("Orange", 0xFFC2410C, 0xFFFFF7ED, 0xFF3A2414, 0xFFFED7AA, 0xFF5C3519, 0xFF7C2D12, 0xFFFED7AA, 0xFFC2410C, 0xFFFDBA74, 0xFFFB923C),
-    GREEN("Green", 0xFF15803D, 0xFFF0FDF4, 0xFF15291C, 0xFFBBF7D0, 0xFF1F4A2C, 0xFF14532D, 0xFFBBF7D0, 0xFF15803D, 0xFF86EFAC, 0xFF4ADE80),
-    ROSE("Rose", 0xFFBE123C, 0xFFFFF1F2, 0xFF3A1A22, 0xFFFECDD3, 0xFF5C2433, 0xFF881337, 0xFFFECDD3, 0xFFBE123C, 0xFFFDA4AF, 0xFFFB7185);
-
-    val label: String get() = com.repwise.app.engine.tr(labelEn)
-}
-
-object AccentPrefs {
-    private const val KEY = "accent"
-    var current by mutableStateOf(AccentColor.IRON)
-        private set
-
-    fun load(context: Context) {
-        val name = context.getSharedPreferences("display", Context.MODE_PRIVATE).getString(KEY, null)
-        current = AccentColor.entries.firstOrNull { it.name == name } ?: AccentColor.IRON
-    }
-
-    fun set(context: Context, accent: AccentColor) {
-        context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString(KEY, accent.name).apply()
-        current = accent
-    }
+/** Ironcue is always iron red (Dec 22: the colour picker is gone, because the iron pictures are red). */
+private object Iron {
+    const val main = 0xFFB82A43; const val softL = 0xFFFFF1F3; const val softD = 0xFF2C1A20; const val borderL = 0xFFEFB4C0; const val borderD = 0xFF7A2436
+    const val inkL = 0xFF8E1B31; const val inkD = 0xFFFFC2CB; const val linkL = 0xFFB3243E; const val linkD = 0xFFF0637A; const val focus = 0xFFF0637A
 }
 
 /** The language setting in Account: "system" (follow the phone) or "en" / "fr" / "es". */
@@ -120,8 +88,8 @@ object LanguagePrefs {
 /** "Coach chat" palette for the planning screens, light or dark depending on the theme setting. */
 object Brand {
     private val d get() = ThemePrefs.isDark
-    // The accent ("Blue" in names, whatever colour is chosen in Appearance).
-    private val a get() = AccentPrefs.current
+    // The accent: iron red ("Blue" in names, from the first version).
+    private val a get() = Iron
     val Blue get() = Color(a.main)
     val BlueSoft get() = Color(if (d) a.softD else a.softL)
     val BlueBorder get() = Color(if (d) a.borderD else a.borderL)
@@ -190,10 +158,10 @@ object Focus {
     val Text get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111318)
     val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF5B616B)
     /** Dark: the accent's bright workout shade with dark text on it. Light: the main accent with white text. */
-    val Accent get() = Color(if (d) AccentPrefs.current.focus else AccentPrefs.current.main)
+    val Accent get() = Color(if (d) Iron.focus else Iron.main)
     val OnAccent get() = if (d) Color(0xFF0E0F11) else Color(0xFFFFFFFF)
     /** Buttons and progress: the accent itself with white text, in both looks. */
-    val Fill get() = Color(AccentPrefs.current.main)
+    val Fill get() = Color(Iron.main)
     val OnFill get() = Color.White
     val Soft get() = Fill.copy(alpha = if (d) 0.28f else 0.12f)
     val Done get() = if (d) Color(0xFF4ADE80) else Color(0xFF16A34A)
@@ -262,7 +230,7 @@ fun RepWiseTheme(content: @Composable () -> Unit) {
 /** The page with the soft light at the top (main tabs and first screens). It follows the chosen colour. */
 fun Modifier.brandPage(): Modifier = this.drawBehind {
     drawRect(Brand.Page)
-    val glow = if (AccentPrefs.current == AccentColor.IRON) Brand.Glow else Brand.Blue.copy(alpha = if (ThemePrefs.isDark) 0.28f else 0.12f)
+    val glow = Brand.Glow
     val r = size.width * 0.95f
     drawRect(
         androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow, glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(size.width * 0.3f, 0f), radius = r),

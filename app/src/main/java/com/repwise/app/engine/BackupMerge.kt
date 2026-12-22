@@ -56,6 +56,8 @@ data class Backup(
     val deleted: Set<String>,
     val program: BProgram? = null,
     val trial: BTrial? = null,
+    /** Finished programs' pieces. */
+    val shelf: List<ShelfPiece> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "ironcue-backup"
@@ -88,11 +90,13 @@ object BackupMerge {
         val program: BProgram? = null,
         /** The trial already used (so a reinstall doesn't give a second one). */
         val trial: BTrial? = null,
+        /** Shelf pieces this phone doesn't have. */
+        val addShelf: List<ShelfPiece> = emptyList(),
     ) {
         val isEmpty: Boolean
             get() = addExercises.isEmpty() && addWorkouts.isEmpty() && deleteWorkouts.isEmpty() && addBody.isEmpty() &&
                 deleteBody.isEmpty() && addFeedback.isEmpty() && addRoutines.isEmpty() && deleteRoutines.isEmpty() && profile == null &&
-                program == null && trial == null
+                program == null && trial == null && addShelf.isEmpty()
     }
 
     /** [local] is this phone's data (its exercises = every exercise in the phone's library). */
@@ -133,6 +137,7 @@ object BackupMerge {
                     l != null && l.id == r.id && l.startedAt == r.startedAt && r.completed > l.completed
             },
             trial = remote.trial?.takeIf { local.trial == null },
+            addShelf = local.shelf.mapTo(HashSet()) { it.at }.let { have -> remote.shelf.filter { it.at !in have }.distinctBy { it.at } },
         )
     }
 

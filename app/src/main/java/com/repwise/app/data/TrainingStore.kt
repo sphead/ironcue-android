@@ -121,6 +121,21 @@ class TrainingStore(context: Context) {
             prefs.getBoolean("program_together", false), prefs.getInt("program_swap_week", -1), order)
     }
 
+    private val _shelf = MutableStateFlow(readShelf())
+    /** Finished programs' pieces, oldest first. */
+    val shelf: StateFlow<List<com.repwise.app.engine.ShelfPiece>> = _shelf.asStateFlow()
+
+    fun addToShelf(new: List<com.repwise.app.engine.ShelfPiece>) {
+        val all = (_shelf.value + new).distinctBy { it.at }.sortedBy { it.at }.takeLast(100)
+        prefs.edit().putString("shelf", org.json.JSONArray(all.map { org.json.JSONObject().put("p", it.program).put("at", it.at).put("n", it.workouts) }).toString()).apply()
+        _shelf.value = all
+    }
+
+    private fun readShelf(): List<com.repwise.app.engine.ShelfPiece> = runCatching {
+        val a = org.json.JSONArray(prefs.getString("shelf", "[]"))
+        (0 until a.length()).map { a.getJSONObject(it) }.map { com.repwise.app.engine.ShelfPiece(it.getString("p"), it.getLong("at"), it.optInt("n")) }
+    }.getOrDefault(emptyList())
+
     private val _trial = MutableStateFlow(
         prefs.getString("trial_program", null)?.let { com.repwise.app.engine.ProgramTrial(it, prefs.getLong("trial_start", 0), prefs.getInt("trial_workouts", 0)) },
     )
@@ -220,6 +235,7 @@ class TrainingStore(context: Context) {
         _routines.value = emptyList()
         _program.value = null
         _trial.value = null
+        _shelf.value = emptyList()
         _pro.value = false
     }
 

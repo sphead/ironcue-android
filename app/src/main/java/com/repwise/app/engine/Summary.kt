@@ -41,7 +41,7 @@ data class WorkoutFacts(
     val xpGained: Int,
     val levelBefore: Xp.Level,
     val levelAfter: Xp.Level,
-    /** Sets per muscle, most first (top 3), for the muscle bar on posts. */
+    /** Sets per muscle, most first, for the plate and the muscle bar on posts. */
     val muscleSets: List<Pair<Muscle, Int>> = emptyList(),
 ) {
     val changePct: Int? get() = previousVolumeKg?.takeIf { it > 0 && volumeKg > 0 }?.let { Math.round((volumeKg - it) / it * 100).toInt() }
@@ -71,7 +71,7 @@ object WorkoutSummary {
             xpGained = gained,
             levelBefore = Xp.level(before),
             levelAfter = Xp.level(before + gained),
-            muscleSets = counts.take(3).map { it.key to it.value },
+            muscleSets = counts.map { it.key to it.value },
         )
     }
 }

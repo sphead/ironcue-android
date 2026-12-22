@@ -109,6 +109,8 @@ data class Celebration(
     val post: org.json.JSONObject? = null,
     /** First names of the people you trained with live (for the "Trained together" card). */
     val together: List<String> = emptyList(),
+    /** The program this workout finished: its piece goes on the shelf. */
+    val finished: com.repwise.app.engine.ShelfPiece? = null,
 )
 
 data class ProgramView(
@@ -1865,7 +1867,10 @@ class MainViewModel(
             val before = com.repwise.app.engine.ProgramCatalog.progress(p, a)
             val after = com.repwise.app.engine.ProgramCatalog.progress(p, com.repwise.app.engine.ProgramCatalog.advance(a))
             if (before.deload && (after.finished || after.week != before.week)) f = f.plus(com.repwise.app.engine.BadgeKind.EASY_WEEK, now)
-            if (after.finished && !before.finished) f = f.plus(com.repwise.app.engine.BadgeKind.FINISHER, now)
+            if (after.finished && !before.finished) {
+                f = f.plus(com.repwise.app.engine.BadgeKind.FINISHER, now)
+                training.addToShelf(listOf(com.repwise.app.engine.ShelfPiece(p.id, now, a.completed + 1)))
+            }
         }
         training.setBadgeFacts(f)
     }

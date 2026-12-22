@@ -131,7 +131,7 @@ private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, 
         border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.22f), Color.Transparent)))
+            Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Brand.Blue.copy(alpha = 0.26f), Color.Transparent)))
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {

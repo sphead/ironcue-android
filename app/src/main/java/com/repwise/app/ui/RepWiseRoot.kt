@@ -363,7 +363,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 key(useLbs) {
                     WorkoutScreen(
                         vm = vm,
-                        onFinished = { nav.switchTab(Tab.STATS.route) },
+                        onFinished = { nav.popBackStack(ROUTE_WORKOUT, inclusive = true); nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.HOME.route) },
                         onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                         onMinimize = { if (!nav.popBackStack()) nav.switchTab(Tab.HOME.route) },
@@ -547,11 +547,11 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
     celebration?.let { c ->
-        CelebrationDialog(c, onPost = {
+        CelebrationDialog(c, onPost = if (acctNow == null) null else ({
             lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
-        }, vm = vm) { vm.dismissCelebration() }
+        }), vm = vm) { vm.dismissCelebration() }
     }
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->

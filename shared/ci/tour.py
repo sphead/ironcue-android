@@ -2,7 +2,7 @@ tap("Start workout", scroll=1); shot("checklist", 2)
 tap("Show one set at a time"); shot("one-set", 1); tap("Log set", scroll=2); shot("rest", 1); down(); shot("rest-2")
 tap("Finish"); tap("Finish", last=True); shot("done", 4); down(); shot("done-2"); down(); shot("done-3"); tap("Done"); time.sleep(1)
 tap("You", last=True); tap("Settings"); tap("Your data", scroll=1); shot("data", 1)
-tap("Add sample workouts", exact=False, scroll=3); time.sleep(4); back(); back()
+tap("Add sample workouts", exact=False, scroll=3); time.sleep(5); shot("samples"); back(); back(); tap("Home", last=True)
 for t in ("Home", "Train", "Progress", "You"):
     tap(t, last=True); shot(t.lower(), 3); down(); shot(t.lower() + "-2")
 tap("See all"); shot("badges", 2); down(); shot("badges-2"); back()

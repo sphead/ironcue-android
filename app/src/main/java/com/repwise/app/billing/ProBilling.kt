@@ -39,8 +39,9 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
             val r = com.repwise.app.auth.IroncueApi.proStatus(token)
             if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
                 val until = if (r.value.pro) r.value.expiresAt ?: 0 else 0
-                prefs.edit().putLong("serverUntil", until).apply()
+                prefs.edit().putLong("serverUntil", until).putString("serverPlan", r.value.plan).apply()
                 _serverPro.value = until > System.currentTimeMillis()
+                updateRenewal()
             } else if (r is com.repwise.app.auth.IroncueApi.Result.Rejected && r.code == 401) {
                 prefs.edit().remove("serverUntil").apply()
                 _serverPro.value = false
@@ -50,8 +51,9 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
 
     /** Signed out: Pro from the account no longer applies on this phone. */
     fun clearServerPro() {
-        prefs.edit().remove("serverUntil").apply()
+        prefs.edit().remove("serverUntil").remove("serverPlan").apply()
         _serverPro.value = false
+        updateRenewal()
     }
 
     /** Sends Play purchases to the server, which checks them with Google and links them to the account. */
@@ -70,6 +72,30 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
     /** Ties a purchase to the Ironcue account (Play's obfuscated account id): SHA-256 of "ironcue:<account id>". */
     private fun accountTag(): String? = accounts?.userId?.let { id ->
         java.security.MessageDigest.getInstance("SHA-256").digest("ironcue:$id".toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
+    private val _renewal = MutableStateFlow<com.repwise.app.engine.ProReminder.Plan?>(null)
+    /** The current subscription's next renewal; null without one (or when we can't tell the date). */
+    val renewal: StateFlow<com.repwise.app.engine.ProReminder.Plan?> = _renewal.asStateFlow()
+    private var current: Purchase? = null
+
+    private fun updateRenewal() {
+        val p = current ?: run { _renewal.value = null; return }
+        val now = System.currentTimeMillis()
+        // What was bought: the server knows (from Google); otherwise what this phone bought.
+        val base = prefs.getString("serverPlan", null) ?: prefs.getString("boughtPlan", null)
+        val trial = prefs.getInt("boughtTrial", 0).takeIf { it > 0 }
+        val yearly = base == "yearly"
+        val ends = prefs.getLong("serverUntil", 0).takeIf { it > now }
+            ?: base?.let { com.repwise.app.engine.ProReminder.periodEnd(p.purchaseTime, trial, yearly, now) }
+        _renewal.value = ends?.let {
+            com.repwise.app.engine.ProReminder.Plan(
+                endsAt = it, autoRenew = p.isAutoRenewing, yearly = yearly,
+                // The first weeks after buying: free days (trial or reward code) or the first month.
+                free = it - p.purchaseTime <= com.repwise.app.engine.ProReminder.LONGEST_FREE * com.repwise.app.engine.ProReminder.DAY,
+                price = _plans.value.firstOrNull { pl -> pl.basePlanId == base }?.price,
+            )
+        }
     }
 
     data class Plan(
@@ -183,10 +209,12 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
                 )
             }
             _status.value = if (_plans.value.isEmpty()) Status.UNAVAILABLE else Status.READY
+            updateRenewal()
         }
     }
 
     fun buy(activity: Activity, plan: Plan) {
+        prefs.edit().putString("boughtPlan", plan.basePlanId).putInt("boughtTrial", plan.trialDays ?: 0).apply()
         val builder = BillingFlowParams.newBuilder().setProductDetailsParamsList(
             listOf(
                 BillingFlowParams.ProductDetailsParams.newBuilder()
@@ -241,6 +269,7 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
         val active = purchases.filter { id in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
         if (lifetime) lifeActive = active.isNotEmpty() else subActive = active.isNotEmpty()
         _entitled.value = subActive || lifeActive
+        if (!lifetime) { current = active.maxByOrNull { it.purchaseTime }; updateRenewal() }
         sendToServer(active)
         active.filter { !it.isAcknowledged }.forEach { p ->
             // Unacknowledged purchases are refunded by Play after 3 days.

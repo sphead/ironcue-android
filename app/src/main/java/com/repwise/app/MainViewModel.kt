@@ -486,6 +486,8 @@ class MainViewModel(
     val backupStatus: StateFlow<com.repwise.app.sync.BackupStatus> =
         backup?.status ?: MutableStateFlow(com.repwise.app.sync.BackupStatus(enabled = false))
 
+    /** Signed in, and not yet asked whether to back up. */
+    val backupQuestion: StateFlow<Boolean> = backup?.needsChoice ?: MutableStateFlow(false)
     fun setBackupEnabled(on: Boolean) { backup?.setEnabled(on) }
     fun backupNow() { backup?.syncSoon(0) }
     fun clearRestoredNotice() { backup?.clearRestoredNotice() }
@@ -746,6 +748,8 @@ class MainViewModel(
     fun restorePro() { billing?.restore() }
     val proLifetime: StateFlow<com.repwise.app.billing.ProBilling.Lifetime?> = billing?.lifetime ?: MutableStateFlow(null)
     fun buyLifetime(activity: android.app.Activity, l: com.repwise.app.billing.ProBilling.Lifetime) { billing?.buyLifetime(activity, l) }
+    /** Pro's next renewal, for the reminder card and notification. */
+    val proRenewal: StateFlow<com.repwise.app.engine.ProReminder.Plan?> = billing?.renewal ?: MutableStateFlow(null)
     fun clearProMessage() { billing?.clearMessage() }
 
     val block: StateFlow<ProgramBlock?> = training?.block ?: MutableStateFlow(null)
@@ -2146,12 +2150,13 @@ class MainViewModel(
     val chatSuggestions: StateFlow<List<String>> = _chatSuggestions.asStateFlow()
 
     fun ask(question: String) {
-        val q = question.trim()
-        if (q.isEmpty()) return
+        // Only the questions on screen can be asked: no free text anywhere in the coach.
+        val q = question
+        if (q !in _chatSuggestions.value) return
         val history = RepWiseRepository.buildHistory(completedRows.value)
         val a = CoachQA.answer(q, allInfos(), history, currentProfile?.toCoach(), System.currentTimeMillis())
         _chat.update { (it + ChatLine(true, q) + ChatLine(false, a.text)).takeLast(40) }
-        _chatSuggestions.value = a.suggestions.ifEmpty { CoachQA.starters.filter { it != q }.take(3) }
+        _chatSuggestions.value = (a.suggestions + CoachQA.starters).distinct().filter { it != q }.take(6)
     }
 
     private var planLanguage = com.repwise.app.engine.I18n.lang

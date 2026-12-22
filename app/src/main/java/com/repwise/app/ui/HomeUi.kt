@@ -144,7 +144,12 @@ fun HomeScreen(
             AccountButton(onOpenYou)
         }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            item(key = "paused") { ProgramPausedCard(vm, onOpenPro, onOpenPrograms) }
+            item(key = "paused") {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ProRenewalCard(vm)
+                    ProgramPausedCard(vm, onOpenPro, onOpenPrograms)
+                }
+            }
             if (clearanceAdvised) item {
                 Surface(shape = RoundedCornerShape(14.dp), color = Brand.PainBg) {
                     Text(tr("Reminder: your health check suggested talking to a doctor before training hard. ") +

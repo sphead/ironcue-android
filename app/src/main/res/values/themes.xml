@@ -3,9 +3,9 @@
         <item name="android:windowBackground">#F4F6FA</item>
     </style>
 
-    <!-- Splash: plain Midnight; the animated splash (SplashOverlay) follows, then the app theme. -->
+    <!-- Splash: plain near-black; the animated splash (SplashOverlay) follows, then the app theme. -->
     <style name="Theme.Ironcue.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#0B1220</item>
+        <item name="windowSplashScreenBackground">#0B0B0D</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_blank</item>
         <item name="windowSplashScreenAnimationDuration">600</item>
         <item name="postSplashScreenTheme">@style/Theme.Ironcue</item>

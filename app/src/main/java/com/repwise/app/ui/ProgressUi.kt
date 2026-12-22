@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,12 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -72,7 +69,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -443,7 +439,7 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
                         "https://play.google.com/store/account/subscriptions?sku=${com.repwise.app.billing.ProBilling.PRODUCT_ID}&package=${context.packageName}",
                     )))
-                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Manage subscription")) }
+                }, modifier = Modifier.fillMaxWidth()) { Text(tr("Manage or cancel subscription")) }
             } else when (status) {
                 com.repwise.app.billing.ProBilling.Status.LOADING ->
                     Text(tr("Loading prices…"), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
@@ -539,13 +535,11 @@ fun ProScreen(vm: MainViewModel, onBack: () -> Unit) {
 fun AskCoachSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val chat by vm.chat.collectAsStateWithLifecycle()
     val suggestions by vm.chatSuggestions.collectAsStateWithLifecycle()
-    var text by remember { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(chat.size) { if (chat.isNotEmpty()) list.animateScrollToItem(chat.size - 1) }
-    fun send(q: String) { vm.ask(q); text = "" }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Brand.Page) {
-        Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Ask the coach"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (chat.isNotEmpty()) TextButton(onClick = { vm.clearChat() }) { Text(tr("Clear")) }
@@ -568,21 +562,7 @@ fun AskCoachSheet(vm: MainViewModel, onDismiss: () -> Unit) {
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                suggestions.forEach { s -> FilterChip(selected = false, onClick = { send(s) }, label = { Text(s) }) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it.take(200) },
-                    placeholder = { Text(tr("Ask about your training…")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send(text) }),
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = { send(text) }, enabled = text.isNotBlank()) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = tr("Send"), tint = Brand.Blue)
-                }
+                suggestions.forEach { s -> FilterChip(selected = false, onClick = { vm.ask(s) }, label = { Text(s) }) }
             }
         }
     }

@@ -146,6 +146,14 @@ fun RepWiseRoot(vm: MainViewModel) {
         acceptedBefore = termsBefore,
     )
 
+    // Signed in for the first time on this phone: ask before anything is backed up (never in the middle of a workout).
+    val askBackup by vm.backupQuestion.collectAsStateWithLifecycle()
+    val training by vm.activeWorkout.collectAsStateWithLifecycle()
+    if (askBackup && training == null && account != null && stage in setOf(AppStage.HEALTH_CHECK, AppStage.DETAILS, AppStage.MAIN)) {
+        BackupChoiceScreen(onAnswer = { vm.setBackupEnabled(it) }, modifier = safeArea)
+        return
+    }
+
     when (stage) {
         AppStage.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         AppStage.SIGN_IN -> WelcomeScreen(

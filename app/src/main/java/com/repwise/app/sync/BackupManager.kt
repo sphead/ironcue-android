@@ -74,7 +74,8 @@ class BackupManager(
     private var pending: Job? = null
 
     private val _status = MutableStateFlow(
-        BackupStatus(enabled = prefs.getBoolean("enabled", true), lastSyncAt = prefs.getLong("lastSyncAt", 0).takeIf { it > 0 }),
+        // Never on by itself: only if the user said yes, or was already backing up before this was asked.
+        BackupStatus(enabled = prefs.getBoolean("enabled", prefs.getLong("lastSyncAt", 0) > 0), lastSyncAt = prefs.getLong("lastSyncAt", 0).takeIf { it > 0 }),
     )
     val status: StateFlow<BackupStatus> = _status.asStateFlow()
 
@@ -82,10 +83,21 @@ class BackupManager(
     /** False right after signing in until the first sync has looked for a backup (to restore setup answers). */
     val checked: StateFlow<Boolean> = _checked.asStateFlow()
 
+    private val _needsChoice = MutableStateFlow(needsChoiceNow())
+    /** Signed in, and this account hasn't been asked "Back up your workouts?" on this phone yet. */
+    val needsChoice: StateFlow<Boolean> = _needsChoice.asStateFlow()
+
+    private fun needsChoiceNow(): Boolean {
+        if (accounts.sessionToken == null) return false
+        val asked = prefs.getString("askedFor", null) ?: return true
+        return asked.isNotEmpty() && accounts.userId != null && asked != accounts.userId
+    }
+
     init { instance = this }
 
     fun setEnabled(on: Boolean) {
-        prefs.edit().putBoolean("enabled", on).apply()
+        prefs.edit().putBoolean("enabled", on).putString("askedFor", accounts.userId ?: "").apply()
+        _needsChoice.value = false
         _status.value = _status.value.copy(enabled = on, problem = null)
         if (on) syncSoon(0)
     }
@@ -109,8 +121,11 @@ class BackupManager(
         pending?.cancel()
         prefs.edit().remove("lastVersion").remove("lastHash").remove("lastSyncAt").apply()
         _checked.value = false
-        if (clearTombstones) Tombstones.replace(emptySet())
-        _status.value = BackupStatus(enabled = _status.value.enabled)
+        if (clearTombstones) { Tombstones.replace(emptySet()); prefs.edit().remove("askedFor").remove("enabled").apply() }
+        // Another account (or a first sign-in): off until the user answers.
+        _needsChoice.value = needsChoiceNow()
+        if (_needsChoice.value || clearTombstones) prefs.edit().remove("enabled").apply()
+        _status.value = BackupStatus(enabled = !_needsChoice.value && prefs.getBoolean("enabled", false))
     }
 
     fun clearRestoredNotice() { _status.value = _status.value.copy(restoredWorkouts = 0) }

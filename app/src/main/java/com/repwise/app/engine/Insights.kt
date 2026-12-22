@@ -257,6 +257,10 @@ object CsvExport {
 data class CoachAnswer(val text: String, val suggestions: List<String> = emptyList())
 
 object CoachQA {
+    val PAIN: String get() = tr("What if something hurts?")
+    /** "Why did my <exercise> go down?", for the lifts you train most. */
+    fun whyDrop(name: String): String = tr("Why did {0} go down?", name)
+
     val starters: List<String> get() = listOf(
         tr("Why did my bench drop?"),
         tr("Can I train legs two days in a row?"),
@@ -264,6 +268,8 @@ object CoachQA {
         tr("Am I getting stronger?"),
         tr("I'm stuck. What now?"),
         tr("What does reps left mean?"),
+        tr("What happens after a break?"),
+        PAIN,
     )
 
     fun answer(
@@ -319,7 +325,8 @@ object CoachQA {
             return CoachAnswer(
                 tr("Weights go down for a few reasons: you missed the bottom of the rep range twice, your estimated max stalled for 3 sessions ") +
                     tr("(a planned lighter session), you're back after 2+ weeks off, it's a program lighter week, or you tapped \"Feeling off\" or \"Too heavy\". ") +
-                    tr("Tell me the exercise (for example \"why did my squat drop?\") and I'll check your logs."),
+                    tr("Pick an exercise below and I'll check your logs."),
+                topTrained(exercises, history).map { whyDrop(it.name) },
             )
         }
         if (has("in a row", "two days", "2 days", "back to back", "every day", "consecutive", "same muscle", "again today", "de suite", "deux jours", "consécutif", "chaque jour", "seguidos", "dos días", "cada día", "todos los días")) {
@@ -406,6 +413,10 @@ object CoachQA {
 
     private fun lastTrained(m: Muscle, exercises: List<ExerciseInfo>, history: Map<Long, List<ExerciseSession>>): Long? =
         exercises.filter { it.muscle == m }.flatMap { history[it.id].orEmpty() }.maxOfOrNull { it.timestamp }
+
+    /** Up to three lifts you've logged most. */
+    fun topTrained(exercises: List<ExerciseInfo>, history: Map<Long, List<ExerciseSession>>): List<ExerciseInfo> =
+        exercises.filter { (history[it.id]?.size ?: 0) > 0 }.sortedByDescending { history[it.id]?.size ?: 0 }.take(3)
 
     private fun mostTrained(exercises: List<ExerciseInfo>, history: Map<Long, List<ExerciseSession>>): ExerciseInfo? =
         exercises.filter { it.equipType != EquipType.BODYWEIGHT }.maxByOrNull { history[it.id]?.size ?: 0 }

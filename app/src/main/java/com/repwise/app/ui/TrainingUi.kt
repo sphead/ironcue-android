@@ -171,97 +171,9 @@ fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-fun HowToDialog(name: String, onDismiss: () -> Unit) {
-    val h = ExerciseHowTo.forName(name)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(name) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ExerciseClip(name)
-                if (h == null) {
-                    Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."))
-                } else {
-                    Text(tr("Set up"), style = MaterialTheme.typography.titleSmall)
-                    Text(h.setup)
-                    Text(tr("Key points"), style = MaterialTheme.typography.titleSmall)
-                    h.cues.forEach { Text("• $it") }
-                    Text(tr("Avoid"), style = MaterialTheme.typography.titleSmall)
-                    Text(h.mistake)
-                }
-                Text(
-                    tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Brand.Muted,
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Got it")) } },
-    )
-}
-
 // ---------------------------------------------------------------- plate calculator
 
-@Composable
-fun PlatesDialog(weightKg: Double, onDismiss: () -> Unit) {
-    val load = Plates.load(weightKg)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Load {0} {1}", fmtKg(load.total), Units.label)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlateLoadView(load)
-                Text(tr("Uses your bar and plates from Account → Plate calculator."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
-    )
-}
-
 // ---------------------------------------------------------------- custom exercises
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun CustomExerciseDialog(
-    onSave: (name: String, muscle: Muscle, equip: EquipType, compound: Boolean, onError: (String?) -> Unit) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var muscle by remember { mutableStateOf(Muscle.CHEST) }
-    var equip by remember { mutableStateOf(EquipType.DUMBBELL) }
-    var compound by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr("Create an exercise")) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Text(tr("Main muscle"), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Muscle.entries.forEach { m -> FilterChip(selected = muscle == m, onClick = { muscle = m }, label = { Text(m.label) }) }
-                }
-                Text(tr("Equipment"), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    EquipType.entries.forEach { e ->
-                        FilterChip(selected = equip == e, onClick = { equip = e }, label = { Text(e.name.lowercase().replaceFirstChar { it.uppercase() }) })
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(tr("Uses several joints"), style = MaterialTheme.typography.bodyMedium)
-                        Text(tr("Like a press, row or squat (not a curl or raise)"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    }
-                    Switch(checked = compound, onCheckedChange = { compound = it })
-                }
-                error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(name, muscle, equip, compound) { error = it } }) { Text(tr("Add")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
-}
 
 // ---------------------------------------------------------------- personal-record celebration + share
 

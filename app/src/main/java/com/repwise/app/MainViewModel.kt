@@ -164,6 +164,16 @@ class MainViewModel(
     fun leaveLive() { partner?.leaveAfterWorkout() }
 
     /** English (or custom) name, so the partner's app can show it in their language. */
+    /** Muscles a list of (English) exercise names works, for the small bodies on programs and days. */
+    fun heatOfNames(names: List<String>): Map<String, Double> {
+        val want = names.map { it.lowercase() }.toSet()
+        return com.repwise.app.ui.heatOf(exercises.value.filter { (canonicalName(it.id) ?: it.name).lowercase() in want }.map { it.toInfo() })
+    }
+
+    /** Exercises in today's plan that "avoid an area" would change. */
+    fun changedByAvoiding(joints: Set<com.repwise.app.model.Joint>): List<String> =
+        if (joints.isEmpty()) emptyList() else plan.value?.items.orEmpty().filter { com.repwise.app.engine.SessionPlanner.loadsAvoided(it.exercise, joints) }.map { it.exercise.name }
+
     private fun canonicalName(exerciseId: Long): String? = exercises.value.firstOrNull { it.id == exerciseId }?.let {
         if (it.isCustom) it.name else com.repwise.app.engine.I18n.english(it.name)
     }

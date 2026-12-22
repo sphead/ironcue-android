@@ -244,7 +244,7 @@ fun ProgramsScreen(
     Column(Modifier.fillMaxSize().background(Brand.Page)) {
         TopAppBar(
             title = { Text(if (single && mine) tr("My routines") else tr("Programs")) },
-            navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) } },
+            navigationIcon = { if (onBack != null) BackKey(onBack) },
             actions = { onOpenAccount?.let { BellButton(); AccountButton(it) } },
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
@@ -340,7 +340,8 @@ fun ProgramsScreen(
     open?.let { pick ->
         val ps by vm.partnerState.collectAsStateWithLifecycle()
         val crew = ps.crew?.takeIf { it.members.size >= 2 }
-        ProgramDetailSheet(
+        ProgramPage(
+            vm = vm,
             pick = pick,
             alternatives = openGoal?.programIds?.mapNotNull { ProgramCatalog.byId(it) }?.takeIf { it.size > 1 }.orEmpty(),
             onPickAlternative = { alt -> open = ProgramPick(alt, if (view?.program?.id == alt.id) view!!.active.daysPerWeek else alt.dayOptions.first()) },
@@ -358,7 +359,7 @@ fun ProgramsScreen(
         )
     }
     if (quiz) {
-        QuizDialog(
+        QuizPage(
             defaultExperience = vm.experience(),
             defaultDays = vm.daysPerWeek(),
             defaultEquipment = vm.equipment(),
@@ -377,175 +378,6 @@ fun ProgramsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun ProgramDetailSheet(
-    pick: ProgramPick,
-    alternatives: List<TrainingProgram>,
-    onPickAlternative: (TrainingProgram) -> Unit,
-    current: ProgramView?,
-    pro: Boolean,
-    canFollow: Boolean,
-    crewLabel: String?,
-    onTogether: (Int) -> Unit,
-    onStart: (days: Int, trial: Boolean) -> Unit,
-    onOpenPro: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val p = pick.program
-    val c = artColors(p.art)
-    val isCurrent = current?.program?.id == p.id
-    var days by remember(p.id) { mutableIntStateOf(if (isCurrent) current!!.active.daysPerWeek else pick.daysPerWeek) }
-    var confirmSwitch by remember { mutableStateOf(false) }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val levels = com.repwise.app.engine.BodyMap.levels(p.id)
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brand.Card).padding(horizontal = 6.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    BodyPicture(p.id, back = false, modifier = Modifier.fillMaxWidth().height(210.dp))
-                    Text(tr("FRONT"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    BodyPicture(p.id, back = true, modifier = Modifier.fillMaxWidth().height(210.dp))
-                    Text(tr("BACK"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                }
-            }
-            if (alternatives.isNotEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    alternatives.forEach { a -> PillChip(a.name, a.id == p.id) { onPickAlternative(a) } }
-                }
-            }
-            Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
-            Text(p.name, style = MaterialTheme.typography.headlineSmall)
-            Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                RadarChart(
-                    listOf(RadarSeries(com.repwise.app.engine.Radar.program(p.id), Brand.Blue)), size = 150.dp,
-                    description = tr("Which muscles {0} works", p.name),
-                )
-                Text(tr("Where this program puts the work. Bigger = more sets."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
-            }
-            com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Link) }
-            p.weeks?.takeIf { !isCurrent }?.let { w ->
-                val finish = java.time.LocalDate.now().plusWeeks(w.toLong())
-                val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale(com.repwise.app.engine.I18n.lang))
-                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row {
-                            Text(tr("Start today"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            Text(tr("Finish line: {0}", fmt.format(finish)), style = MaterialTheme.typography.labelLarge)
-                        }
-                        LinearProgressIndicator(progress = { 0.03f }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)), color = Brand.Blue, trackColor = Brand.Line)
-                        Text(tr("Miss a day and the plan moves with you."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    }
-                }
-            }
-            Text(p.blurb, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(p.goal, p.schedule, p.level.label, if (p.needs == Equipment.FULL_GYM) tr("Full gym") else tr("Gym or dumbbells"))
-                    .forEach { Tag(it) }
-                Tag(if (p.free) tr("Free") else tr("Pro"))
-            }
-            if (p.dayOptions.size > 1) {
-                Text(tr("DAYS PER WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    p.dayOptions.forEach { d -> FilterChip(selected = days == d, onClick = { days = d }, label = { Text(tr("{0} days", d)) }) }
-                }
-            }
-            Text(tr("WHAT YOU'LL DO"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-            // Free users see the first day in full and the rest by name (Pro is what runs the plan for you).
-            val full = if (canFollow) Int.MAX_VALUE else ProgramCatalog.previewFullDays(p, pro)
-            p.rotation(days).distinct().forEachIndexed { n, idx ->
-                val day = p.days[idx]
-                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(day.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            if (n >= full) {
-                                Text(tr("{0} exercises", day.slots.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                                Icon(Icons.Filled.Lock, contentDescription = tr("Pro"), tint = Brand.Muted, modifier = Modifier.padding(start = 6.dp).height(16.dp))
-                            }
-                        }
-                        if (n < full) day.slots.forEach { s ->
-                            Row {
-                                Text(tr(s.names.first()), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                Text(if (s.repMin == s.repMax) "${s.sets} × ${s.repMin}" else "${s.sets} × ${s.repMin}–${s.repMax}", style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                            }
-                        }
-                    }
-                }
-            }
-            if (p.phases.size > 1 || p.deloadWeeks.isNotEmpty()) {
-                val parts = p.phases.map { tr("from week {0}: {1}", it.fromWeek, it.name) } +
-                    (if (p.deloadWeeks.isNotEmpty()) listOf(tr("lighter weeks: {0}", p.deloadWeeks.sorted().joinToString(", "))) else emptyList())
-                Text(parts.joinToString(" · ").replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            }
-            Text(tr("Your weights carry over from your history. If you can't do an exercise, the coach swaps in the same movement."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            if (!p.free && !pro) WhatProAdds()
-            SafetyNote()
-            when {
-                !canFollow -> {
-                    Button(onClick = onOpenPro, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                        Icon(Icons.Filled.Lock, contentDescription = null); Spacer(Modifier.width(8.dp)); Text(tr("Unlock with Pro"))
-                    }
-                    Text(tr("New Pro subscribers can try it free for 1 week. Cancel anytime in Google Play before the week ends and you won't be charged."),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                }
-                isCurrent -> {
-                    if (days != current!!.active.daysPerWeek) {
-                        Button(onClick = { onStart(days, false) }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Restart with {0} days", days)) }
-                    } else {
-                        OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("You're on this program")) }
-                    }
-                }
-                current != null -> Button(onClick = { confirmSwitch = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text(tr("Switch to this program")) }
-                else -> Button(onClick = { onStart(days, false) }, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(tr("Start my plan"), style = MaterialTheme.typography.titleMedium) }
-            }
-            if (crewLabel != null && !(isCurrent && current?.active?.together == true)) {
-                OutlinedButton(onClick = { onTogether(days) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                    Text(tr("Follow together with {0}", crewLabel))
-                }
-                Text(tr("Same exercises for everyone, each at your own level with your own weights. Stronger lifters get a short bonus block."),
-                    style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-    if (confirmSwitch) {
-        AlertDialog(
-            onDismissRequest = { confirmSwitch = false },
-            title = { Text(tr("Switch to {0}?", p.name)) },
-            text = { Text(tr("You'll start {0} from week 1. Your workouts, records and weights all carry over.", p.name)) },
-            confirmButton = { TextButton(onClick = { confirmSwitch = false; onStart(days, false) }) { Text(tr("Switch")) } },
-            dismissButton = { TextButton(onClick = { confirmSwitch = false }) { Text(tr("Cancel")) } },
-        )
-    }
-}
-
-/** Why Pro: what the coach does that a copied list can't. */
-@Composable
-private fun WhatProAdds() {
-    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(tr("WHAT PRO ADDS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-            listOf(
-                tr("The coach suggests every weight from your history"),
-                tr("It changes week by week, with lighter weeks to recover"),
-                tr("It keeps your place, even after a missed week"),
-            ).forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = Brand.Up, modifier = Modifier.height(18.dp))
-                    Text(line, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-}
-
 /** Programs and weights are suggestions: lift to your own capacity. */
 @Composable
 fun SafetyNote(modifier: Modifier = Modifier) {
@@ -558,80 +390,5 @@ fun SafetyNote(modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun Tag(text: String) {
-    Text(text, Modifier.background(Brand.BlueSoft, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
-        style = MaterialTheme.typography.labelMedium, color = Brand.BlueInk)
-}
-
 // ------------------------------------------------------------------ quick-start quiz
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuizDialog(
-    defaultExperience: Experience,
-    defaultDays: Int,
-    defaultEquipment: Equipment,
-    onPick: (ProgramPick) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var step by remember { mutableIntStateOf(0) }
-    var goal by remember { mutableStateOf<QuizGoal?>(null) }
-    var days by remember { mutableIntStateOf(defaultDays.coerceIn(2, 6)) }
-    var equipment by remember { mutableStateOf(if (defaultEquipment == Equipment.FULL_GYM) Equipment.FULL_GYM else Equipment.DUMBBELLS) }
-    var experience by remember { mutableStateOf(defaultExperience) }
-    val result = if (step == 4) ProgramCatalog.recommend(QuizAnswers(goal ?: QuizGoal.GENERAL, days, equipment, experience)) else null
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(when (step) {
-                0 -> tr("What's your main goal?")
-                1 -> tr("How many days a week can you train?")
-                2 -> tr("Where do you train?")
-                3 -> tr("How long have you been lifting?")
-                else -> tr("Your best fit")
-            })
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (step < 4) Text(tr("Question {0} of 4", step + 1), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                when (step) {
-                    0 -> QuizGoal.entries.forEach { g -> Choice(g.label, goal == g) { goal = g; step = 1 } }
-                    1 -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (2..6).forEach { d -> FilterChip(selected = days == d, onClick = { days = d; step = 2 }, label = { Text("$d") }) }
-                    }
-                    2 -> listOf(Equipment.FULL_GYM to tr("A full gym"), Equipment.DUMBBELLS to tr("At home, with dumbbells")).forEach { (e, label) ->
-                        Choice(label, equipment == e) { equipment = e; step = 3 }
-                    }
-                    3 -> Experience.entries.forEach { x -> Choice("${x.label} · ${x.blurb}", experience == x) { experience = x; step = 4 } }
-                    else -> result?.let { r ->
-                        ProgramThumb(r.best.program, active = false, pro = true, modifier = Modifier.fillMaxWidth()) { onPick(r.best) }
-                        Text(tr("Also a good fit:"), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            r.alternatives.forEach { a -> ProgramThumb(a.program, active = false, pro = true, modifier = Modifier.weight(1f)) { onPick(a) } }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (step == 4 && result != null) TextButton(onClick = { onPick(result.best) }) { Text(tr("See {0}", result.best.program.name)) }
-        },
-        dismissButton = {
-            TextButton(onClick = { if (step == 0) onDismiss() else step -= 1 }) { Text(if (step == 0) tr("Cancel") else tr("Back")) }
-        },
-    )
-}
-
-@Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) Brand.BlueSoft else Brand.Card,
-        border = BorderStroke(1.dp, if (selected) Brand.Blue else Brand.Line),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-    ) {
-        Text(label, Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
-    }
-}

@@ -97,67 +97,6 @@ import java.util.Currency
 
 // ============================================================================ Progress cards
 
-@Composable
-fun ProgramCard(status: BlockStatus?, onStart: (Int) -> Unit, onEnd: () -> Unit) {
-    var choose by remember { mutableStateOf(false) }
-    var confirmEnd by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tr("Training block"), style = MaterialTheme.typography.titleMedium)
-            if (status == null) {
-                Text(
-                    tr("Run a 4–8 week block: build weeks, a planned lighter week to recover, then a test week to set new bests."),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Brand.Muted,
-                )
-                Button(onClick = { choose = true }) { Text(tr("Start a program")) }
-            } else {
-                Text(tr("Week {0} of {1} · ", status.week, status.weeks) + when (status.phase) {
-                    BlockPhase.BUILD -> tr("building")
-                    BlockPhase.LIGHTER -> tr("lighter week")
-                    BlockPhase.TEST -> tr("test week")
-                }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    (1..status.weeks).forEach { w ->
-                        val color = when {
-                            w < status.week -> Brand.Blue
-                            w == status.week -> Brand.BlueBorder
-                            else -> Brand.Line
-                        }
-                        Box(Modifier.weight(1f).height(8.dp).background(color, RoundedCornerShape(4.dp)))
-                    }
-                }
-                Text(tr("Your coach adjusts each session to the week you're in."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { confirmEnd = true }) { Text(tr("End program")) }
-            }
-        }
-    }
-    if (choose) {
-        AlertDialog(
-            onDismissRequest = { choose = false },
-            title = { Text(tr("How long?")) },
-            text = {
-                Column {
-                    listOf(4 to tr("4 weeks · 2 build, lighter, test"), 6 to tr("6 weeks · recommended"), 8 to tr("8 weeks · longest build")).forEach { (w, l) ->
-                        TextButton(onClick = { onStart(w); choose = false }, modifier = Modifier.fillMaxWidth()) { Text(l) }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { choose = false }) { Text(tr("Cancel")) } },
-        )
-    }
-    if (confirmEnd) {
-        AlertDialog(
-            onDismissRequest = { confirmEnd = false },
-            title = { Text(tr("End this program?")) },
-            text = { Text(tr("Your workouts are kept. The coach goes back to normal week-to-week planning.")) },
-            confirmButton = { TextButton(onClick = { onEnd(); confirmEnd = false }) { Text(tr("End program")) } },
-            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text(tr("Keep going")) } },
-        )
-    }
-}
-
 internal fun fmtDay(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().format(DateTimeFormatter.ofPattern("MMM d, yyyy"))
 

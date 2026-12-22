@@ -2,6 +2,10 @@ package com.repwise.app.ui
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.foundation.layout.offset
 import com.repwise.app.engine.tr
@@ -616,25 +620,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         LaunchedEffect(Unit) { confirmFinish = false; saveAsRoutine = true }
     }
     if (confirmFinish) {
-        val done = sets.count { it.completed }
-        AlertDialog(
-            onDismissRequest = { confirmFinish = false },
-            title = { Text(tr("Finish workout?")) },
-            text = {
-                Text(
-                    if (done == 0) tr("No sets are logged yet, so nothing will be saved.")
-                    else tr("{0} sets will be saved. Sets you didn't log are skipped. Your coach will plan the next session from this.", done),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmFinish = false
-                    WorkoutViewPrefs.workoutDone(context)
-                    vm.finishWorkout(onFinished)
-                }) { Text(tr("Finish")) }
-            },
-            dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text(tr("Keep going")) } },
-        )
+        FinishSheet(sets.count { it.completed }, sets.size, onFinish = { confirmFinish = false; WorkoutViewPrefs.workoutDone(context); vm.finishWorkout(onFinished) }, onKeep = { confirmFinish = false }, onDiscard = { confirmFinish = false; confirmDiscard = true })
     }
     if (confirmDiscard) {
         AlertDialog(
@@ -887,21 +873,15 @@ private fun FocusCard(
                             Icon(Icons.Filled.MoreHoriz, contentDescription = tr("Exercise options"), tint = Focus.Text)
                         }
                     }
-                    DropdownMenu(expanded = exMenu, onDismissRequest = { exMenu = false }) {
-                        if (exercise != null && ExerciseHowTo.forName(exercise.name) != null) {
-                            DropdownMenuItem(text = { Text(tr("How to do it")) }, leadingIcon = { Icon(Icons.Filled.Info, null) }, onClick = { exMenu = false; onHowTo() })
-                        }
-                        DropdownMenuItem(text = { Text(tr("Swap exercise")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onSwap() })
-                        if (onTooHeavy != null && !timed && weight > 0 && !set.completed) {
-                            DropdownMenuItem(text = { Text(tr("Too heavy today")) }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, onClick = { exMenu = false; onTooHeavy() })
-                        }
-                        if (onSuperset != null) DropdownMenuItem(text = { Text(tr("Superset with next")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onSuperset() })
-                        if (onLeaveSuperset != null) DropdownMenuItem(text = { Text(tr("Leave superset")) }, leadingIcon = { Icon(Icons.Filled.SwapHoriz, null) }, onClick = { exMenu = false; onLeaveSuperset() })
-                        if (onAddDrop != null && weight > 0) DropdownMenuItem(text = { Text(tr("Add drop set")) }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, onClick = { exMenu = false; onAddDrop() })
-                        if (exercise?.equipType == EquipType.BARBELL && weight > 0) {
-                            DropdownMenuItem(text = { Text(tr("Plate calculator")) }, leadingIcon = { Icon(Icons.Filled.FitnessCenter, null) }, onClick = { exMenu = false; onPlates(weight) })
-                        }
-                    }
+                    if (exMenu) OptionsSheet(exercise?.displayName ?: tr("Exercise options"), listOfNotNull(
+                        if (exercise != null && ExerciseHowTo.forName(exercise.name) != null) SheetOption(Icons.AutoMirrored.Filled.MenuBook, tr("How to do it"), null, onHowTo) else null,
+                        SheetOption(Icons.Filled.SwapHoriz, tr("Swap exercise"), tr("Best matches for the same muscles"), onSwap),
+                        if (onTooHeavy != null && !timed && weight > 0 && !set.completed) SheetOption(Icons.Filled.FavoriteBorder, tr("Too heavy today"), tr("Lighter for the rest of today"), onTooHeavy) else null,
+                        onSuperset?.let { SheetOption(Icons.Filled.Menu, tr("Superset with next"), tr("Back to back, rest after both"), it) },
+                        onLeaveSuperset?.let { SheetOption(Icons.Filled.Menu, tr("Leave superset"), null, it) },
+                        if (onAddDrop != null && weight > 0) SheetOption(Icons.Filled.Remove, tr("Add drop set"), tr("Lighter, no rest before it"), onAddDrop) else null,
+                        if (exercise?.equipType == EquipType.BARBELL && weight > 0) SheetOption(Icons.Filled.FitnessCenter, tr("Plate calculator"), null) { onPlates(weight) } else null,
+                    )) { exMenu = false }
                 }
             }
 

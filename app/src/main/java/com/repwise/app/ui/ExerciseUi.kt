@@ -75,7 +75,7 @@ import com.repwise.app.ui.theme.Brand
 // ---------------------------------------------------------------- pictures
 
 /** Decoded exercise pictures, kept small (thumbnails are decoded at 1/4 size). */
-private object PoseCache {
+internal object PoseCache {
     private val cache = LruCache<String, ImageBitmap>(120)
     fun get(context: android.content.Context, base: String, pose: String, small: Boolean): ImageBitmap? {
         val key = "$base/$pose/$small"
@@ -252,29 +252,13 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                     item(key = "howto") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             ExerciseMusclesCard(vm, exercise.toInfo())
-                            Caps(tr("How to"))
-                            ExercisePoses(exercise.name)
-                            if (how == null) {
-                                Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."), style = MaterialTheme.typography.bodyMedium)
-                            } else {
-                                (listOf(how.setup) + how.cues).forEachIndexed { i, step ->
-                                    Row {
-                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Link, modifier = Modifier.width(26.dp))
-                                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
-                                    }
-                                }
-                                Text(tr("Avoid: {0}", how.mistake), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
-                            }
+                            HowToCards(exercise.name)
                             if (perHand) Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft) {
                                 Text(
                                     tr("Log it: the weight of one dumbbell. Two 35s = 35."),
                                     style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk, modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 )
                             }
-                            Text(
-                                tr("General guidance only, not a substitute for in-person coaching. Stop if you feel pain."),
-                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                            )
                         }
                     }
 

@@ -30,7 +30,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -Vulkan -memory 4096
           disable-animations: false
           script: (python3 shared/ci/fake_api.py 2> /tmp/api.log &) && adb install -r app/build/outputs/apk/debug/app-debug.apk && (PART=${{ matrix.part }} timeout 2700 python3 -u shared/ci/screens.py dark; fuser -k 8787/tcp; true)
       - name: Save the pictures on a ci-screens branch

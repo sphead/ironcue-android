@@ -1,6 +1,16 @@
 import urllib.request
+def alive():
+    """The emulator sometimes dies on GitHub: start it again (the app keeps its data)."""
+    if subprocess.run("adb get-state", shell=True, capture_output=True, text=True).stdout.strip() == "device": return
+    print("EMULATOR DIED, starting it again")
+    subprocess.run("pkill -9 -f qemu-system; rm -f ~/.android/avd/test.avd/*.lock", shell=True)
+    subprocess.Popen("$ANDROID_HOME/emulator/emulator -port 5554 -avd test -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -feature -Vulkan -memory 4096 >/dev/null 2>&1", shell=True)
+    for _ in range(60):
+        time.sleep(4)
+        if sh("getprop sys.boot_completed").strip() == "1": break
+    sh("settings put global hide_error_dialogs 1"); time.sleep(8)
 def group(name, fn):
-    print("==", name)
+    print("==", name); alive()
     try: reset(); fn()
     except Exception as e: print("GROUP FAILED", name, e)
 def settings(row): tap("You", last=True); tap("Settings"); tap(row, scroll=2)
@@ -53,7 +63,7 @@ def person(): tap("Community", last=True); time.sleep(3); tap("Following"); page
 def editme(): tap("You", last=True); tap("Edit profile", scroll=1); page("edit-profile", 1, 3)
 def invite(): settings("Invite friends"); shot("invite", 3)
 steps = [samples, workout, today, programs, routines, plates, progress, badges, strength, goals, balance, body3d, past, exercise, look, health, data, helps, training, notify, privacy, bodylog, pro, ask, mine, solo, crew, friends, compete, boards, together, search, bell, person, editme, invite]
-part = int(os.environ.get("PART", "0")); first = {crew: 1}
+part = int(os.environ.get("PART", "0"))
 solo_steps, crew_steps = steps[1:steps.index(crew)], steps[steps.index(crew) + 1:]
 group("samples", samples)
 for f in solo_steps[part::3]: group(f.__name__, f)

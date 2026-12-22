@@ -53,7 +53,13 @@ def person(): tap("Community", last=True); time.sleep(3); tap("Following"); page
 def editme(): tap("You", last=True); tap("Edit profile", scroll=1); page("edit-profile", 1, 3)
 def invite(): settings("Invite friends"); shot("invite", 3)
 steps = [samples, workout, today, programs, routines, plates, progress, badges, strength, goals, balance, body3d, past, exercise, look, health, data, helps, training, notify, privacy, bodylog, pro, ask, mine, solo, crew, friends, compete, boards, together, search, bell, person, editme, invite]
-for f in steps: group(f.__name__, f)
+part = int(os.environ.get("PART", "0")); first = {crew: 1}
+solo_steps, crew_steps = steps[1:steps.index(crew)], steps[steps.index(crew) + 1:]
+group("samples", samples)
+for f in solo_steps[part::3]: group(f.__name__, f)
+urllib.request.urlopen("http://localhost:8787/test/full").read()
+for f in ([crew] + crew_steps)[part::3]: group(f.__name__, f)
+if part: sys.exit()
 sh("cmd uimode night no")
 def light():
     for t in ("Home", "Train", "Progress", "Community", "You"): tap(t, last=True); shot("light-" + t.lower(), 3)

@@ -1865,7 +1865,7 @@ class MainViewModel(
     /** "Do it again": a new workout with the same exercises, sets and reps; your coach fills in the weights. */
     fun repeatWorkout(workoutId: Long, onStarted: () -> Unit) = viewModelScope.launch {
         if (activeWorkout.value == null) {
-            val rows = repo.workoutSets(workoutId).first().filter { it.completed }
+            val rows = repo.setsFor(workoutId).first().filter { it.completed }
             val items = rows.groupBy { it.exerciseOrder }.toSortedMap().values.map { b ->
                 com.repwise.app.engine.RoutineItem(b.first().exerciseId, b.size.coerceIn(com.repwise.app.engine.Routines.SET_RANGE), b.map { it.reps }.sorted()[b.size / 2].coerceIn(com.repwise.app.engine.Routines.REP_RANGE))
             }.take(com.repwise.app.engine.Routines.MAX_ITEMS)

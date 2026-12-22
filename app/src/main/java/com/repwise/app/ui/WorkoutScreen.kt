@@ -881,12 +881,6 @@ private fun FocusCard(
                     if (partner != null) {
                         Text(tr("Back to back with {0}. Rest after both.", partner), color = Focus.Muted, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (finding) {
-                        Text(
-                            tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."),
-                            color = Focus.Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp),
-                        )
-                    }
                     if (exercise != null && needsSpotter(exercise) && showSpotter) {
                         Text(LegalText.SPOTTER, color = Focus.Warn, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -918,6 +912,10 @@ private fun FocusCard(
             }
 
             SetLine(blockDone, setNumber - 1)
+            if (finding) Text(
+                tr("First time: this set finds your weight. It's set light on purpose. Do the reps, tell me how many more you could have done, and I'll set the rest."),
+                color = Focus.Muted, style = MaterialTheme.typography.bodySmall,
+            )
             if (showHowTo && exercise != null) HowToStrip(exercise.name, onFull = onHowTo, onHide = onHideHowTo)
             if (warmups.isNotEmpty()) WarmupToggle(warmups, set.id)
 
@@ -1200,7 +1198,7 @@ private fun OverviewBlock(
         }
         return
     }
-    Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card, border = BorderStroke(2.dp, Focus.Accent)) {
+    Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Fill)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(end = 10.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 40.dp) }

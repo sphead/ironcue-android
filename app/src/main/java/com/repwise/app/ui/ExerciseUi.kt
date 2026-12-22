@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.material.icons.filled.Lock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.ui.theme.Focus
@@ -157,7 +158,10 @@ fun HowToStrip(name: String, onFull: () -> Unit, onHide: () -> Unit) {
                 listOf(tr("Start") to start, tr("End") to end).forEach { (label, img) ->
                     if (img != null) Image(
                         img, contentDescription = tr("{0}: {1} position", name, label),
-                        modifier = Modifier.weight(1f).heightIn(max = 130.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        // The sides take the picture's own background, so it never spills over the text below.
+                        modifier = Modifier.weight(1f).height(130.dp).clip(RoundedCornerShape(12.dp))
+                            .background(remember(img) { runCatching { Color(img.asAndroidBitmap().getPixel(2, 2)) }.getOrDefault(Color.White) }),
                     )
                 }
             }

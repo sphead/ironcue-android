@@ -70,6 +70,7 @@ fun WelcomeScreen(
     SignInPanel(message, onGoogle, onSkip, signingIn, modifier)
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Unit, signingIn: Boolean, modifier: Modifier) {
     var legalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }

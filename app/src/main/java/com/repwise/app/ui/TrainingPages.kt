@@ -241,7 +241,7 @@ private fun PlanItemSheet(item: PlannedExercise, adjusted: Int, editable: Boolea
 
 /** Everything that changes today's workout: time, feeling tired, avoid an area, do a different day. */
 @Composable
-private fun AdjustTodaySheet(vm: MainViewModel, minutes: Int?, tired: Boolean, avoidCount: Int, onAvoid: () -> Unit, onDismiss: () -> Unit) {
+internal fun AdjustTodaySheet(vm: MainViewModel, minutes: Int?, tired: Boolean, avoidCount: Int, onAvoid: () -> Unit, onDismiss: () -> Unit) {
     val week by vm.programWeek.collectAsStateWithLifecycle()
     var pickingDay by remember { mutableStateOf(false) }
     if (pickingDay) { PickDaySheet(vm, week, onBack = { pickingDay = false }, onDone = onDismiss); return }
@@ -290,7 +290,7 @@ private fun PickDaySheet(vm: MainViewModel, week: List<WeekDayEntry>, onBack: ()
 /** Leave body areas out of today's session. No pain scores, nothing saved, no diagnosis; cleared when you finish. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AvoidAreaDialog(vm: MainViewModel, initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, onDismiss: () -> Unit) {
+internal fun AvoidAreaDialog(vm: MainViewModel, initial: Set<Joint>, onSave: (Set<Joint>) -> Unit, onDismiss: () -> Unit) {
     var chosen by remember { mutableStateOf(initial) }
     val changes = remember(chosen) { vm.changedByAvoiding(chosen - initial) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Avoid an area today")) }, text = {

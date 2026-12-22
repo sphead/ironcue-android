@@ -947,7 +947,7 @@ internal fun CommentsSheet(vm: MainViewModel, p: IroncueApi.Post, onDismiss: () 
 // ---------------------------------------------------------------- boards
 
 @Composable
-private fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSettings: () -> Unit) {
+internal fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSettings: () -> Unit) {
     val profile by vm.socialProfile.collectAsStateWithLifecycle()
     var improvers by rememberSaveable { mutableStateOf(false) }
     var scope by rememberSaveable { mutableStateOf("everyone") }
@@ -1121,7 +1121,7 @@ private fun badgeLabel(id: String): String = runCatching {
 }.getOrElse { "?" }
 
 @Composable
-private fun ChallengesSection(vm: MainViewModel) {
+internal fun ChallengesSection(vm: MainViewModel) {
     val data by vm.communityChallenges.collectAsStateWithLifecycle()
     val me by vm.socialProfile.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.loadChallenges() }
@@ -1544,7 +1544,7 @@ internal fun shortAgo(at: Long, now: Long = System.currentTimeMillis()): String 
 /** Activity behind the bell (approved Dec 21, "Needs you first"): your week, what's waiting for an answer, then the rest by day. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChallenges: () -> Unit, onDismiss: () -> Unit) {
+internal fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChallenges: () -> Unit, onDismiss: () -> Unit) {
     val list by vm.activity.collectAsStateWithLifecycle()
     val unseen by vm.activityUnseen.collectAsStateWithLifecycle()
     val fs by vm.friendsState.collectAsStateWithLifecycle()

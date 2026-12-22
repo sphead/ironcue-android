@@ -134,7 +134,7 @@ fun CrewRecapMoment(vm: MainViewModel) {
 
 /** "Full bar!": the crew's bar, how everyone did, weeks in a row, and a cheer for everyone. */
 @Composable
-private fun CrewRecapDialog(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, r: CrewWeekRecap, onDismiss: () -> Unit) {
+internal fun CrewRecapDialog(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, r: CrewWeekRecap, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var sent by remember { mutableStateOf(false) }

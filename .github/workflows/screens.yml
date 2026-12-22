@@ -9,7 +9,6 @@ on:
 jobs:
   screens:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { part: [0, 1, 2] } }   # each part photographs a third of the pages
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -32,12 +31,13 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -Vulkan -memory 4096
           disable-animations: false
-          script: (python3 shared/ci/fake_api.py 2> /tmp/api.log &) && adb install -r app/build/outputs/apk/debug/app-debug.apk && (PART=${{ matrix.part }} timeout 2700 python3 -u shared/ci/screens.py dark; fuser -k 8787/tcp; true)
+          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && bash shared/ci/gallery.sh
       - name: Save the pictures on a ci-screens branch
         if: always()
         run: |
           sudo apt-get install -y -qq imagemagick >/dev/null
           mkdir -p /tmp/out && for f in screens/*.png; do convert "$f" -resize 360x -quality 80 "/tmp/out/$(basename "${f%.png}").jpg" || true; done
-          cd /tmp/out && git init -q -b ci-screens-${{ matrix.part }} && git add -A
+          cp screens/api.log /tmp/out/ || true
+          cd /tmp/out && git init -q -b ci-screens && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screens of ${GITHUB_SHA::7} (test data)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screens-${{ matrix.part }}
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screens

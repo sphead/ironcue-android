@@ -1,0 +1,171 @@
+package com.repwise.app.ui
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.repwise.app.MainViewModel
+import com.repwise.app.ProfileLoad
+import com.repwise.app.RepWiseApp
+import com.repwise.app.auth.IroncueApi
+import com.repwise.app.engine.Achievements
+import com.repwise.app.engine.CrewWeekRecap
+import com.repwise.app.engine.EarnedBadge
+import com.repwise.app.engine.RecapRow
+import com.repwise.app.engine.Routine
+import com.repwise.app.engine.RoutineItem
+import com.repwise.app.model.Equipment
+import com.repwise.app.model.Experience
+import com.repwise.app.model.Goal
+import com.repwise.app.model.Joint
+import com.repwise.app.ui.theme.RepWiseTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Pictures of every page for checking the look: debug builds made for GitHub's emulator only (this folder is not in the
+ * store build). Started once per page with "--es page <name>", with sample workouts and a pretend server.
+ */
+class GalleryActivity : ComponentActivity() {
+    private val vm: MainViewModel by viewModels {
+        val app = application as RepWiseApp
+        viewModelFactory { initializer { MainViewModel(app.repository, app.accounts, app.legal, app.training, app.billing, app.backup, app.partner, app.friends) } }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!IroncueApi.TEST) { finish(); return }   // never against the real server
+        com.repwise.app.ui.theme.ThemePrefs.systemDark = true
+        com.repwise.app.engine.Plates.setup = PlatePrefs.load(this)
+        enableEdgeToEdge()
+        val page = intent.getStringExtra("page") ?: "home"
+        setContent {
+            RepWiseTheme {
+                var ready by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { prepare(page); ready = true }
+                Page { Box(Modifier.fillMaxSize().systemBarsPadding()) { if (ready) Gallery(vm, page) } }
+            }
+        }
+    }
+
+    private suspend fun prepare(page: String) {
+        vm.acceptTerms()
+        withTimeoutOrNull(8_000) {
+            if (vm.account.value == null) { var done = false; vm.signInWithGoogle(this@GalleryActivity) { done = true }; while (!done) delay(50) }
+            vm.setBackupEnabled(false)
+            if ((vm.profile.first { it is ProfileLoad.Ready } as ProfileLoad.Ready).profile == null) {
+                vm.saveQuickProfile(QuickAnswers(Goal.HYPERTROPHY, 4, Equipment.FULL_GYM, Experience.INTERMEDIATE), "Sam")
+                vm.profile.first { (it as? ProfileLoad.Ready)?.profile != null }
+                var done = false; vm.addSampleWorkouts { done = true }; while (!done) delay(50)
+            }
+            vm.setPro(true)
+        }
+        vm.refreshPartner(); vm.refreshFriends(); vm.loadSocial(); vm.loadChallenges(); vm.loadDuels(); vm.loadOwnChallenges()
+        if (page == "workout" && vm.activeWorkout.value == null) vm.startPlannedWorkout {}
+        delay(2_500)
+    }
+}
+
+@Composable
+private fun Gallery(vm: MainViewModel, page: String) {
+    val history by vm.history.collectAsStateWithLifecycle()
+    val exercises by vm.exercises.collectAsStateWithLifecycle()
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val fs by vm.friendsState.collectAsStateWithLifecycle()
+    val load by vm.profile.collectAsStateWithLifecycle()
+    var post by remember { mutableStateOf<IroncueApi.Post?>(null) }
+    LaunchedEffect(Unit) { (vm.withAccount { IroncueApi.socialFeed(it, false, null) } as? IroncueApi.Result.Ok)?.let { r -> post = r.value.firstOrNull { it.workout.exercises.isNotEmpty() } } }
+    val bench = exercises.firstOrNull { it.name == "Barbell Bench Press" }
+    val profile = (load as? ProfileLoad.Ready)?.profile
+    val acct by vm.account.collectAsStateWithLifecycle()
+    val nil: () -> Unit = {}
+    when (page) {
+        "home" -> HomeScreen(vm, nil, nil, nil, nil)
+        "train" -> TrainScreen(vm, nil, nil, nil, nil)
+        "progress" -> ProgressHome(vm, {}, nil, {}, nil)
+        "history" -> ProgressHistoryScreen(vm, nil) {}
+        "community" -> CommunityTab(vm, nil, nil, nil, nil)
+        "you" -> YouScreen(vm, nil, nil)
+        "today" -> CoachScreen(vm, nil, nil, onBack = nil)
+        "adjust" -> AdjustTodaySheet(vm, null, false, 0, nil, nil)
+        "avoid" -> AvoidAreaDialog(vm, setOf(Joint.KNEE), {}, nil)
+        "workout" -> WorkoutScreen(vm, nil, nil)
+        "finish" -> FinishSheet(9, 16, nil, nil, nil)
+        "programs" -> ProgramsScreen(vm, nil, nil, nil)
+        "quiz" -> QuizPage(Experience.INTERMEDIATE, 4, Equipment.FULL_GYM, {}, nil)
+        "routine" -> if (bench != null) RoutineEditorDialog(Routine(name = "Push", items = listOf(RoutineItem(bench.id, 4, 8))), exercises, { null }, nil, nil)
+        "picker" -> ExercisePickerDialog(exercises, {}, nil, nil, vm = vm)
+        "exercise" -> bench?.let { ExercisePage(vm, it, onDismiss = nil) }
+        "howto" -> HowToDialog("Barbell Bench Press", nil)
+        "own" -> CustomExerciseDialog({ _, _, _, _, _ -> }, nil)
+        "plates" -> PlateCalculatorScreen(nil)
+        "ask" -> AskCoachSheet(vm, nil)
+        "strength" -> ProgressStrengthScreen(vm, nil, nil)
+        "records" -> ProgressRecordsScreen(vm, nil, {}, nil)
+        "badges" -> ProgressBadgesScreen(vm, nil)
+        "badge" -> BadgeDialog(EarnedBadge(Achievements.all[4], System.currentTimeMillis()), nil, onDismiss = nil)
+        "level" -> LevelUpDialog(7, 0.4f, "600 XP to level 8", null, nil)
+        "founder" -> FounderCelebrationDialog(12, nil, nil)
+        "goals" -> ProgressGoalsScreen(vm, nil, nil)
+        "goal-new" -> AddGoalDialog(vm, nil)
+        "muscles" -> MusclesExplorerScreen(vm, null, nil)
+        "recovery" -> RecoveryScreen(vm, nil, nil) {}
+        "month" -> MonthHeatScreen(vm, nil, nil)
+        "balance" -> ProgressMusclesScreen(vm, nil, nil)
+        "review" -> MuscleDetailsScreen(vm, nil)
+        "share-week" -> ShareWeekScreen(vm, nil)
+        "detail" -> history.firstOrNull()?.let { WorkoutDetailScreen(vm, it.workout.id, nil, nil) }
+        "settings" -> SettingsScreen(vm, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+        "training" -> profile?.let { TrainingSettingsScreen(it, {}, nil) }
+        "look", "health", "data", "help", "account" -> profile?.let {
+            AccountScreen(it, acct, it.useLbs, null, nil, nil, nil, nil, onRetakeHealthCheck = nil, onDeleteAll = nil, section = AccountSection.valueOf(page.uppercase()))
+        }
+        "body" -> BodyScreen(vm, nil)
+        "privacy" -> PrivacyScreen(vm, nil, nil)
+        "notifications" -> NotificationsScreen(vm, nil)
+        "invite" -> InviteDialog(vm, nil)
+        "edit-profile" -> ProfileEditor(vm, true, nil)
+        "crew" -> TogetherScreen(vm, nil, nil, nil, embedded = true)
+        "welcome" -> ps.crew?.let { CrewWelcomeDialog(it, ps.myId, true, {}, nil, nil) }
+        "recap" -> ps.crew?.let { c ->
+            CrewRecapDialog(vm, c, ps.myId, CrewWeekRecap(java.time.LocalDate.now(), 12, 12, 3, crewOrder(c, ps.myId).mapIndexed { i, m -> RecapRow(m.id, 4, true, if (i == 1) "Barbell Bench Press" else null) }), nil)
+        }
+        "compete" -> CompeteScreen(vm, {}, nil, nil)
+        "challenges" -> ChallengesSection(vm)
+        "boards" -> BoardsSection(vm, {}, nil)
+        "friends" -> FriendsScreen(vm, nil, nil)
+        "requests" -> RequestsScreen(vm, nil)
+        "together" -> TrainTogetherScreen(vm, onDismiss = nil, onStarted = nil)
+        "duel" -> StartDuelDialog(vm, "maya_r", "Maya", nil)
+        "compare" -> CompareDialog(vm, "maya_r", nil)
+        "make" -> ChallengeMakerDialog(vm, onDismiss = nil)
+        "search" -> SearchDialog(vm, {}, nil, nil)
+        "saved" -> SavedPostsDialog(vm, nil, nil)
+        "shared" -> SharedRoutineDialog(vm, "9F6UNQ8H", nil)
+        "report" -> ReportDialog(nil) {}
+        "person" -> UserPageDialog(vm, "maya_r", nil, nil, nil)
+        "bell" -> ActivityInbox(vm, {}, nil, nil)
+        "post" -> post?.let { PostDetailDialog(vm, it, nil, nil, nil, nil) }
+        "comments" -> post?.let { CommentsSheet(vm, it, nil) }
+        "copy" -> post?.let { CopyWorkoutDialog(vm, it, nil, nil) }
+        "join" -> fs.trainingNow.firstNotNullOfOrNull { it.live?.session }?.let { JoinFriendScreen(vm, it, false, nil, nil) }
+        "offline" -> OfflineCard(null) {}
+        else -> Text("?$page")
+    }
+}

@@ -1,0 +1,10 @@
+tap("You", last=True); shot("you-new")
+tap("Settings"); shot("settings"); down(); shot("settings-2")
+if not tap("Add sample workouts", scroll=8): print("no sample button")
+shot("settings-samples", 3); back()
+for t in ("Home", "Train", "Progress", "Community", "You"):
+    tap(t, last=True); shot(t.lower(), 3); down(); shot(t.lower() + "-2")
+tap("Home", last=True); sh("input swipe 540 700 540 1700 300")
+tap("Start workout", scroll=1); shot("workout", 2)
+tap("Log set", exact=False); shot("set-logged", 1)
+print(subprocess.run("adb logcat -d -b crash | tail -40", shell=True, capture_output=True, text=True).stdout)

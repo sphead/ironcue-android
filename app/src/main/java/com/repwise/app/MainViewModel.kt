@@ -1870,6 +1870,10 @@ class MainViewModel(
         training.setBadgeFacts(f)
     }
 
+    /** A post's muscles for the small body; from its exercises when it doesn't say. */
+    fun postHeat(w: com.repwise.app.auth.IroncueApi.FeedItem): Map<String, Double> =
+        com.repwise.app.ui.heatOfMuscles(w.muscles).ifEmpty { heatOfNames(w.exercises.map { it.name }) }
+
     fun noteCrewWeeks(weeks: Int) { training?.let { it.setBadgeFacts(it.badgeFacts.value.atLeast(com.repwise.app.engine.BadgeKind.CREW_GOAL, weeks, System.currentTimeMillis())) } }
 
     /** "Do it again": a new workout with the same exercises, sets and reps; your coach fills in the weights. */

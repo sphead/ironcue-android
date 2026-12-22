@@ -302,9 +302,9 @@ fun SwitchRow(icon: ImageVector?, title: String, sub: String?, on: Boolean, enab
 
 /** A person: picture, name, a line, and what's at the end. */
 @Composable
-fun PersonRow(name: String, sub: String?, username: String? = null, size: Dp = 44.dp, onClick: (() -> Unit)? = null, end: @Composable () -> Unit = {}) =
+fun PersonRow(name: String, sub: String?, username: String? = null, size: Dp = 44.dp, onClick: (() -> Unit)? = null, person: String = name, end: @Composable () -> Unit = {}) =
     Row((if (onClick != null) Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick) else Modifier).fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        PersonAvatar(name, size.value.toInt(), username)
+        PersonAvatar(person, size.value.toInt(), username)
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 2)
             if (!sub.isNullOrBlank()) Small(sub)

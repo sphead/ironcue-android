@@ -127,6 +127,6 @@ fun RowGroup(title: String?, vararg rows: @Composable () -> Unit) {
 /** A plain card in the approved shape. */
 @Composable
 fun RedCard(modifier: Modifier = Modifier, hot: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
-    Surface(shape = RoundedCornerShape(20.dp), color = if (hot) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = if (hot) Brand.BlueSoft else Brand.Card, contentColor = Brand.Ink, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }

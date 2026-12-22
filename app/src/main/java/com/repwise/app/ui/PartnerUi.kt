@@ -616,7 +616,7 @@ private fun FairRow(m: IroncueApi.Member, score: FairScore?, color: Color, me: B
     val pct = score?.pct
     val name = if (me) tr("You") else firstName(m.name)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CrewAvatar(name, color, 26)
+        CrewAvatar(m.name, color, 26)
         if (pct == null) {
             Text(if (me) tr("One more workout to get your score") else tr("{0} needs one more workout to get a score", name),
                 color = Brand.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -792,7 +792,7 @@ private fun CrewRecentRow(item: IroncueApi.FeedItem, crew: IroncueApi.Crew, myId
     val title = if (me.isNotBlank() && item.userId != myId && raw.startsWith(me)) tr("your workout") else raw
     Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            CrewAvatar(who, crewColor(i), 28)
+            CrewAvatar(order.firstOrNull { it.id == item.userId }?.name ?: who, crewColor(i), 28)
             Text(
                 androidx.compose.ui.text.buildAnnotatedString {
                     withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)) { append(who) }

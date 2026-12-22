@@ -118,7 +118,7 @@ internal fun CopyWorkoutDialog(vm: MainViewModel, p: IroncueApi.Post, onStarted:
                 Text(tr("{0}'s workout", p.displayName), style = MaterialTheme.typography.titleLarge)
                 Small(tr("{0} exercises", p.workout.exercises.size) + " · " + tr("{0} sets", p.workout.sets))
             }
-            BodyThumb(remember(p.id) { heatOfMuscles(p.workout.muscles) }, female, Modifier.width(96.dp))
+            BodyThumb(remember(p.id) { vm.postHeat(p.workout) }, female, Modifier.width(96.dp))
         }
         ExerciseLines(p.workout.exercises.take(20).map { Triple(it.name, it.sets, if (it.reps > 0) it.reps else 10) })
         NoteCard(Icons.Filled.AutoAwesome, tr("Their weights stay theirs."), tr("Your coach picks a starting weight for you from your own history; lift by your own capacity."))
@@ -208,7 +208,7 @@ internal fun SavedPostsDialog(vm: MainViewModel, onGoToWorkout: () -> Unit, onDi
         if (list.isNotEmpty()) Rows(*list.map { p -> @Composable {
             val best = p.workout.exercises.firstOrNull { it.best.isNotBlank() }
             PersonRow(p.displayName + ": " + p.workout.title.ifBlank { tr("Workout") },
-                listOfNotNull(best?.let { tr(it.name) + " " + com.repwise.app.engine.PostUnits.best(it.best, p.workout.unit) }, tr("{0} sets", p.workout.sets)).joinToString(" · "), p.username, onClick = { opened = p }) {
+                listOfNotNull(best?.let { tr(it.name) + " " + com.repwise.app.engine.PostUnits.best(it.best, p.workout.unit) }, tr("{0} sets", p.workout.sets)).joinToString(" · "), p.username, onClick = { opened = p }, person = p.displayName) {
                 IconButton(onClick = { scope.launch { vm.withAccount { IroncueApi.save(it, p.id, false) }; reload++ } }) { Icon(Icons.Filled.Bookmark, tr("Remove from saved"), tint = Brand.Link) }
             }
         } }.toTypedArray())

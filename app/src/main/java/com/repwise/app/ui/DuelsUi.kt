@@ -58,7 +58,7 @@ fun DuelsCard(vm: MainViewModel, onUser: (String) -> Unit) {
     data?.list.orEmpty().forEach { d ->
         if (d.status == "pending") RedCard(hot = d.incoming) {
             Label(if (d.incoming) tr("Duel invite") else tr("Duel sent"), Brand.Link)
-            PersonRow(tr("You vs {0}", d.displayName), metricName(d.metric) + " · " + tr("{0} days", d.days), d.username, size = 48.dp, onClick = { onUser(d.username) }) {
+            PersonRow(tr("You vs {0}", d.displayName), metricName(d.metric) + " · " + tr("{0} days", d.days), d.username, size = 48.dp, onClick = { onUser(d.username) }, person = d.displayName) {
                 if (!d.incoming) TextButton(onClick = { vm.answerDuel(d.id, "cancel") }) { Text(tr("Cancel")) }
             }
             if (d.incoming) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

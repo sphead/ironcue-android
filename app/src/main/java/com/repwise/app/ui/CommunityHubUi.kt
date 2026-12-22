@@ -103,7 +103,7 @@ internal fun MonthChallenges(vm: MainViewModel) {
             }
             if (c.joined) Meter(n / c.target.coerceAtLeast(1).toFloat())
             if (c.following > 0) Small(if (c.following == 1) tr("1 person you follow is in it.") else tr("{0} people you follow are in it.", c.following))
-            if (c.joined) LineButton(tr("Leave")) { vm.joinChallenge(c.id, false) }
+            if (c.joined) TextButton(onClick = { vm.joinChallenge(c.id, false) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Leave")) }
         }
     }
     val rest = d.list.filter { it.kind != "workouts" }

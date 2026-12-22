@@ -1,5 +1,8 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,37 +117,19 @@ private fun goalColor(id: String): Color = when (id) {
 
 /** One program as a card: the body with the worked muscles coloured, its name, what it's for, days and gear. */
 @Composable
-private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, pro: Boolean, isNew: Boolean, onClick: () -> Unit) {
-    val levels = com.repwise.app.engine.BodyMap.levels(program.id)
-    val badge = when {
-        active -> tr("Active")
-        program.free -> tr("Free")
-        pro -> null
-        else -> tr("Pro")
-    }
-    Surface(
-        onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
-        border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Brand.Blue.copy(alpha = 0.26f), Color.Transparent)))
-                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Box(Modifier.fillMaxWidth()) {
-                BodyPicture(
-                    program.id, back = com.repwise.app.engine.BodyMap.backFirst(levels),
-                    modifier = Modifier.fillMaxWidth().height(118.dp).padding(top = 4.dp),
-                )
-                badge?.let { Box(Modifier.align(Alignment.TopEnd)) { Text(it, Modifier.background(Brand.BlueSoft, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelMedium, color = Brand.Link) } }
+private fun ProgramCube(vm: MainViewModel, program: TrainingProgram, active: Boolean, pro: Boolean, isNew: Boolean, onClick: () -> Unit) {
+    val female by vm.bodyFemale.collectAsStateWithLifecycle()
+    val badge = when { active -> tr("Active"); isNew -> tr("NEW"); program.free -> tr("Free"); pro -> null; else -> tr("Pro") }
+    RedCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick), hot = active) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            BodyThumb(remember(program.id) { vm.heatOfNames(program.days.flatMap { d -> d.slots.map { it.names.first() } }) }, female, Modifier.width(104.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(program.name, style = MaterialTheme.typography.titleMedium)
+                Small(program.line)
+                Small(com.repwise.app.engine.ProgramShelf.gearText(program))
+                badge?.let { Text(it.uppercase(), style = MaterialTheme.typography.labelSmall, color = if (active) Brand.Link else if (isNew) Brand.Gold else if (program.free) Brand.Up else Brand.Link, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold) }
             }
-            if (isNew) Text(tr("NEW"), style = MaterialTheme.typography.labelSmall, color = Color(0xFFF5B83D), fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
-            Text(program.name, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(program.line, style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 2, minLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            Text(
-                com.repwise.app.engine.ProgramShelf.daysText(program) + " · " + com.repwise.app.engine.ProgramShelf.gearText(program),
-                style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 1,
-            )
+            RowArrow()
         }
     }
 }
@@ -170,14 +155,12 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
         }
         return
     }
-    val c = artColors(view.program.art)
     val pr = view.progress
-    Surface(shape = RoundedCornerShape(16.dp), color = c.bg, modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(tr("YOUR PROGRAM"), style = MaterialTheme.typography.labelSmall, color = c.ink)
-                Text(view.program.name, style = MaterialTheme.typography.titleMedium, color = c.ink)
-                Text(
+    RedCard(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpen), hot = true) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(view.program.name, style = MaterialTheme.typography.titleLarge)
+                Small(
                     when {
                         view.locked && view.active.together -> tr("Your crew's owner no longer has Pro. The coach picks your days for now.")
                         view.locked -> tr("Part of Pro. The coach picks your days until you renew.")
@@ -186,21 +169,30 @@ fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
                         else -> tr("Next: {0}", pr.day.title)
                     } + (view.trialWorkoutsLeft?.let { " · " + tr("Free trial: {0} workouts left", it) } ?: "")
                         + (if (view.active.together && !view.locked) " · " + tr("with your crew") else ""),
-                    style = MaterialTheme.typography.bodySmall, color = c.ink,
                 )
-                if (!view.locked && !pr.finished) WeekDots(pr.dayInWeek - 1, pr.daysPerWeek, c.ink)
-                if (pr.weeks != null) {
-                    LinearProgressIndicator(
-                        progress = { pr.fraction.toFloat() },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = c.ink, trackColor = Color(0x55FFFFFF),
-                    )
-                }
             }
-            Spacer(Modifier.width(10.dp))
-            ProgramArtwork(view.program.art, Modifier.width(84.dp))
+            RowArrow()
+        }
+        if (pr.weeks != null && !view.locked) WeekRow(pr.week, pr.weeks, view.program.deloadWeeks, pr.finished)
+    }
+}
+
+/** The program's weeks as circles: done, this one, to come. Lighter weeks are smaller. */
+@Composable
+private fun WeekRow(week: Int, weeks: Int, light: Set<Int>, finished: Boolean) {
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = tr("Week {0} of {1}", week, weeks) }) {
+        (1..weeks).forEach { w ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                    val done = w < week || finished
+                    Box(Modifier.size(if (w in light) 13.dp else 20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(if (done) Brand.Blue else Color.Transparent)
+                        .border(2.dp, if (done) Brand.Blue else if (w == week) Brand.Link else Brand.Edge, androidx.compose.foundation.shape.CircleShape))
+                }
+                Text("$w", style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
+            }
         }
     }
+    if (light.isNotEmpty()) Small(tr("Small dots are lighter weeks"))
 }
 
 /** This week as dots: ✓ done, ● next, ○ still to come. */
@@ -241,7 +233,7 @@ fun ProgramsScreen(
     var mine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(startOnRoutines) }
     val blockStatus by vm.blockStatus.collectAsStateWithLifecycle()
 
-    Column(Modifier.fillMaxSize().background(Brand.Page)) {
+    Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(if (single && mine) tr("My routines") else tr("Programs")) },
             navigationIcon = { if (onBack != null) BackKey(onBack) },
@@ -250,9 +242,9 @@ fun ProgramsScreen(
         )
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(span = { GridItemSpan(2) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,10 +252,7 @@ fun ProgramsScreen(
                         ProgramCoachCard(v) { open = ProgramPick(v.program, v.active.daysPerWeek) }
                         TextButton(onClick = { confirmStop = true }) { Text(tr("Stop program, let the coach pick each day")) }
                     }
-                    if (!single) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !mine, onClick = { mine = false }, label = { Text(tr("Ironcue programs")) })
-                        FilterChip(selected = mine, onClick = { mine = true }, label = { Text(tr("My routines")) })
-                    }
+                    if (!single) Segments(listOf(false to tr("Ironcue programs"), true to tr("My routines")), mine) { mine = it }
                 }
             }
             if (mine) {
@@ -303,27 +292,17 @@ fun ProgramsScreen(
             if (sections.isEmpty()) {
                 item(span = { GridItemSpan(2) }) { Text(tr("Nothing matches."), color = Brand.Muted, modifier = Modifier.padding(vertical = 12.dp)) }
             }
-            sections.forEach { (g, list) ->
-                item(span = { GridItemSpan(2) }, key = "goal-" + g.id) {
-                    Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(goalColor(g.id)))
-                        Text(g.title, style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                        Text(list.size.toString(), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
-                    }
-                }
-                items(list, key = { g.id + "/" + it.id }) { p ->
-                    ProgramCube(p, goalColor(g.id), active = p.id == activeId, pro = pro, isNew = com.repwise.app.engine.ProgramShelf.isNew(p.id, now)) {
-                        openGoal = g
+            // One list, in the order of the goals; "Find my program" after the first three.
+            val shown = sections.flatMap { (goal, list) -> list.map { goal to it } }.distinctBy { it.second.id }
+            shown.forEachIndexed { n, (goal, p) ->
+                item(span = { GridItemSpan(2) }, key = p.id) {
+                    ProgramCube(vm, p, active = p.id == activeId, pro = pro, isNew = com.repwise.app.engine.ProgramShelf.isNew(p.id, now)) {
+                        openGoal = goal
                         open = ProgramPick(p, if (activeId == p.id) view!!.active.daysPerWeek else p.dayOptions.first())
                     }
                 }
-            }
-            item(span = { GridItemSpan(2) }) {
-                Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth().clickable { quiz = true }) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(tr("Find my program"), style = MaterialTheme.typography.titleSmall, color = Brand.BlueInk)
-                        Text(tr("Four quick questions and I'll suggest the best fit."), style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk)
-                    }
+                if (n == minOf(2, shown.lastIndex)) item(span = { GridItemSpan(2) }, key = "quiz") {
+                    Rows({ CardRow(Icons.Filled.AutoAwesome, tr("Find my program"), tr("Four quick questions and I'll suggest the best fit."), { quiz = true }) })
                 }
             }
             item(span = { GridItemSpan(2) }) {

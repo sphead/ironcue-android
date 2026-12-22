@@ -180,10 +180,8 @@ private fun Modifier.clickableMin(onClick: () -> Unit) = this.clickable(onClick 
 
 // ---------------------------------------------------------------- exercise page
 
-private enum class Jump(val en: String) { HOWTO("How to"), NEXT("Next"), PROGRESS("Progress"), RECORDS("Records"), HISTORY("History") }
-
 /**
- * Everything about one exercise on one scrolling page, with jump buttons: the coach's next weight and why, progress
+ * Everything about one exercise on one page: the coach's next weight and why, what it works, progress
  * (heaviest, estimated max or volume), records, every workout you did it, and how to do it. [onAdd] shows "Add to
  * workout" (from the exercise picker).
  */
@@ -191,9 +189,9 @@ private enum class Jump(val en: String) { HOWTO("How to"), NEXT("Next"), PROGRES
 @Composable
 fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit)? = null, added: Boolean = false, onDismiss: () -> Unit) {
     val st = remember(exercise.id) { vm.exerciseStats(exercise.id) }
-    val how = remember(exercise.name) { ExerciseHowTo.forName(exercise.name) }
+    var how by remember { mutableStateOf(false) }
+    if (how) HowToDialog(exercise.name) { how = false }
     val info = remember(exercise.id, exercise.name) { exercise.toInfo() }
-    val tab = com.repwise.app.engine.MuscleTab.of(exercise.muscle)
     var next by remember { mutableStateOf<com.repwise.app.engine.PlannedExercise?>(null) }
     LaunchedEffect(exercise.id) { next = vm.coachNext(exercise.id) }
     val weighted = !st.bodyweightOnly && !info.repsOnly && !info.timed
@@ -205,63 +203,17 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     var range by rememberSaveable { mutableStateOf(1) }   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
     val records = remember(st) { ExerciseProgress.recordWorkouts(st.sessions) }
     val list = rememberLazyListState()
-    val scope = rememberCoroutineScope()
     val perHand = exercise.equipType == com.repwise.app.model.EquipType.DUMBBELL
-    // Where each section starts in the list (for the jump buttons).
-    val jumpIndex = mapOf(Jump.HOWTO to 1, Jump.NEXT to 2, Jump.PROGRESS to 3, Jump.RECORDS to 4, Jump.HISTORY to 5)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page {
             Column {
-                Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
-                }
-                Row(Modifier.padding(start = 18.dp, end = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            (exercise.muscle.label + " · " + info.gear.label + if (info.timed) " · " + tr("Logged in seconds") else "").uppercase(),
-                            style = MaterialTheme.typography.labelSmall, color = tabColor(tab), fontWeight = FontWeight.Bold,
-                        )
-                        Text(exercise.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 4.dp))
-                    }
-                    // What it works, at a glance.
-                    val shape = remember(exercise.id) { com.repwise.app.engine.Radar.exercise(exercise.muscle, info.pattern) }
-                    RadarChart(
-                        listOf(RadarSeries(shape, tabColor(tab))), size = 84.dp, labels = false,
-                        description = tr("Works mostly: {0}", com.repwise.app.engine.MuscleGroup.of(exercise.muscle).label),
-                    )
-                }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Jump.entries.filter { it != Jump.NEXT || next != null }.forEach { j ->
-                        Surface(
-                            onClick = { scope.launch { list.animateScrollToItem(jumpIndex.getValue(j)) } },
-                            shape = RoundedCornerShape(16.dp), color = Color.Transparent, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line),
-                            modifier = Modifier.heightIn(min = 36.dp),
-                        ) { Text(tr(j.en), style = MaterialTheme.typography.labelLarge, color = Brand.Ink, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
-                    }
-                }
-                HorizontalDivider(color = Brand.Line)
+                TopAppBar(title = { Text(exercise.displayName, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, navigationIcon = { BackKey(onDismiss) })
                 LazyColumn(
                     Modifier.weight(1f), state = list,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    item(key = "top") { Spacer(Modifier.height(0.dp)) }
-
-                    // ---- how to: first, it's what people open this page for
-                    item(key = "howto") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ExerciseMusclesCard(vm, exercise.toInfo())
-                            HowToCards(exercise.name)
-                            if (perHand) Surface(shape = RoundedCornerShape(16.dp), color = Brand.BlueSoft) {
-                                Text(
-                                    tr("Log it: the weight of one dumbbell. Two 35s = 35."),
-                                    style = MaterialTheme.typography.bodyMedium, color = Brand.BlueInk, modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                )
-                            }
-                        }
-                    }
-
                     // ---- coach's next
                     item(key = "next") {
                         next?.let { n ->
@@ -298,10 +250,27 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                         }
                     }
 
+                    // ---- what it works, and how to do it
+                    item(key = "works") {
+                        RedCard {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                val female by vm.bodyFemale.collectAsStateWithLifecycle()
+                                BodyThumb(remember(exercise.id) { heatOf(listOf(info)) }, female, Modifier.width(128.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Label(tr("Works mostly"), Brand.Link)
+                                    Text(exercise.muscle.label, style = MaterialTheme.typography.titleLarge)
+                                    Small(info.gear.label + if (info.timed) " · " + tr("Logged in seconds") else "")
+                                    OutlinedButton(onClick = { how = true }) { Text(tr("How to")) }
+                                }
+                            }
+                            if (perHand) Small(tr("Log it: the weight of one dumbbell. Two 35s = 35."))
+                        }
+                    }
+
                     // ---- progress
                     item(key = "progress") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Caps(tr("Progress"))
+                        RedCard {
+                            Text(tr("Progress"), style = MaterialTheme.typography.titleLarge)
                             val metrics = if (weighted) listOf(ProgressMetric.HEAVIEST, ProgressMetric.EST_MAX, ProgressMetric.VOLUME) else listOf(ProgressMetric.REPS)
                             // Free: one line (estimated max, or reps) over 3 months. Other measures and ranges are Pro.
                             val metric = if (pro) chosenMetric else if (weighted) ProgressMetric.EST_MAX else ProgressMetric.REPS
@@ -411,6 +380,9 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                             }
                         }
                     }
+
+                    // ---- the body, to turn and tap
+                    item(key = "muscles") { ExerciseMusclesCard(vm, info) }
 
                     // ---- history
                     item(key = "history") { Caps(if (st.sessions.isEmpty()) tr("History") else tr("History · {0} workouts", st.sessions.size)) }

@@ -194,7 +194,7 @@ private fun WorthACheer(vm: MainViewModel, onUser: (String) -> Unit) {
             val id = h.postId ?: return@forEach
             PersonRow(
                 if (h.username in back) tr("{0} is back after a break", name) else tr("{0} set a record", name),
-                if (h.username in back) tr("Say welcome back") else h.title, h.username, onClick = { h.username?.let(onUser) },
+                if (h.username in back) tr("Say welcome back") else h.title, h.username, onClick = { h.username?.let(onUser) }, person = name,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("strong" to "💪", "fire" to "🔥", "clap" to "👏").forEach { (k, e) ->
@@ -325,7 +325,7 @@ fun RequestsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
         if (fs.pendingRequests.isNotEmpty()) Label(tr("Waiting for you"))
         fs.pendingRequests.forEach { r ->
             RedCard(hot = true) {
-                PersonRow(tr("{0} wants to train with you", r.name), if (r.quiet) tr("Arrived quietly: you said no to them a few times lately") else remember(tick, r.at) { askedAgo(r.at) }, size = 48.dp)
+                PersonRow(tr("{0} wants to train with you", r.name), if (r.quiet) tr("Arrived quietly: you said no to them a few times lately") else remember(tick, r.at) { askedAgo(r.at) }, size = 48.dp, person = r.name)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { vm.answerFriend(r.userId, true) }, modifier = Modifier.weight(1f)) { Text(tr("Accept")) }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { NoMenu(r.name) { never -> vm.answerFriend(r.userId, false, never) } }

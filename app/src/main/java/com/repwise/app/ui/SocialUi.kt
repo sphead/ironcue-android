@@ -986,10 +986,19 @@ internal fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSettin
         if (scope == "gym" && profile?.gym == null) item {
             Text(tr("Add your gym in your profile to see people who train there."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        // ---- your place, and what it takes to pass the next person
-        board?.youRank?.let { rank ->
-            val b = board!!
-            item(key = "you") {
+        item(key = "board") {
+            val b = board
+            when {
+                error != null -> Text(error!!, color = Brand.Muted)
+                b == null -> Skeleton()
+                b.entries.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(tr("No one here yet. You could be the first."), color = Brand.Muted)
+                    if (!b.onBoards) OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Show me on the boards")) }
+                }
+                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val top = b.entries.take(3)
+                    if (top.size == 3) Podium(top, improvers) { onUser(it) }
+                    b.youRank?.let { rank ->
                 Surface(shape = RoundedCornerShape(18.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder)) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -999,23 +1008,10 @@ internal fun BoardsSection(vm: MainViewModel, onUser: (String) -> Unit, onSettin
                         Text(boardValue(b.youValue ?: 0.0, improvers), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.BlueInk)
                     }
                 }
-            }
-        }
-        item(key = "board") {
-            val b = board
-            when {
-                error != null -> Text(error!!, color = Brand.Muted)
-                b == null -> CircularProgressIndicator(Modifier.padding(16.dp))
-                b.entries.isEmpty() -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("No one here yet. You could be the first."), color = Brand.Muted)
-                    if (!b.onBoards) OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 44.dp)) { Text(tr("Show me on the boards")) }
-                }
-                else -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    val top = b.entries.take(3)
-                    if (top.size == 3) Podium(top, improvers) { onUser(it) }
+                    }
                     val rest = if (top.size == 3) b.entries.drop(3) else b.entries
-                    if (rest.isNotEmpty()) Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
-                        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+                    if (rest.isNotEmpty()) RedCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             rest.forEach { e ->
                                 BoardRow(e.rank, e.displayName, if (improvers) "" else tr("Goal {0}×/week", e.goal), boardValue(e.value, improvers), e.mine,
                                     weeks = if (improvers) null else e.value.toInt()) { onUser(e.username) }
@@ -1093,18 +1089,13 @@ private fun BoardRow(rank: Int, name: String, detail: String, value: String, min
             .background(if (mine) Brand.BlueSoft else Color.Transparent).clickable(enabled = !mine, onClick = onOpen).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("$rank", Modifier.width(28.dp), fontWeight = FontWeight.ExtraBold, color = Brand.Muted, textAlign = TextAlign.Center)
-        Avatar(name, 34)
+        Text("$rank", Modifier.widthIn(min = 28.dp), style = com.repwise.app.ui.theme.numberStyle(28), color = if (mine) Brand.Link else Brand.Ink)
+        Avatar(name, 38)
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotBlank()) Text(detail, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-            // Weeks on goal as dots (up to 8), easier to compare than a bare number.
-            if (weeks != null && weeks > 0) Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.padding(top = 3.dp)) {
-                repeat(minOf(weeks, 8)) { Box(Modifier.size(7.dp).clip(CircleShape).background(Brand.Up)) }
-                if (weeks > 8) Text("+${weeks - 8}", style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-            }
         }
-        Text(value, fontWeight = FontWeight.Bold, color = Brand.Link)
+        Text(value, fontWeight = FontWeight.Bold, color = Brand.Ink)
     }
 }
 
@@ -1368,7 +1359,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                         p.posts.filter { it.id != pinId && it.kind == "workout" }.chunked(3).forEachIndexed { r, row ->
                             item(key = "grid$r") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    row.forEach { post -> PostTile(post, Modifier.weight(1f)) { opened = post } }
+                                    row.forEach { post -> PostTile(vm, post, Modifier.weight(1f)) { opened = post } }
                                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
@@ -1880,10 +1871,10 @@ fun FounderBadge(number: Int) {
 
 /** One tile of the profile grid: the workout's muscles, title and date. */
 @Composable
-private fun PostTile(p: IroncueApi.Post, modifier: Modifier, onClick: () -> Unit) {
+private fun PostTile(vm: MainViewModel, p: IroncueApi.Post, modifier: Modifier, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BodyThumb(remember(p.id) { heatOfMuscles(p.workout.muscles) }, female = false, modifier = Modifier.fillMaxWidth())
+            BodyThumb(remember(p.id) { vm.postHeat(p.workout) }, female = false, modifier = Modifier.fillMaxWidth())
             Text(p.workout.title.ifBlank { tr("Workout") }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Small(tr("{0} sets", p.workout.sets) + " · " + shortAgo(p.createdAt))
         }

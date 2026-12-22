@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,9 +43,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -235,7 +232,7 @@ fun RequestsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); tick = System.currentTimeMillis(); vm.refreshFriends() } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
                 TopAppBar(
                     title = { Text(tr("Requests")) },
@@ -381,7 +378,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) vm.setFriendAlerts(true) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
                 TopAppBar(
                     title = { Text(tr("Training with friends")) },
@@ -604,7 +601,7 @@ fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workout
         else -> MainViewModel.JoinChoice.Plan
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Cancel")) }
@@ -662,7 +659,7 @@ fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workout
                                 if (selected && p == "routine" && routines.isNotEmpty()) {
                                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         routines.forEach { r ->
-                                            androidx.compose.material3.FilterChip(selected = (routineId ?: routines.first().id) == r.id, onClick = { routineId = r.id }, label = { Text(r.name) })
+                                            FilterChip(selected = (routineId ?: routines.first().id) == r.id, onClick = { routineId = r.id }, label = { Text(r.name) })
                                         }
                                     }
                                 }
@@ -730,7 +727,7 @@ fun TrainTogetherScreen(vm: MainViewModel, preselect: Set<String> = emptySet(), 
         else -> routines.firstOrNull { it.id == (routineId ?: routines.firstOrNull()?.id) }?.name ?: tr("your routine")
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, tr("Cancel")) }
@@ -760,7 +757,7 @@ fun TrainTogetherScreen(vm: MainViewModel, preselect: Set<String> = emptySet(), 
                                     }
                                     if (selected && k == "routine" && routines.isNotEmpty()) {
                                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            routines.forEach { r -> androidx.compose.material3.FilterChip(selected = (routineId ?: routines.first().id) == r.id, onClick = { routineId = r.id }, label = { Text(r.name) }) }
+                                            routines.forEach { r -> FilterChip(selected = (routineId ?: routines.first().id) == r.id, onClick = { routineId = r.id }, label = { Text(r.name) }) }
                                         }
                                     }
                                 }

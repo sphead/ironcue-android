@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -204,7 +203,7 @@ fun ChallengeMakerDialog(vm: MainViewModel, onDismiss: () -> Unit) {
         }
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
                 Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { if (step == 1) onDismiss() else step-- }) { Text(if (step == 1) tr("Cancel") else tr("Back")) }
@@ -238,11 +237,11 @@ fun ChallengeMakerDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                             Text(tr("Step 3 of 3 · with {0}", withName), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 (if (group) listOf(7, 14, 30) else listOf(3, 7, 14)).forEach { d ->
-                                    androidx.compose.material3.FilterChip(selected = days == d, onClick = { days = d; target = target.coerceAtMost((if (metric == "sets") 90 else 3) * d) }, label = { Text(tr("{0} days", d)) })
+                                    FilterChip(selected = days == d, onClick = { days = d; target = target.coerceAtMost((if (metric == "sets") 90 else 3) * d) }, label = { Text(tr("{0} days", d)) })
                                 }
                             }
                             if (group) {
-                                androidx.compose.material3.OutlinedTextField(title, { title = it.filter { c -> c != '\n' }.take(40) }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(title, { title = it.filter { c -> c != '\n' }.take(40) }, label = { Text(tr("Name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(tr("Goal: {0}", if (metric == "sets") tr("{0} sets", target) else tr("{0} workouts", target)), modifier = Modifier.weight(1f))
                                     TextButton(onClick = { target = (target - if (metric == "sets") 10 else 1).coerceAtLeast(1) }) { Text("−") }

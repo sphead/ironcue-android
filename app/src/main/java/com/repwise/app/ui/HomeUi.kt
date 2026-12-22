@@ -59,18 +59,13 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -674,7 +669,7 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
                                     Text(tr("Since {0}", java.time.Instant.ofEpochMilli(n.since).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
                                         .format(DateTimeFormatter.ofPattern("MMM d", Locale(com.repwise.app.engine.I18n.lang)))), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                                 }
-                                androidx.compose.material3.OutlinedButton(onClick = { vm.askAgain(n.userId) }) { Text(tr("Turn back on")) }
+                                OutlinedButton(onClick = { vm.askAgain(n.userId) }) { Text(tr("Turn back on")) }
                             }
                         }
                     }

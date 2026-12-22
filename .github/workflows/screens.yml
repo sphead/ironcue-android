@@ -18,6 +18,7 @@ jobs:
         with: { gradle-version: "8.14.3" }
       - run: python3 shared/fetch_exercise_images.py shared/exercise-images.json app/src/main/assets/exercise_images
       - run: gradle --no-daemon assembleDebug
+        env: { IRONCUE_TEST_API: "http://10.0.2.2:8787" }
       - name: Allow the emulator to use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -30,7 +31,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: false
-          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && python3 shared/ci/screens.py dark
+          script: (python3 shared/ci/fake_api.py 2> /tmp/api.log &) && adb install -r app/build/outputs/apk/debug/app-debug.apk && python3 shared/ci/screens.py dark
       - name: Save the pictures on the ci-screens branch
         if: always()
         run: |

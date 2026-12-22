@@ -28,15 +28,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -215,7 +212,7 @@ fun AccountScreen(
                     Text(tr("Dark can be easier to read under bright gym lights."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(tr("How-to pictures for new exercises"), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        androidx.compose.material3.Switch(
+                        Switch(
                             checked = com.repwise.app.ui.theme.WorkoutPrefs.howToCards,
                             onCheckedChange = { com.repwise.app.ui.theme.WorkoutPrefs.setHowToCards(context, it) },
                         )

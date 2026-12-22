@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +98,7 @@ private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Un
                 Spacer(Modifier.size(10.dp))
                 Text(if (signingIn) tr("Signing in…") else tr("Continue with Google"), style = MaterialTheme.typography.titleMedium)
             }
-            androidx.compose.material3.OutlinedButton(onClick = onSkip, shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, Brand.Muted.copy(alpha = 0.5f)),
+            OutlinedButton(onClick = onSkip, shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, Brand.Muted.copy(alpha = 0.5f)),
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(56.dp)) {
                 Text(tr("Continue without an account"), color = Brand.Ink, style = MaterialTheme.typography.titleMedium)
             }

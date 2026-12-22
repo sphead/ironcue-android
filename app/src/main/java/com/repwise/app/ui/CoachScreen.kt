@@ -54,15 +54,11 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -99,7 +95,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.OutlinedTextField
 import com.repwise.app.data.ExerciseEntity
 
 private val TIME_OPTIONS = listOf<Int?>(null, 30, 45, 60, 75)

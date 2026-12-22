@@ -577,7 +577,8 @@ class MainViewModel(
     }
 
     private suspend fun signInWithGoogleNow(activityContext: android.content.Context, onDone: () -> Unit) {
-        when (val r = GoogleAuth.signIn(activityContext)) {
+        val g = if (com.repwise.app.auth.IroncueApi.TEST) SignInResult.Success(com.repwise.app.auth.Account("sam@example.com", "Sam", null), "test") else GoogleAuth.signIn(activityContext)
+        when (val r = g) {
             is SignInResult.Success -> {
                 val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
                 when (val api = com.repwise.app.auth.IroncueApi.signInWithGoogle(r.idToken, device)) {

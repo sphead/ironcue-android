@@ -267,7 +267,7 @@ private fun WeekTab(vm: MainViewModel, onOpen: (String) -> Unit, onOpenBody: () 
                             Text(tr("NEXT BEST STEP"), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold)
                             Text(nextUp?.let { tr("No {0} yet this week", com.repwise.app.engine.BodyMaps.label(it).lowercase()) } ?: plan?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
-                        androidx.compose.material3.Button(onClick = onStart, shape = RoundedCornerShape(16.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("Start workout"), fontWeight = FontWeight.Bold) }
+                        Button(onClick = onStart, shape = RoundedCornerShape(16.dp), modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("Start workout"), fontWeight = FontWeight.Bold) }
                     }
                     // Last week vs this week.
                     TextButton(onClick = { lastWeek = !lastWeek; tapped = null }, modifier = Modifier.fillMaxWidth()) {

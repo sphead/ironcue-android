@@ -9,7 +9,9 @@ import java.net.URL
 
 /** The Ironcue server (api.ironcue.app). Only used when the user signs in; the app works fully offline. */
 object IroncueApi {
-    const val BASE = "https://api.ironcue.app"
+    /** Always the real server, except in the debug build made for the CI picture tour. */
+    val TEST: Boolean = com.repwise.app.BuildConfig.TEST_TOOLS && com.repwise.app.BuildConfig.TEST_API.isNotEmpty()
+    val BASE: String = if (TEST) com.repwise.app.BuildConfig.TEST_API else "https://api.ironcue.app"
 
     data class Session(val token: String, val userId: String, val name: String?, val email: String?, val termsVersion: String? = null)
 

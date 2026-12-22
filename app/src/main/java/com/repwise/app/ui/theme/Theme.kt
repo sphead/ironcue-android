@@ -131,6 +131,12 @@ object Brand {
     val Card get() = if (d) Color(0xFF1B1C21) else Color(0xFFFFFFFF)
     val Line get() = if (d) Color(0xFF2B2C33) else Color(0xFFE4E1E7)
     val Divider get() = if (d) Color(0xFF26272E) else Color(0xFFECE9EE)
+    /** Second buttons, the lines round sheets and quiet switches, round choices, and the empty part of bars and rings. */
+    val Quiet get() = if (d) Color(0xFF26272E) else Color(0xFFE8E5EB)
+    val Edge get() = if (d) Color(0xFF3A3B44) else Color(0xFFCBC8D0)
+    val Chip get() = if (d) Color(0xFF1F2026) else Color(0xFFFFFFFF)
+    val Track get() = if (d) Color(0xFF2B2C33) else Color(0xFFE4E1E7)
+    val Gold get() = if (d) Color(0xFFFDBA5C) else Color(0xFF8F5200)
     val Ink get() = if (d) Color(0xFFF5F5F7) else Color(0xFF17181C)
     val Muted get() = if (d) Color(0xFFA8A9B2) else Color(0xFF5B5D67)
     val Up get() = if (d) Color(0xFF4ADE80) else Color(0xFF15803D)

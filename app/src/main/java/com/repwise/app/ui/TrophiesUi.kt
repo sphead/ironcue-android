@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -186,14 +185,14 @@ fun TrophiesScreen(vm: MainViewModel, onBack: (() -> Unit)?) {
                     LaunchedEffect(best) { if (showTop) vm.setShowTopLifts(true) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Show my top 3 on my public profile"), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        androidx.compose.material3.Switch(checked = showTop, onCheckedChange = { vm.setShowTopLifts(it) })
+                        Switch(checked = showTop, onCheckedChange = { vm.setShowTopLifts(it) })
                     }
                 }
                 item(key = "groups") {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        androidx.compose.material3.FilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("All")) })
+                        FilterChip(selected = group == null, onClick = { group = null }, label = { Text(tr("All")) })
                         com.repwise.app.engine.Radar.axes.forEach { g ->
-                            androidx.compose.material3.FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g.label) })
+                            FilterChip(selected = group == g, onClick = { group = g }, label = { Text(g.label) })
                         }
                     }
                 }

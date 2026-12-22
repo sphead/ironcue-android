@@ -31,14 +31,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.key
@@ -442,14 +438,14 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(tr("Share my workouts with the crew"), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                androidx.compose.material3.Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
+                                Switch(checked = ps.shareSummaries, onCheckedChange = { vm.setShareSummaries(it) })
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(tr("Show my workouts left"), style = MaterialTheme.typography.bodyLarge)
                                     Text(tr("And that I'm back after a break. Off until you turn it on."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                                 }
-                                androidx.compose.material3.Switch(checked = crew.members.firstOrNull { it.id == ps.myId }?.target != null, onCheckedChange = { vm.setCrewStatus(it) })
+                                Switch(checked = crew.members.firstOrNull { it.id == ps.myId }?.target != null, onCheckedChange = { vm.setCrewStatus(it) })
                             }
                             Row(Modifier.fillMaxWidth().clickable { page = "plan" }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -780,13 +776,13 @@ private fun SyncCard(vm: MainViewModel, crew: IroncueApi.Crew, myId: String?, bu
             Text(tr("Line up your programs with {0}: you train the same muscles on the same days, each with your own weights. Pick a split and your shared days.", names), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.repwise.app.engine.SyncSplit.entries.forEach { sp ->
-                    androidx.compose.material3.FilterChip(selected = split == sp, onClick = { split = sp }, label = { Text(sp.label) })
+                    FilterChip(selected = split == sp, onClick = { split = sp }, label = { Text(sp.label) })
                 }
             }
             Text(tr("Training days"), style = MaterialTheme.typography.labelLarge)
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 WEEK.forEach { d ->
-                    androidx.compose.material3.FilterChip(
+                    FilterChip(
                         selected = d in days,
                         onClick = { days = if (d in days) days - d else days + d },
                         label = { Text(dayShort(d)) },
@@ -1071,7 +1067,7 @@ fun CrewWelcomeDialog(
     val owner = crew.members.firstOrNull { it.id == crew.ownerId }?.name ?: tr("your friend")
     var changing by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column(Modifier.fillMaxSize().padding(24.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text(tr("Welcome to the crew"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 24.dp))
@@ -1107,7 +1103,7 @@ fun CrewWelcomeDialog(
                                         Text(tr("A summary only: title, time, sets, total weight and best sets. Never your body log or health answers."),
                                             color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                                     }
-                                    androidx.compose.material3.Switch(checked = share, onCheckedChange = onShare)
+                                    Switch(checked = share, onCheckedChange = onShare)
                                 }
                             }
                         }

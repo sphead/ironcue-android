@@ -38,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -212,7 +211,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     val jumpIndex = mapOf(Jump.HOWTO to 1, Jump.NEXT to 2, Jump.PROGRESS to 3, Jump.RECORDS to 4, Jump.HISTORY to 5)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
                 Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
@@ -460,7 +459,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                 }
                 if (onAdd != null) {
                     HorizontalDivider(color = Brand.Line)
-                    androidx.compose.material3.Button(
+                    Button(
                         onClick = onAdd, shape = RoundedCornerShape(16.dp),
                         colors = if (added) androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Brand.Card, contentColor = Brand.Ink)
                         else androidx.compose.material3.ButtonDefaults.buttonColors(),

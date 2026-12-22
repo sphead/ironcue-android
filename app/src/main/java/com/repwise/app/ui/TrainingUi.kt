@@ -2,7 +2,6 @@ package com.repwise.app.ui
 
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material3.Button
 import androidx.compose.material.icons.filled.EmojiEvents
 import com.repwise.app.ui.theme.brandPage
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,16 +35,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
@@ -336,7 +331,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     c.facts?.let { f -> LevelCard(f.levelAfter, gained = f.xpGained) }
-                    if (c.together.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { ShareCards.shareTogether(context, c.together, c.share.title, c.share.subtitle) }, modifier = Modifier.fillMaxWidth()) {
+                    if (c.together.isNotEmpty()) OutlinedButton(onClick = { ShareCards.shareTogether(context, c.together, c.share.title, c.share.subtitle) }, modifier = Modifier.fillMaxWidth()) {
                         Text(tr("Share \"Trained together\""))
                     }
                     Spacer(Modifier.height(4.dp))
@@ -347,7 +342,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Button(onClick = { shareWorkout(context, c.share.copy(lines = (c.story + c.share.lines).take(6))) }, shape = RoundedCornerShape(18.dp),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Brand.Line, contentColor = Brand.Ink), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(tr("Share image"), fontWeight = FontWeight.Bold) }
-                        androidx.compose.material3.OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(tr("Done"), fontWeight = FontWeight.Bold, color = Brand.Ink) }
+                        OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(tr("Done"), fontWeight = FontWeight.Bold, color = Brand.Ink) }
                     }
                 }
             }

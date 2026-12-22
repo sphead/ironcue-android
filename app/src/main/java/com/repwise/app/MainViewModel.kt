@@ -1915,8 +1915,8 @@ class MainViewModel(
     }
     /** The last workout's plate, for the widget. */
     val lastGrooves: StateFlow<List<Int>> = combine(repo.completedSets, localizedExercises) { rows, exs ->
-        val last = rows.maxOfOrNull { it.startedAt }; val byId = exs.associate { it.id to it.muscle }
-        if (last == null) emptyList() else com.repwise.app.engine.IronPlate.grooves(rows.filter { it.startedAt == last }.groupBy { it.exerciseId }.mapNotNull { (id, s) -> byId[id]?.let { it to s.size } })
+        val sets = RepWiseRepository.toLogged(rows); val last = sets.maxOfOrNull { it.startedAt }; val byId = exs.associate { it.id to it.muscle }
+        if (last == null) emptyList() else com.repwise.app.engine.IronPlate.grooves(sets.filter { it.startedAt == last }.groupBy { it.exerciseId }.mapNotNull { (id, s) -> byId[id]?.let { it to s.size } })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     fun noteCrewWeeks(weeks: Int) { training?.let { it.setBadgeFacts(it.badgeFacts.value.atLeast(com.repwise.app.engine.BadgeKind.CREW_GOAL, weeks, System.currentTimeMillis())) } }

@@ -104,6 +104,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -622,7 +626,7 @@ internal fun PostCover(w: IroncueApi.FeedItem, vm: MainViewModel) {
     } else if (w.cover == "program" && piece != null) IronPanel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IronImage(IronArt.forge(piece.kind, 0), Modifier.size(84.dp), bright = true)
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = white)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = white)
             IronImage(IronArt.forge(piece.kind, com.repwise.app.engine.Forge.STAGES), Modifier.size(160.dp))
         }
         Text(tr("{0} weeks, {1} workouts", piece.weeks, piece.workouts), color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)

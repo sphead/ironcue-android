@@ -4,8 +4,9 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 
-BLUE, DEEP, SKY = "#2563EB", "#1D4ED8", "#3B82F6"
-PALE = "#9DBBFA"          # the "next" chevron
+# Red since Dec 21, 2026 (icon A). Names kept: main, deep and light shade.
+BLUE, DEEP, SKY = "#B01E38", "#9A1A30", "#E5405A"
+PALE = "#F3A5B2"          # the "next" chevron
 WHITE, INK = "#FFFFFF", "#111827"
 
 def hex_pts(cx, cy, r):

@@ -63,6 +63,7 @@ object Notifier {
     private const val ID_COMEBACK = 3
     private const val ID_REST = 4
     private const val ID_PLAN = 5
+    private const val ID_PRO = 6
     const val EXTRA_KIND = "kind"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -151,6 +152,10 @@ object Notifier {
         cancel(ctx, ID_PLAN)
         if (s.weekPlan) set(ctx, ID_PLAN, "plan", nextMonday(now), exact = false)
 
+        // Pro is about to renew: always on, it's about money.
+        cancel(ctx, ID_PRO)
+        p.getLong("pro_at", 0L).takeIf { it > System.currentTimeMillis() }?.let { set(ctx, ID_PRO, "pro", it, exact = false) }
+
         cancel(ctx, ID_COMEBACK)
         val last = p.getLong("last_workout", 0L)
         if (s.comeback && last > 0) {
@@ -158,6 +163,16 @@ object Notifier {
             val at = lastDay.plusDays(COMEBACK_DAYS.toLong()).atTime(s.hour, s.minute)
             if (at.isAfter(now)) set(ctx, ID_COMEBACK, "comeback", at.atZone(zone).toInstant().toEpochMilli(), exact = false)
         }
+    }
+
+    /** Remembers (and schedules) the "Pro renews on…" reminder; null cancels it. */
+    fun scheduleProRenewal(ctx: Context, at: Long?, title: String, body: String) {
+        val e = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (at == null) e.remove("pro_at").remove("pro_title").remove("pro_body")
+        else e.putLong("pro_at", at).putString("pro_title", title).putString("pro_body", body)
+        e.apply()
+        cancel(ctx, ID_PRO)
+        if (at != null) set(ctx, ID_PRO, "pro", at, exact = false)
     }
 
     /** Rest timer running while the app goes to the background → ping when it ends. */
@@ -170,7 +185,7 @@ object Notifier {
 
     /** Account → Delete account and all data: forget settings, unschedule everything, clear shown notifications. */
     fun clear(ctx: Context) {
-        listOf(ID_REMIND, ID_RECAP, ID_COMEBACK, ID_REST, ID_PLAN).forEach { cancel(ctx, it) }
+        listOf(ID_REMIND, ID_RECAP, ID_COMEBACK, ID_REST, ID_PLAN, ID_PRO).forEach { cancel(ctx, it) }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
         NotificationManagerCompat.from(ctx).cancelAll()
     }
@@ -260,6 +275,7 @@ object Notifier {
             }
             "comeback" -> Quad(ID_COMEBACK, CH_REMIND, tr("Ready when you are"),
                 tr("It's been {0} days. Your plan is ready, and even a short session keeps your progress going.", COMEBACK_DAYS))
+            "pro" -> Quad(ID_PRO, CH_REMIND, p.getString("pro_title", null) ?: return, p.getString("pro_body", null) ?: return)
             "rest" -> Quad(ID_REST, CH_REST, tr("Rest's over"), tr("Time for your next set."))
             else -> return
         }
@@ -271,7 +287,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF2563EB.toInt())
+            .setColor(0xFFB82A43.toInt())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

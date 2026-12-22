@@ -1,5 +1,10 @@
 package com.repwise.app.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.EmojiEvents
+import com.repwise.app.ui.theme.brandPage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.engine.tr
 
 import android.content.Context
@@ -41,7 +46,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.LaunchedEffect
@@ -275,61 +279,80 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
         c.records.isNotEmpty() -> tr("🎉 New personal {0}!", if (c.records.size == 1) tr("record") else tr("records"))
         else -> tr("Workout done")
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            // New record or badge: confetti in your colour.
-            Box {
-            ConfettiBurst(if (c.records.isEmpty() && c.badges.isEmpty()) 0 else 1, Modifier.matchParentSize())
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${c.share.title} · ${c.share.subtitle}", style = MaterialTheme.typography.titleSmall)
-                // Summary count-up: the totals count up from zero.
-                c.facts?.takeIf { it.sets > 0 }?.let { f ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (f.volumeKg > 0) SummaryStat(com.repwise.app.engine.Units.toDisplay(f.volumeKg), tr("{0} lifted", com.repwise.app.engine.Units.label), Modifier.weight(1f))
-                        SummaryStat(f.sets.toDouble(), tr("sets"), Modifier.weight(1f))
+    val goal = vm?.weekGoal?.collectAsStateWithLifecycle()?.value
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().brandPage()) {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val plates = goal?.let { com.repwise.app.engine.PlateCount.on(it.workouts, it.target) }
+                    BarbellPicture("l%02d".format(java.util.Locale.ROOT, (plates ?: 4) * 9), Modifier.fillMaxWidth().height(190.dp).padding(top = 20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (plates != null) Text(tr("{0} of 4 plates on", plates), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Brand.Card).padding(horizontal = 12.dp, vertical = 8.dp))
                     }
-                }
-                // Muscle reveal: what you just trained colours in from the bottom up.
-                c.facts?.muscleSets?.takeIf { it.isNotEmpty() }?.let { ms ->
-                    // The 3D body turns and today's muscles fill in (3D-4).
-                    if (vm != null) WorkoutReveal(vm, ms)
-                    else MuscleReveal(ms.associate { it.first to com.repwise.app.engine.MuscleWeek.Level.DONE })
-                }
-                c.story.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                c.facts?.let { f -> LevelCard(f.levelAfter, gained = f.xpGained) }
-                c.badges.forEach { b ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.dropIn()) { HexMedal(b.def.medal(), b.def.tier, true, 52.dp) }
-                        Column(Modifier.weight(1f)) {
-                            Text(b.def.title(), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                            Text(b.def.description(), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        }
-                        IconButton(onClick = { ShareCards.shareBadge(context, b) }) {
-                            Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", b.def.title()), tint = Brand.Blue)
+                    Column {
+                        Text(c.share.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+                        Text(c.share.subtitle, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+                    }
+                    // Summary count-up: the totals count up from zero.
+                    c.facts?.takeIf { it.sets > 0 }?.let { f ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SummaryStat(f.sets.toDouble(), tr("sets"), Modifier.weight(1f))
+                            if (f.volumeKg > 0) SummaryStat(com.repwise.app.engine.Units.toDisplay(f.volumeKg), tr("{0} lifted", com.repwise.app.engine.Units.label), Modifier.weight(1.4f))
                         }
                     }
-                }
-                c.records.forEach {
-                    Text("★ ${it.text}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.dropIn().clip(RoundedCornerShape(12.dp)).background(Brand.BlueSoft).padding(horizontal = 12.dp, vertical = 8.dp))
-                }
-                Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.OutlinedButton(onClick = { shareWorkout(context, c.share.copy(lines = (c.story + c.share.lines).take(6))) }) { Text(tr("Share image")) }
-                    if (onPost != null && c.post != null) androidx.compose.material3.OutlinedButton(onClick = onPost) { Text(tr("Post to feed")) }
-                }
-                if (c.together.isNotEmpty()) {
-                    androidx.compose.material3.OutlinedButton(onClick = { ShareCards.shareTogether(context, c.together, c.share.title, c.share.subtitle) }) {
+                    c.records.forEach {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Color(0xFF8A6A1E)), modifier = Modifier.fillMaxWidth().dropIn()) {
+                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                IconTile(Icons.Filled.EmojiEvents)
+                                Column(Modifier.weight(1f)) {
+                                    Text(tr("New personal record"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(it.text, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                }
+                            }
+                        }
+                    }
+                    c.badges.forEach { b ->
+                        RedCard {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Box(Modifier.dropIn()) { HexMedal(b.def.medal(), b.def.tier, true, 72.dp) }
+                                Column(Modifier.weight(1f)) {
+                                    Text(b.def.title(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(b.def.description(), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                                }
+                                IconButton(onClick = { ShareCards.shareBadge(context, b) }) { Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", b.def.title()), tint = Brand.Link) }
+                            }
+                        }
+                    }
+                    // What you just trained fills in on the 3D body (3D-4).
+                    RedCard {
+                        c.facts?.muscleSets?.takeIf { it.isNotEmpty() }?.let { ms ->
+                            if (vm != null) WorkoutReveal(vm, ms)
+                            else MuscleReveal(ms.associate { it.first to com.repwise.app.engine.MuscleWeek.Level.DONE })
+                        }
+                        c.story.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        Text(tr("Your coach has updated the next session."), color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    c.facts?.let { f -> LevelCard(f.levelAfter, gained = f.xpGained) }
+                    if (c.together.isNotEmpty()) androidx.compose.material3.OutlinedButton(onClick = { ShareCards.shareTogether(context, c.together, c.share.title, c.share.subtitle) }, modifier = Modifier.fillMaxWidth()) {
                         Text(tr("Share \"Trained together\""))
                     }
+                    Spacer(Modifier.height(4.dp))
+                }
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val canPost = onPost != null && c.post != null
+                    if (canPost) Button(onClick = onPost!!, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)) { Text(tr("Post to feed"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = { shareWorkout(context, c.share.copy(lines = (c.story + c.share.lines).take(6))) }, shape = RoundedCornerShape(18.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Brand.Line, contentColor = Brand.Ink), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(tr("Share image"), fontWeight = FontWeight.Bold) }
+                        androidx.compose.material3.OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(18.dp), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(tr("Done"), fontWeight = FontWeight.Bold, color = Brand.Ink) }
+                    }
                 }
             }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Done")) } },
-    )
+            ConfettiBurst(if (c.records.isEmpty() && c.badges.isEmpty()) 0 else 1, Modifier.matchParentSize())
+        }
+    }
 }
 
 /** Draws a branded summary card and opens the Android share sheet (Instagram, WhatsApp, …). */
@@ -409,8 +432,8 @@ fun ProBadge(modifier: Modifier = Modifier) {
 @androidx.compose.runtime.Composable
 private fun SummaryStat(v: Double, label: String, modifier: Modifier) {
     val shown = countUp(v.toFloat())
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Brand.BlueSoft.copy(alpha = 0.5f)).padding(12.dp)) {
-        Text(String.format(java.util.Locale.US, "%,d", Math.round(shown)), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+    Column(modifier) {
+        Text(String.format(java.util.Locale.US, "%,d", Math.round(shown)), style = com.repwise.app.ui.theme.numberStyle(48))
         Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
     }
 }

@@ -46,8 +46,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -129,11 +127,11 @@ private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, 
         else -> tr("Pro")
     }
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(18.dp), color = Brand.Card,
+        onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
         border = BorderStroke(if (active) 2.dp else 1.dp, if (active) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = 0.22f), Color.Transparent)))
+            Modifier.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Brand.Blue.copy(alpha = 0.26f), Color.Transparent)))
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
@@ -161,7 +159,7 @@ private fun ProgramCube(program: TrainingProgram, tint: Color, active: Boolean, 
 @Composable
 fun ProgramCoachCard(view: ProgramView?, onOpen: () -> Unit) {
     if (view == null) {
-        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("Follow a program"), style = MaterialTheme.typography.titleSmall)
@@ -425,7 +423,7 @@ private fun ProgramDetailSheet(
                     alternatives.forEach { a -> PillChip(a.name, a.id == p.id) { onPickAlternative(a) } }
                 }
             }
-            Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+            Text(tr("YOUR PLAN"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
             Text(p.name, style = MaterialTheme.typography.headlineSmall)
             Text(p.line, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -435,11 +433,11 @@ private fun ProgramDetailSheet(
                 )
                 Text(tr("Where this program puts the work. Bigger = more sets."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.weight(1f))
             }
-            com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Blue) }
+            com.repwise.app.engine.BodyMap.mainText(levels)?.let { Text(tr("Works {0}", it.lowercase()), style = MaterialTheme.typography.titleSmall, color = Brand.Link) }
             p.weeks?.takeIf { !isCurrent }?.let { w ->
                 val finish = java.time.LocalDate.now().plusWeeks(w.toLong())
                 val fmt = java.time.format.DateTimeFormatter.ofPattern("d MMMM", java.util.Locale(com.repwise.app.engine.I18n.lang))
-                Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row {
                             Text(tr("Start today"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
@@ -467,7 +465,7 @@ private fun ProgramDetailSheet(
             val full = if (canFollow) Int.MAX_VALUE else ProgramCatalog.previewFullDays(p, pro)
             p.rotation(days).distinct().forEachIndexed { n, idx ->
                 val day = p.days[idx]
-                Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(day.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
@@ -535,7 +533,7 @@ private fun ProgramDetailSheet(
 /** Why Pro: what the coach does that a copied list can't. */
 @Composable
 private fun WhatProAdds() {
-    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("WHAT PRO ADDS"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
             listOf(

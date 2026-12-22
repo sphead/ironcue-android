@@ -38,7 +38,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
@@ -141,6 +140,9 @@ fun ChecklistBody(
     /** Beginners and first-timers: how-to pictures on the current exercise's card. */
     showsHowTo: (Long) -> Boolean = { false },
     onHideHowTo: () -> Unit = {},
+    /** The exercise you're on, kept by the workout screen so both views agree. */
+    chosenOrder: Int? = null,
+    onChoose: (Int?) -> Unit = {},
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var warmupsFor by remember { mutableStateOf<Int?>(null) }
@@ -151,11 +153,10 @@ fun ChecklistBody(
     var justLogged by remember { mutableStateOf<Long?>(null) }
     // The exercise you're on: the one you picked ("Do this next") while it has sets left, otherwise the
     // first one with sets left. Only it (and its back-to-back partner) is open; a finished one opens with "Edit".
-    var chosenOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     var editOrder by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     var whyFor by remember { mutableStateOf<Int?>(null) }
-    val currentBlock = blocks.firstOrNull { b -> b.first().exerciseOrder == chosenOrder && b.any { !it.completed } }
-        ?: blocks.firstOrNull { b -> b.any { !it.completed } }
+    val pick = com.repwise.app.engine.CurrentExercise.pick(blocks.filter { b -> b.any { !it.completed } }.map { it.first().exerciseOrder }, chosenOrder)
+    val currentBlock = blocks.firstOrNull { it.first().exerciseOrder == pick }
     val currentOrder = currentBlock?.first()?.exerciseOrder
     val currentGroup = currentBlock?.first()?.supersetGroup
 
@@ -168,7 +169,7 @@ fun ChecklistBody(
         val allDone = block.all { it.completed }
         if (!isCurrent && !isEditing) {
             // One line: finished ("Edit") or still to do ("Do this next").
-            Surface(shape = RoundedCornerShape(18.dp), color = Focus.Card.copy(alpha = if (allDone) 0.6f else 1f)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Focus.Card.copy(alpha = if (allDone) 0.6f else 1f)) {
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                     // The exercise's picture, with a green tick once it's done.
                     Box(Modifier.padding(end = 12.dp)) {
@@ -190,7 +191,7 @@ fun ChecklistBody(
                         TextButton(onClick = { editOrder = first.exerciseOrder }) { Text(tr("Edit"), color = Focus.Muted) }
                     } else {
                         TextButton(
-                            onClick = { chosenOrder = first.exerciseOrder; editOrder = null },
+                            onClick = { onChoose(first.exerciseOrder); editOrder = null },
                             modifier = Modifier.semantics { contentDescription = tr("Do {0} next", name) },
                         ) { Text(tr("Next"), color = Focus.Accent) }
                     }
@@ -206,8 +207,8 @@ fun ChecklistBody(
         val canLighten = ex != null && !isTimed(ex) && block.any { !it.completed && ((it.targetWeightKg ?: 0.0) > 0 || it.weightKg > 0) }
 
         Surface(
-            shape = RoundedCornerShape(18.dp), color = Focus.Card,
-            border = BorderStroke(2.dp, if (isCurrent) Focus.Accent else Focus.Border),
+            shape = RoundedCornerShape(20.dp), color = Focus.Card,
+            border = BorderStroke(1.dp, if (isCurrent) Focus.Fill else Focus.Border),
         ) {
             Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 8.dp)) {
                 // Header: name, done count, menu
@@ -301,6 +302,7 @@ fun ChecklistBody(
                             } else {
                                 val done = asLogged(set, isTimed(ex), isRepsOnly(ex))
                                 vm.logSet(done)
+                                onChoose(set.exerciseOrder)
                                 justLogged = set.id
                                 onBar(UndoBar(tr("{0} · set {1} of {2} logged · {3}", name, i + 1, block.size, setText(done, ex)),
                                     { vm.toggleSet(set, false); justLogged = null }, logged = true))
@@ -508,7 +510,7 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
                         minusLabel = tr("Fewer reps"), plusLabel = tr("More reps"),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                } else Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Stepper(
                         label = if (bodyweight && weight == 0.0) tr("ADDED {0}", Units.label.uppercase()) else Units.label.uppercase(),
                         value = if (bodyweight && weight == 0.0) "BW" else Units.num(weight),
@@ -516,7 +518,7 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
                         onPlus = { weight += step },
                         onTapValue = { typing = "kg" },
                         minusLabel = tr("Less weight"), plusLabel = tr("More weight"),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Stepper(
                         label = tr("REPS"),
@@ -525,7 +527,7 @@ fun SetEditorDialog(set: SetEntity, ex: ExerciseEntity?, onSave: (SetEntity) -> 
                         onPlus = { reps += 1 },
                         onTapValue = { typing = "reps" },
                         minusLabel = tr("Fewer reps"), plusLabel = tr("More reps"),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (set.completed && !timed) {

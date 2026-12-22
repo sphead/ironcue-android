@@ -68,7 +68,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -328,14 +327,14 @@ fun RoutinesSection(vm: MainViewModel, onStarted: () -> Unit, onOpenPro: () -> U
             )
         }
         routines.forEach { r ->
-            Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).clickable { editingRoutine = r }) {
                         Text(r.name, style = MaterialTheme.typography.titleSmall)
                         Text(tr("{0} exercises · tap to edit", r.items.size), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     }
                     IconButton(onClick = { shareRoutine(context, vm, r) { shareError = it } }) {
-                        Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", r.name), tint = Brand.Blue)
+                        Icon(Icons.Filled.Share, contentDescription = tr("Share {0}", r.name), tint = Brand.Link)
                     }
                     Button(onClick = { vm.startRoutine(r, onStarted) }, enabled = active == null) { Text(tr("Start")) }
                 }
@@ -512,7 +511,7 @@ private fun TodayHeader(
                         program.progress.weeks != null -> tr("{0} · Week {1} · {2}", program.program.name, program.progress.week, program.progress.day.title)
                         else -> tr("{0} · {1}", program.program.name, program.progress.day.title)
                     }
-                    Text(line, Modifier.clickable(onClick = onProgram), style = MaterialTheme.typography.bodySmall, color = Brand.Blue, maxLines = 1)
+                    Text(line, Modifier.clickable(onClick = onProgram), style = MaterialTheme.typography.bodySmall, color = Brand.Link, maxLines = 1)
                 }
                 IconButton(onClick = onAsk) { Icon(Icons.Filled.ChatBubbleOutline, contentDescription = tr("Ask the coach"), tint = Brand.Ink) }
                 BellButton()
@@ -528,12 +527,12 @@ private fun TodayHeader(
 @Composable
 private fun WeekPlanCard(plan: com.repwise.app.engine.WeekPlan, onClose: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+        shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("YOUR WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue, modifier = Modifier.weight(1f))
+                Text(tr("YOUR WEEK"), style = MaterialTheme.typography.labelSmall, color = Brand.Link, modifier = Modifier.weight(1f))
                 TextButton(onClick = onClose) { Text(tr("Got it")) }
             }
             plan.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 10.dp)) }
@@ -624,7 +623,7 @@ private fun PlanCard(
     onAbout: (Long) -> Unit,
 ) {
     if (items.isEmpty()) return
-    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
             items.forEachIndexed { i, item ->
                 PlanRow(
@@ -665,7 +664,7 @@ private fun PlanRow(
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 item.supersetGroup?.let {
-                    Text(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                    Text(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
                 }
                 Text(item.exercise.name, style = MaterialTheme.typography.titleSmall)
                 Text(setsSummary(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -868,7 +867,7 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
                 Box(Modifier.heightIn(max = 420.dp)) {
                     LazyColumn {
                         if (best.isNotEmpty()) item(key = "best") {
-                            Text(tr("Best matches"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue, modifier = Modifier.padding(top = 10.dp))
+                            Text(tr("Best matches"), style = MaterialTheme.typography.labelLarge, color = Brand.Link, modifier = Modifier.padding(top = 10.dp))
                         }
                         items(best, key = { "b" + it.exercise.id }) { o -> SwapRow(o, onPick) }
                         if (rest.isNotEmpty() && !more) item(key = "more") {
@@ -1025,7 +1024,7 @@ private fun PlanHeader(plan: WorkoutPlan?, program: com.repwise.app.ProgramView?
                 program.progress.weeks != null -> tr("{0} · WEEK {1} OF {2}", program.program.name.uppercase(), program.progress.week, program.progress.weeks!!)
                 else -> program.program.name.uppercase()
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Blue, fontWeight = FontWeight.ExtraBold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.ExtraBold)
             if (plan != null) {
                 Text(if (plan.items.isEmpty()) tr("Rest day") else (plan.program?.day?.title ?: plan.title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                 if (plan.items.isNotEmpty()) {
@@ -1040,7 +1039,7 @@ private fun PlanHeader(plan: WorkoutPlan?, program: com.repwise.app.ProgramView?
 
 @Composable
 private fun SwapSuggestionCard(title: String, body: String, doLabel: String, keepLabel: String, onDo: () -> Unit, onKeep: () -> Unit) {
-    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Blue)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Blue)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(body, style = MaterialTheme.typography.bodyMedium)
@@ -1139,7 +1138,7 @@ private fun AdjustRow(title: String, sub: String, selected: Boolean, chevron: Bo
                 Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
             }
             if (chevron) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Brand.Muted)
-            else if (selected) Icon(Icons.Filled.Check, contentDescription = tr("On"), tint = Brand.Blue)
+            else if (selected) Icon(Icons.Filled.Check, contentDescription = tr("On"), tint = Brand.Link)
         }
     }
 }

@@ -38,8 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -138,7 +136,7 @@ fun AccountScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // ---- identity
-            if (all || section == AccountSection.ACCOUNT) Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+            if (all || section == AccountSection.ACCOUNT) Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Blue), contentAlignment = Alignment.Center) {
                         Text(name.first().uppercase(), color = Color.White, style = MaterialTheme.typography.headlineSmall)
@@ -224,7 +222,7 @@ fun AccountScreen(
                     }
                     // ---- colour
                     Text(tr("Colour"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         com.repwise.app.ui.theme.AccentColor.entries.forEach { c ->
                             val on = com.repwise.app.ui.theme.AccentPrefs.current == c
                             androidx.compose.material3.Surface(
@@ -480,7 +478,7 @@ private fun memberSince(ts: Long): String =
 private fun Group(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = Modifier.padding(start = 4.dp))
-        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
             Column { content() }
         }
     }

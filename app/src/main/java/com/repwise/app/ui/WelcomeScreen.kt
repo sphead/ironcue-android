@@ -1,5 +1,12 @@
 package com.repwise.app.ui
 
+import com.repwise.app.ui.theme.brandPage
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -16,8 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,7 +34,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,117 +69,77 @@ fun WelcomeScreen(
     SignInPanel(message, onGoogle, onSkip, signingIn, modifier)
 }
 
-private data class Slide(val icon: ImageVector, val title: String, val body: String)
-
-@Composable
-private fun IntroSlides(modifier: Modifier, onDone: () -> Unit) {
-    val slides = listOf(
-        Slide(Icons.Filled.FitnessCenter, tr("Your coach suggests every weight"), tr("Ironcue suggests what to lift today, how many reps, and how long to rest. And why.")),
-        Slide(Icons.Filled.Tune, tr("Adapts to your day"), tr("Tired, short on time or the gym is packed? Today's workout adjusts, and your progress keeps going.")),
-        Slide(Icons.Filled.Groups, tr("Train together, see progress"), tr("Link up with your training partner, share a weekly goal, and watch your strength climb.")),
-    )
-    val pager = rememberPagerState { slides.size }
-    val scope = rememberCoroutineScope()
-    val last = pager.currentPage == slides.lastIndex
-
-    Column(modifier.fillMaxSize().background(Brand.Blue)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDone) { Text(tr("Skip"), color = Color.White) }
-        }
-        HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { i ->
-            val s = slides[i]
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(Modifier.size(120.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    Icon(s.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(60.dp))
-                }
-                Text(s.title, color = Color.White, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Text(s.body, color = Color(0xFFDBE6FF), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.Center) {
-            repeat(slides.size) { i ->
-                val on = i == pager.currentPage
-                Box(
-                    Modifier.padding(horizontal = 4.dp).height(8.dp).width(if (on) 22.dp else 8.dp)
-                        .clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.4f)),
-                )
-            }
-        }
-        Button(
-            onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.Blue),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).height(56.dp),
-        ) { Text(if (last) tr("Get started") else tr("Next"), style = MaterialTheme.typography.titleMedium) }
-    }
-}
-
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Unit, signingIn: Boolean, modifier: Modifier) {
     var legalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
-    Column(
-        modifier.fillMaxSize().background(Brand.Page).padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // Rising bars: getting stronger, one workout at a time.
-            Row(Modifier.height(130.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                listOf(40 to 0xFF1E3A8A, 58 to 0xFF1E40AF, 72 to 0xFF2563EB, 96 to 0xFF3B82F6, 124 to 0xFF6EA8FF).forEach { (h, c) ->
-                    Box(Modifier.width(22.dp).height(h.dp).clip(RoundedCornerShape(6.dp)).background(Color(c)))
-                }
+    Box(Modifier.fillMaxSize().brandPage()) {
+        BarbellPicture("low", Modifier.fillMaxWidth(1f).offset(y = 24.dp).graphicsLayer { scaleX = 1.22f; scaleY = 1.22f; translationX = -size.width * 0.02f })
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(0.28f to Brand.Page.copy(alpha = 0f), 0.52f to Brand.Page, 1f to Brand.Page),
+            ),
+        )
+        Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.Bottom) {
+            Spacer(Modifier.height(230.dp))
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.repwise.app.R.drawable.ic_logo_tile), contentDescription = "Ironcue", modifier = Modifier.fillMaxSize())
             }
-            Text(
-                tr("A coach that picks your weights"),
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
-                color = Brand.Ink,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                tr("Log your sets. Ironcue tells you what to lift next time, so you keep getting stronger."),
-                style = MaterialTheme.typography.bodyLarge,
-                color = Brand.Muted,
-                textAlign = TextAlign.Center,
-            )
-        }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
+            Text(tr("Keep your training safe"), style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                color = Brand.Ink, modifier = Modifier.padding(top = 14.dp))
+            Text(tr("Sign in so you can back up your workouts and train with friends. It's optional."), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted,
+                modifier = Modifier.padding(top = 6.dp, bottom = 18.dp))
+            message?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) }
             Button(
-                onClick = onGoogle,
-                enabled = !signingIn,
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Brand.Card, contentColor = Brand.Ink),
-                border = BorderStroke(1.dp, Brand.Line),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                onClick = onGoogle, enabled = !signingIn, shape = RoundedCornerShape(17.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF111216), disabledContainerColor = Color.White.copy(alpha = 0.7f), disabledContentColor = Color(0xFF111216)),
+                border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
                 GoogleMark()
                 Spacer(Modifier.size(10.dp))
                 Text(if (signingIn) tr("Signing in…") else tr("Continue with Google"), style = MaterialTheme.typography.titleMedium)
             }
-            TextButton(onClick = onSkip, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text(tr("Continue without an account"), color = Brand.Link, style = MaterialTheme.typography.titleSmall)
+            androidx.compose.material3.OutlinedButton(onClick = onSkip, shape = RoundedCornerShape(17.dp), border = BorderStroke(1.dp, Brand.Muted.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(56.dp)) {
+                Text(tr("Continue without an account"), color = Brand.Ink, style = MaterialTheme.typography.titleMedium)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("By continuing you agree to the"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { legalDoc = tr("Terms of Use") to LegalText.terms }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text(tr("Terms"), style = MaterialTheme.typography.bodySmall)
-                }
-                Text(tr("and"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                TextButton(onClick = { legalDoc = tr("Privacy Policy") to LegalText.privacy }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text(tr("Privacy Policy"), style = MaterialTheme.typography.bodySmall)
-                }
+            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.Center) {
+                Text(tr("By continuing you agree to the"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(vertical = 14.dp))
+                TextButton(onClick = { legalDoc = tr("Terms of Use") to LegalText.terms }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(tr("Terms"), style = MaterialTheme.typography.bodySmall) }
+                Text(tr("and"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(vertical = 14.dp))
+                TextButton(onClick = { legalDoc = tr("Privacy Policy") to LegalText.privacy }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(tr("Privacy Policy"), style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        Box(modifier.fillMaxWidth().padding(top = 8.dp, end = 18.dp), contentAlignment = Alignment.TopEnd) { LanguageButton() }
+    }
+    legalDoc?.let { (title, body) -> LegalDocDialog(title, body) { legalDoc = null } }
+}
+
+/** The app's language, changeable before signing in. Names stay in their own language so people can find theirs. */
+@Composable
+fun LanguageButton() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val names = listOf("en" to "English", "fr" to "Français", "es" to "Español")
+    Box {
+        androidx.compose.material3.Surface(onClick = { open = true }, shape = CircleShape, color = Brand.Card.copy(alpha = 0.85f), border = BorderStroke(1.dp, Brand.Line)) {
+            Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(androidx.compose.material.icons.Icons.Outlined.Language, contentDescription = tr("Language"), tint = Brand.Ink, modifier = Modifier.size(18.dp))
+                Text(names.firstOrNull { it.first == com.repwise.app.engine.I18n.lang }?.second ?: "English", style = MaterialTheme.typography.labelLarge, color = Brand.Ink)
+            }
+        }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            names.forEach { (code, label) ->
+                androidx.compose.material3.DropdownMenuItem(text = { Text(label) }, onClick = {
+                    open = false
+                    if (code != com.repwise.app.engine.I18n.lang) {
+                        com.repwise.app.ui.theme.LanguagePrefs.set(context, code)
+                        (context as? android.app.Activity)?.recreate()
+                    }
+                })
             }
         }
     }
-    legalDoc?.let { (title, body) -> LegalDocDialog(title, body) { legalDoc = null } }
 }
 
 /** Simple multi-colour "G" (not the official asset). */

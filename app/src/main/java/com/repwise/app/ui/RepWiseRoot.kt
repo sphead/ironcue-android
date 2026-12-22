@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Today
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.filled.Insights
@@ -60,6 +59,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.repwise.app.MainViewModel
+import com.repwise.app.ui.theme.brandPage
 import com.repwise.app.ShareSummary
 import com.repwise.app.AppStage
 import com.repwise.app.ProfileLoad
@@ -146,6 +146,14 @@ fun RepWiseRoot(vm: MainViewModel) {
         acceptedBefore = termsBefore,
     )
 
+    // Signed in for the first time on this phone: ask before anything is backed up (never in the middle of a workout).
+    val askBackup by vm.backupQuestion.collectAsStateWithLifecycle()
+    val training by vm.activeWorkout.collectAsStateWithLifecycle()
+    if (askBackup && training == null && account != null && stage in setOf(AppStage.HEALTH_CHECK, AppStage.DETAILS, AppStage.MAIN)) {
+        BackupChoiceScreen(onAnswer = { vm.setBackupEnabled(it) }, modifier = Modifier.brandPage().then(safeArea))
+        return
+    }
+
     when (stage) {
         AppStage.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         AppStage.SIGN_IN -> WelcomeScreen(
@@ -155,12 +163,10 @@ fun RepWiseRoot(vm: MainViewModel) {
             modifier = safeArea,
             signingIn = signingIn,
         )
-        AppStage.SAFETY -> SetupFrame(1, tr("Terms and safety"), safeArea) { m ->
-            ConsentScreen(onAccept = { vm.acceptTerms() }, onBack = { vm.backToSignIn(context) }, modifier = m)
-        }
+        AppStage.SAFETY -> ConsentScreen(onAccept = { vm.acceptTerms() }, onBack = { vm.backToSignIn(context) }, modifier = Modifier.brandPage().then(safeArea))
         // New user: the three questions (the health check is the last one). Retaking it later: the old screen.
         AppStage.HEALTH_CHECK -> if (profile == null) {
-            QuickSetup(onDone = { answers, clearance -> vm.setQuickAnswers(answers); vm.completeHealthCheck(clearance) }, modifier = safeArea)
+            QuickSetup(onDone = { answers, clearance -> vm.setQuickAnswers(answers); vm.completeHealthCheck(clearance) }, modifier = Modifier.brandPage().then(safeArea))
         } else {
             SetupFrame(2, tr("Health check"), safeArea) { m -> HealthCheckScreen(onDone = { vm.completeHealthCheck(it) }, modifier = m) }
         }
@@ -248,6 +254,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val noMotion = motionOff()
     Box(Modifier.fillMaxSize().background(if (focusMode) Focus.Bg else Brand.Page).tabGlow(onTab && !focusMode, Brand.Blue)) {
     Scaffold(
+        modifier = if (showTabs) Modifier.brandPage() else Modifier,
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (showTabs) Column {
@@ -268,7 +275,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                             icon = tab.icon,
                             selected = route == tab.route,
                             onClick = { nav.switchTab(tab.route) },
-                            lift = tab == Tab.TRAIN,
+                            lift = false,
                             initial = if (tab == Tab.YOU) AccountInitial.letter else null,
                             // Long press: quick actions for that tab.
                             shortcuts = when (tab) {
@@ -290,9 +297,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     compact = barScroll.compact,
                     card = Brand.Card,
                     line = Brand.Line,
-                    accent = Brand.Blue,
+                    accent = Brand.Link,
                     muted = Brand.Muted,
-                    selectedBg = Brand.Page,
+                    selectedBg = Brand.BlueSoft,
                 )
             }
         },
@@ -316,6 +323,8 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenCommunity = { nav.switchTab(Tab.TOGETHER.route) },
                         onOpenPro = { nav.navigate(ROUTE_PRO) },
                         onOpenPrograms = { nav.navigate(ROUTE_PROGRAMS) },
+                        onOpenRoutines = { nav.navigate(ROUTE_ROUTINES) },
+                        onOpenBalance = { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.MUSCLES) },
                     )
                 }
             }
@@ -354,7 +363,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                 key(useLbs) {
                     WorkoutScreen(
                         vm = vm,
-                        onFinished = { nav.switchTab(Tab.STATS.route) },
+                        onFinished = { nav.popBackStack(ROUTE_WORKOUT, inclusive = true); nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.HOME.route) },
                         onOpenAccount = { nav.switchTab(Tab.YOU.route) },
                         onMinimize = { if (!nav.popBackStack()) nav.switchTab(Tab.HOME.route) },
@@ -364,6 +373,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(Tab.YOU.route) {
                 YouScreen(
                     vm,
+                    onBadges = { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.BADGES) },
                     onProfile = { if (account != null) nav.navigate(ROUTE_PROFILE) else nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onSettings = { nav.navigate(ROUTE_SETTINGS) },
                 )
@@ -395,6 +405,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onOpenBody = { nav.navigate(ROUTE_BODY) },
                         onOpenWorkout = { nav.navigate("workout/$it") },
                         onOpenAccount = { nav.switchTab(Tab.YOU.route) },
+                        onStart = { if (active != null) goToWorkout() else vm.startPlannedWorkout(goToWorkout) },
                     )
                 }
             }
@@ -536,11 +547,11 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
     celebration?.let { c ->
-        CelebrationDialog(c, onPost = {
+        CelebrationDialog(c, onPost = if (acctNow == null) null else ({
             lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
             vm.dismissCelebration()
-        }, vm = vm) { vm.dismissCelebration() }
+        }), vm = vm) { vm.dismissCelebration() }
     }
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->

@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.material.icons.filled.Lock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.ui.theme.Focus
@@ -44,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -157,7 +157,10 @@ fun HowToStrip(name: String, onFull: () -> Unit, onHide: () -> Unit) {
                 listOf(tr("Start") to start, tr("End") to end).forEach { (label, img) ->
                     if (img != null) Image(
                         img, contentDescription = tr("{0}: {1} position", name, label),
-                        modifier = Modifier.weight(1f).heightIn(max = 130.dp).aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Color.White),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        // The sides take the picture's own background, so it never spills over the text below.
+                        modifier = Modifier.weight(1f).height(130.dp).clip(RoundedCornerShape(12.dp))
+                            .background(remember(img) { runCatching { Color(img.asAndroidBitmap().getPixel(2, 2)) }.getOrDefault(Color.White) }),
                     )
                 }
             }
@@ -257,7 +260,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                             } else {
                                 (listOf(how.setup) + how.cues).forEachIndexed { i, step ->
                                     Row {
-                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Blue, modifier = Modifier.width(26.dp))
+                                        Text("${i + 1}", style = com.repwise.app.ui.theme.numberStyle(24), color = Brand.Link, modifier = Modifier.width(26.dp))
                                         Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
                                     }
                                 }
@@ -385,19 +388,19 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                 val shown = (if (preferred.size >= 3) preferred else recs).take(4)
                                 // Rep maxes are part of Pro: show that they exist, not the numbers.
                                 if (shown.isNotEmpty() && !pro) {
-                                    Surface(shape = RoundedCornerShape(14.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line),
+                                    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line),
                                         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = tr("Your best for each number of reps") + ", " + tr("Part of Pro") }) {
                                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                             Icon(androidx.compose.material.icons.Icons.Filled.Lock, contentDescription = null, tint = Brand.Muted, modifier = Modifier.size(18.dp))
                                             Text(tr("Your best for each number of reps"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                                            Text(tr("Pro"), style = MaterialTheme.typography.labelSmall, color = Brand.Blue)
+                                            Text(tr("Pro"), style = MaterialTheme.typography.labelSmall, color = Brand.Link)
                                         }
                                     }
                                 } else if (shown.isNotEmpty()) {
                                     Text(tr("Your best for each number of reps"), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         shown.forEach { r ->
-                                            Surface(Modifier.weight(1f).semantics(mergeDescendants = true) {}, shape = RoundedCornerShape(14.dp), color = Brand.Card,
+                                            Surface(Modifier.weight(1f).semantics(mergeDescendants = true) {}, shape = RoundedCornerShape(20.dp), color = Brand.Card,
                                                 border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
                                                 Column(Modifier.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                                     Text(Units.num(r.weightKg), style = com.repwise.app.ui.theme.numberStyle(22), maxLines = 1)
@@ -430,7 +433,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                     items(st.sessions.sortedByDescending { it.at }.take(50), key = { "h${it.workoutId}" }) { d ->
                         val date = java.time.Instant.ofEpochMilli(d.at).atZone(java.time.ZoneId.systemDefault())
                         val loc = java.util.Locale.forLanguageTag(I18n.lang)
-                        Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(date.month.getDisplayName(java.time.format.TextStyle.SHORT, loc).uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
@@ -492,7 +495,7 @@ private fun AreaChart(values: List<Double>, modifier: Modifier = Modifier, ahead
 
 @Composable
 private fun StatTile(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.padding(12.dp)) {
             Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 1)
             Text(value, style = com.repwise.app.ui.theme.numberStyle(26), maxLines = 1)
@@ -503,7 +506,7 @@ private fun StatTile(label: String, value: String, sub: String, modifier: Modifi
 
 @Composable
 private fun PageCard(content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
     }
 }
@@ -515,7 +518,7 @@ private fun Caps(text: String) {
 
 @Composable
 private fun Tile(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = androidx.compose.foundation.BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand.Ink)

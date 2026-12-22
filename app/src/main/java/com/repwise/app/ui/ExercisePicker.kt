@@ -36,7 +36,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -363,10 +362,10 @@ private fun ExerciseCard(
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
                 Text(e.name + if (e.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                    Text(e.muscle.label, style = MaterialTheme.typography.labelMedium, color = tabColor(t), fontWeight = FontWeight.Bold)
-                    Text(" · $gear", style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1)
+                    Text(e.muscle.label, style = MaterialTheme.typography.labelMedium, color = tabColor(t), fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(" · $gear", style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (onDetails != null) Text(
-                        tr("Details"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, textDecoration = TextDecoration.Underline,
+                        tr("Details"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, textDecoration = TextDecoration.Underline, maxLines = 1, softWrap = false,
                         modifier = Modifier.padding(start = 6.dp).clickable(role = Role.Button, onClickLabel = tr("Details for {0}", e.name)) { onDetails() }.padding(vertical = 6.dp),
                     )
                 }

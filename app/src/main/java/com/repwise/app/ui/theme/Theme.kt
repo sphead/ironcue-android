@@ -1,5 +1,7 @@
 package com.repwise.app.ui.theme
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.Modifier
 import android.content.Context
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -74,6 +76,8 @@ enum class AccentColor(
     val main: Long, val softL: Long, val softD: Long, val borderL: Long, val borderD: Long,
     val inkL: Long, val inkD: Long, val linkL: Long, val linkD: Long, val focus: Long,
 ) {
+    /** The Ironcue red (approved Dec 21): what everyone gets unless they picked a colour. */
+    IRON("Iron red", 0xFFB82A43, 0xFFFFF1F3, 0xFF2C1A20, 0xFFEFB4C0, 0xFF7A2436, 0xFF8E1B31, 0xFFFFC2CB, 0xFFB3243E, 0xFFF0637A, 0xFFF0637A),
     BLUE("Blue", 0xFF2563EB, 0xFFEEF2FF, 0xFF1C2742, 0xFFC7D2FE, 0xFF2E3D66, 0xFF1E3A8A, 0xFFC3D4FF, 0xFF1D4ED8, 0xFF8AB4FF, 0xFF6EA8FF),
     TEAL("Teal", 0xFF0F766E, 0xFFF0FDFA, 0xFF132B2A, 0xFF99F6E4, 0xFF1F4A47, 0xFF134E4A, 0xFFA7F3E4, 0xFF0F766E, 0xFF5EEAD4, 0xFF2DD4BF),
     PURPLE("Purple", 0xFF7C3AED, 0xFFF5F3FF, 0xFF251C3D, 0xFFDDD6FE, 0xFF3E2E66, 0xFF4C1D95, 0xFFDDD6FE, 0xFF6D28D9, 0xFFC4B5FD, 0xFFA78BFA),
@@ -86,12 +90,12 @@ enum class AccentColor(
 
 object AccentPrefs {
     private const val KEY = "accent"
-    var current by mutableStateOf(AccentColor.BLUE)
+    var current by mutableStateOf(AccentColor.IRON)
         private set
 
     fun load(context: Context) {
         val name = context.getSharedPreferences("display", Context.MODE_PRIVATE).getString(KEY, null)
-        current = AccentColor.entries.firstOrNull { it.name == name } ?: AccentColor.BLUE
+        current = AccentColor.entries.firstOrNull { it.name == name } ?: AccentColor.IRON
     }
 
     fun set(context: Context, accent: AccentColor) {
@@ -123,17 +127,19 @@ object Brand {
     val BlueBorder get() = Color(if (d) a.borderD else a.borderL)
     val BlueInk get() = Color(if (d) a.inkD else a.inkL)
     val Link get() = Color(if (d) a.linkD else a.linkL)
-    val Page get() = if (d) Color(0xFF101216) else Color(0xFFF2F3F7)
-    val Card get() = if (d) Color(0xFF1A1D23) else Color(0xFFFFFFFF)
-    val Line get() = if (d) Color(0xFF2D3139) else Color(0xFFE9EBF0)
-    val Divider get() = if (d) Color(0xFF252830) else Color(0xFFEEF0F4)
-    val Ink get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111827)
-    val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF4B5563)
+    val Page get() = if (d) Color(0xFF111216) else Color(0xFFF4F2F5)
+    val Card get() = if (d) Color(0xFF1B1C21) else Color(0xFFFFFFFF)
+    val Line get() = if (d) Color(0xFF2B2C33) else Color(0xFFE4E1E7)
+    val Divider get() = if (d) Color(0xFF26272E) else Color(0xFFECE9EE)
+    val Ink get() = if (d) Color(0xFFF5F5F7) else Color(0xFF17181C)
+    val Muted get() = if (d) Color(0xFFA8A9B2) else Color(0xFF5B5D67)
     val Up get() = if (d) Color(0xFF4ADE80) else Color(0xFF15803D)
     val Down get() = if (d) Color(0xFFF87171) else Color(0xFFB91C1C)
     /** Below target / behind (orange), readable on both themes. */
     val Warn get() = if (d) Color(0xFFFB923C) else Color(0xFFC2410C)
     val PainBg get() = if (d) Color(0xFF3A1D1D) else Color(0xFFFEE2E2)
+    /** The soft red light at the top of the main screens. */
+    val Glow get() = if (d) Color(0xFFB02840).copy(alpha = 0.34f) else Color(0xFFC42A45).copy(alpha = 0.15f)
     val PainInk get() = if (d) Color(0xFFFCA5A5) else Color(0xFF7F1D1D)
 }
 
@@ -170,16 +176,20 @@ object WorkoutPrefs {
 object Focus {
     private val d get() = WorkoutPrefs.alwaysDark || ThemePrefs.isDark
     val isDark get() = d
-    val Bg get() = if (d) Color(0xFF0E0F11) else Color(0xFFF6F7F9)
-    val Card get() = if (d) Color(0xFF17191C) else Color(0xFFFFFFFF)
-    val Control get() = if (d) Color(0xFF24272C) else Color(0xFFEEF0F3)
-    val Track get() = if (d) Color(0xFF2A2D33) else Color(0xFFE2E5EA)
-    val Border get() = if (d) Color(0xFF33363D) else Color(0xFFD7DAE0)
+    val Bg get() = if (d) Color(0xFF111216) else Color(0xFFF6F5F7)
+    val Card get() = if (d) Color(0xFF1B1C21) else Color(0xFFFFFFFF)
+    val Control get() = if (d) Color(0xFF2B2C33) else Color(0xFFEEF0F3)
+    val Track get() = if (d) Color(0xFF2B2C33) else Color(0xFFE2E5EA)
+    val Border get() = if (d) Color(0xFF2E2F37) else Color(0xFFD7DAE0)
     val Text get() = if (d) Color(0xFFF2F3F5) else Color(0xFF111318)
     val Muted get() = if (d) Color(0xFFA3A7AF) else Color(0xFF5B616B)
     /** Dark: the accent's bright workout shade with dark text on it. Light: the main accent with white text. */
     val Accent get() = Color(if (d) AccentPrefs.current.focus else AccentPrefs.current.main)
     val OnAccent get() = if (d) Color(0xFF0E0F11) else Color(0xFFFFFFFF)
+    /** Buttons and progress: the accent itself with white text, in both looks. */
+    val Fill get() = Color(AccentPrefs.current.main)
+    val OnFill get() = Color.White
+    val Soft get() = Fill.copy(alpha = if (d) 0.28f else 0.12f)
     val Done get() = if (d) Color(0xFF4ADE80) else Color(0xFF16A34A)
     val Warn get() = if (d) Color(0xFFFDE68A) else Color(0xFFB45309)
 }
@@ -241,4 +251,15 @@ fun RepWiseTheme(content: @Composable () -> Unit) {
     // Planning screens follow the theme setting; the live workout uses its own dark focus palette (see Focus).
     val dark = ThemePrefs.isDark
     MaterialTheme(colorScheme = scheme(dark), typography = AppType, content = content)
+}
+
+/** The page with the soft light at the top (main tabs and first screens). It follows the chosen colour. */
+fun Modifier.brandPage(): Modifier = this.drawBehind {
+    drawRect(Brand.Page)
+    val glow = if (AccentPrefs.current == AccentColor.IRON) Brand.Glow else Brand.Blue.copy(alpha = if (ThemePrefs.isDark) 0.28f else 0.12f)
+    val r = size.width * 0.95f
+    drawRect(
+        androidx.compose.ui.graphics.Brush.radialGradient(listOf(glow, glow.copy(alpha = 0f)), center = androidx.compose.ui.geometry.Offset(size.width * 0.3f, 0f), radius = r),
+        size = androidx.compose.ui.geometry.Size(size.width, r),
+    )
 }

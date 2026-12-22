@@ -92,7 +92,7 @@ object CommunityCheck {
         val style = NotificationCompat.InboxStyle().also { st -> lines.take(5).forEach { st.addLine(it) } }
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF2563EB.toInt())
+            .setColor(0xFFB82A43.toInt())
             .setContentTitle(title)
             .setContentText(lines.first())
             .setStyle(if (lines.size > 1) style else NotificationCompat.BigTextStyle().bigText(lines.first()))

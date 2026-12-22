@@ -48,8 +48,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,7 +102,7 @@ private fun visibilityLabel(v: String) = when (v) { "all" -> tr("Friends"); "clo
 fun FriendsNowCard(vm: MainViewModel, onOpen: () -> Unit) {
     val fs by vm.friendsState.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshFriends() }
-    Surface(onClick = onOpen, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Friends training now"), style = MaterialTheme.typography.titleMedium)
             val now = fs.trainingNow
@@ -304,7 +302,7 @@ fun RequestsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
 /** A friendly empty screen: what this is for, and one thing to do next. */
 @Composable
 fun EmptyState(title: String, body: String, action: String? = null, secondary: String? = null, onSecondary: () -> Unit = {}, onAction: () -> Unit = {}) {
-    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
@@ -323,7 +321,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun PlainCard(content: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) { content() }
     }
 }
@@ -394,7 +392,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                     FriendRequestBanner(vm)
 
                     // ---- settings
-                    Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(tr("Show me training to"), style = MaterialTheme.typography.titleSmall)
                             VisibilitySwitch(fs.settings.visibility) { vm.setFriendVisibility(it) }
@@ -445,7 +443,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                                     ) {
                                         // Live dot: pulses next to friends training right now.
                                         Box {
-                                            PersonAvatar(f.name, 40)
+                                            PersonAvatar(f.name, 40, f.username)
                                             if (f.live != null) LiveDot(11.dp, Modifier.align(Alignment.BottomEnd))
                                         }
                                         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
@@ -530,7 +528,7 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val now = fs.trainingNow
             if (now.isEmpty()) {
-                Surface(shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.width(220.dp)) {
+                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.width(220.dp)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(tr("Nobody right now"), style = MaterialTheme.typography.titleSmall)
                         Text(tr("Friends show up here when they start a workout."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -541,11 +539,11 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
                 val live = f.live!!
                 Surface(
                     onClick = { joining = live.session },
-                    shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+                    shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                     modifier = Modifier.width(150.dp),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PersonAvatar(f.name, 36)
+                        PersonAvatar(f.name, 36, f.username)
                         Text(f.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val st = fs.asked[live.session.id] ?: live.status
                         Text(
@@ -557,8 +555,8 @@ fun TrainingNowStrip(vm: MainViewModel, onAdd: () -> Unit, onGoToWorkout: () -> 
             }
             Surface(onClick = onAdd, shape = RoundedCornerShape(16.dp), color = Brand.Page, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.width(84.dp).heightIn(min = 96.dp)) {
                 Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Add, contentDescription = null, tint = Brand.Blue, modifier = Modifier.size(28.dp))
-                    Text(tr("Add"), style = MaterialTheme.typography.labelLarge, color = Brand.Blue)
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = Brand.Link, modifier = Modifier.size(28.dp))
+                    Text(tr("Add"), style = MaterialTheme.typography.labelLarge, color = Brand.Link)
                 }
             }
         }
@@ -640,7 +638,7 @@ fun JoinFriendScreen(vm: MainViewModel, session: IroncueApi.LiveSession, workout
                         val selected = chosen == p
                         Surface(
                             onClick = { pick = p }, enabled = p != "routine" || routines.isNotEmpty(),
-                            shape = RoundedCornerShape(18.dp), color = Brand.Card,
+                            shape = RoundedCornerShape(20.dp), color = Brand.Card,
                             border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line),
                             modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
                         ) {
@@ -749,7 +747,7 @@ fun TrainTogetherScreen(vm: MainViewModel, preselect: Set<String> = emptySet(), 
                             Triple("empty", tr("Empty workout"), tr("Add exercises as you go")),
                         ).forEach { (k, t, sub) ->
                             val selected = pick == k
-                            Surface(onClick = { pick = k }, enabled = k != "routine" || routines.isNotEmpty(), shape = RoundedCornerShape(18.dp), color = Brand.Card,
+                            Surface(onClick = { pick = k }, enabled = k != "routine" || routines.isNotEmpty(), shape = RoundedCornerShape(20.dp), color = Brand.Card,
                                 border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth().semantics { this.selected = selected }) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -779,7 +777,7 @@ fun TrainTogetherScreen(vm: MainViewModel, preselect: Set<String> = emptySet(), 
                             },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            PersonAvatar(f.name, 40)
+                            PersonAvatar(f.name, 40, f.username)
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(f.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(sub, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)

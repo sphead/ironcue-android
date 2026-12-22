@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Splash: plain Midnight, held until the profile has loaded
+        // Splash: plain near-black, held until the profile has loaded
         // so the app opens straight onto the right screen (no flicker).
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -43,8 +43,8 @@ class MainActivity : ComponentActivity() {
         }
         vm.onLanguageMaybeChanged()
         splash.setKeepOnScreenCondition { vm.profile.value is ProfileLoad.Loading }
-        // The system splash is plain Midnight; the animated splash (SplashOverlay) takes over at once.
-        splash.setOnExitAnimationListener { provider -> provider.remove() }
+        // The system splash is plain near-black; the animated splash (SplashOverlay) takes over at once.
+        splash.setOnExitAnimationListener { provider -> provider.remove(); enableEdgeToEdge() }
         com.repwise.app.ui.theme.ThemePrefs.load(this)
         com.repwise.app.ui.theme.AccentPrefs.load(this)
         com.repwise.app.ui.theme.WorkoutPrefs.load(this)

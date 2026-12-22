@@ -73,7 +73,7 @@ object WorkoutNotification {
         }
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFF2563EB.toInt())
+            .setColor(0xFFB82A43.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setSubText(n.workout)

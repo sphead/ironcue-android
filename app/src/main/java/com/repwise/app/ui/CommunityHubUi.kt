@@ -27,7 +27,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -97,7 +96,7 @@ fun CommunityTop(
             FirstStep(3, tr("Start a crew"), tr("A few friends, one weekly goal"), tr("Start"), primary = false, onCrew)
         } else {
             if (now.isNotEmpty()) TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout)
-            if (crew != null) CrewHomeRow(vm, onCrew)
+            if (crew != null) CrewCard(vm, onCrew) { together = true }
             else HubCard(onClick = onCrew) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -119,7 +118,7 @@ fun CommunityTop(
 
 @Composable
 private fun HubChip(emoji: String, title: String, badge: String?, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 44.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 44.dp)) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             Text(emoji, modifier = Modifier.clearAndSetSemantics {})
             Text(title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
@@ -152,7 +151,7 @@ fun CompeteScreen(vm: MainViewModel, onUser: (String) -> Unit, onMonthly: () -> 
         if (!duels?.list.isNullOrEmpty()) item(key = "duels") { DuelsCard(vm, onUser) }
         item(key = "own") { OwnChallengesBlock(vm, canCreate = false, showEmpty = false) }
         item(key = "make") {
-            Surface(onClick = { making = true }, enabled = me?.public == true, shape = RoundedCornerShape(16.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
+            Surface(onClick = { making = true }, enabled = me?.public == true, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                 Box(contentAlignment = Alignment.Center) { Text("+ " + tr("Challenge someone"), color = if (me?.public == true) Brand.Blue else Brand.Muted, fontWeight = FontWeight.Bold) }
             }
@@ -193,7 +192,7 @@ fun ChallengeMakerDialog(vm: MainViewModel, onDismiss: () -> Unit) {
     val maxTarget = (if (metric == "sets") 90 else 3) * days
     val withName = if (group) tr("a group") else who?.second ?: ""
     @Composable fun choice(emoji: String?, avatar: String?, t: String, sub: String, selected: Boolean, onClick: () -> Unit) {
-        Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = Brand.Card,
+        Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card,
             border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Brand.Blue else Brand.Line), modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (avatar != null) PersonAvatar(avatar, 40) else if (emoji != null) Text(emoji, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.width(40.dp).clearAndSetSemantics {})
@@ -280,8 +279,8 @@ fun ChallengeMakerDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 @Composable
 private fun HubCard(onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val inner = @Composable { Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
-    if (onClick != null) Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) { inner() }
-    else Surface(shape = RoundedCornerShape(18.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) { inner() }
+    if (onClick != null) Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) { inner() }
+    else Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) { inner() }
 }
 
 @Composable
@@ -330,10 +329,40 @@ private fun FirstStep(n: Int, title: String, sub: String, button: String, primar
 
 @Composable
 private fun MoreButton(title: String, sub: String, modifier: Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 64.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 64.dp)) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(sub, style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 2)
+        }
+    }
+}
+
+/** Your crew, big: the shared bar, everyone's workouts this week, and Train together. */
+@Composable
+private fun CrewCard(vm: MainViewModel, onOpen: () -> Unit, onTogether: () -> Unit) {
+    val ps by vm.partnerState.collectAsStateWithLifecycle()
+    val crew = ps.crew ?: return
+    val p = remember(ps.feed, crew) {
+        com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
+    }
+    Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("YOUR CREW"), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            }
+            BarbellPicture("crew", Modifier.fillMaxWidth().height(150.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                crew.members.sortedByDescending { p.perMember[it.id] ?: 0 }.take(4).forEach { m ->
+                    val n = p.perMember[m.id] ?: 0
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
+                        PersonAvatar(m.name, 48)
+                        Text(if (m.id == ps.myId) tr("You") else m.name.substringBefore(' '), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (n == 1) tr("1 workout") else tr("{0} workouts", n), style = MaterialTheme.typography.bodySmall, color = if (n > 0) Brand.Up else Brand.Muted, maxLines = 1)
+                    }
+                }
+            }
+            Button(onClick = onTogether, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(tr("Train together"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold) }
         }
     }
 }

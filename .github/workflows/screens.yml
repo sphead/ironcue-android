@@ -40,7 +40,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq imagemagick >/dev/null
           mkdir -p /tmp/out && for f in screens/*.png; do convert "$f" -resize 360x -quality 80 "/tmp/out/$(basename "${f%.png}").jpg" || true; done
-          cp screens/api.log /tmp/out/ || true
+          cp screens/*.log /tmp/out/ || true
           cd /tmp/out && git init -q -b ci-screens-${{ matrix.theme }} && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Screens of ${GITHUB_SHA::7} (test data)"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screens-${{ matrix.theme }}

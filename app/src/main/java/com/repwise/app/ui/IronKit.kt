@@ -369,7 +369,7 @@ fun LevelPour(level: Int, part: Float, modifier: Modifier = Modifier, size: Dp =
 @Composable
 fun BoxScope.HeatFill(part: Float) {
     val h by animateFloatAsState(part.coerceIn(0f, 1f), if (ironStill()) tween(0) else tween(1000), label = "heat")
-    val b = Brush.verticalGradient(0f to Color(0x00E0662B), .1f to Color(0xFFD9552C), .45f to Color(0xFFB92D3A), 1f to Color(0xFF8C1F30))
+    val b = Brush.verticalGradient(0f to Color(0x00E0662B), .3f to Color(0xF0D9552C), .55f to Color(0xFFB92D3A), 1f to Color(0xFF8C1F30))
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(h).background(b))
 }
 
@@ -494,11 +494,11 @@ private object BannerTail : Shape {
 /** Records as banners hanging from the roof. */
 @Composable
 fun RecordBanners(banners: List<BannerInfo>) = Column {
-    Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color(0xFF3B3C45)))
+    Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(if (ThemePrefs.isDark) Color(0xFF6A6C78) else Color(0xFF3B3C45)))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         banners.take(3).forEachIndexed { i, b ->
             Column(
-                Modifier.weight(1f).clip(BannerTail).background(Brush.verticalGradient(if (i == 1) listOf(Color(0xFF2B2C33), Color(0xFF17181C)) else listOf(Color(0xFFAA3847), Color(0xFF8C2435))))
+                Modifier.weight(1f).clip(BannerTail).background(Brush.verticalGradient(if (i == 1) (if (ThemePrefs.isDark) listOf(Color(0xFF565864), Color(0xFF3A3B44)) else listOf(Color(0xFF2B2C33), Color(0xFF17181C))) else listOf(Color(0xFFAA3847), Color(0xFF8C2435))))
                     .padding(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 52.dp).semantics(mergeDescendants = true) { },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

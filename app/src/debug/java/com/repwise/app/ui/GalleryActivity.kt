@@ -61,7 +61,7 @@ class GalleryActivity : ComponentActivity() {
         setContent {
             RepWiseTheme {
                 var ready by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) { prepare(page); ready = true }
+                LaunchedEffect(Unit) { val t0 = System.nanoTime(); prepare(page); val t1 = System.nanoTime(); ready = true; repeat(3) { androidx.compose.runtime.withFrameNanos { } }; android.util.Log.i("Gallery", "shown $page prepared ${(t1 - t0) / 1_000_000} ms, drawn ${(System.nanoTime() - t1) / 1_000_000} ms") }
                 Page { Box(Modifier.fillMaxSize().systemBarsPadding()) { if (ready) Gallery(vm, page) } }
             }
         }

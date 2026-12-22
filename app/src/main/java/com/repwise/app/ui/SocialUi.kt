@@ -1375,7 +1375,7 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             LifterCard(p, programName(p.programId))
-                            if (!p.official) Small(tr("Rings: one for each week. Thick means a lot of training; thin and grey is a week off."))
+                            if (!p.official) Small(if (p.mine && p.weeks.all { it == 0 }) tr("Your first ring starts this week. The more you train, the thicker it gets.") else tr("Rings: one for each week. Thick means a lot of training; thin and grey is a week off."))
                             Row(Modifier.fillMaxWidth()) {
                                 listOfNotNull(
                                     p.streak?.takeIf { it > 0 }?.let { tr("{0} wk", it) to tr("Streak") },

@@ -4396,5 +4396,6 @@
  "{0} workouts, from {1} to {2}": "{0} séances, de {1} à {2}",
  "{0}% less than last time": "{0} % de moins que la dernière fois",
  "{0}% more than last time": "{0} % de plus que la dernière fois",
- "{0}: {1} a month ago, {2} today, goal {3}": "{0} : {1} il y a un mois, {2} aujourd'hui, objectif {3}"
+ "{0}: {1} a month ago, {2} today, goal {3}": "{0} : {1} il y a un mois, {2} aujourd'hui, objectif {3}",
+ "Your first ring starts this week. The more you train, the thicker it gets.": "Ton premier anneau commence cette semaine. Plus tu t'entraînes, plus il est épais."
 }

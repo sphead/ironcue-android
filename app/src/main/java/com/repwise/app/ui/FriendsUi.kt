@@ -127,7 +127,7 @@ fun FriendRequestBanner(vm: MainViewModel, dark: Boolean = false) {
         fs.bannerRequests.forEach { r ->
             Surface(
                 onClick = { vm.showRequests(true) },
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = if (dark) Focus.Card else Brand.BlueSoft,
                 border = BorderStroke(1.dp, if (dark) Focus.Border else Brand.BlueBorder),
             ) {
@@ -213,7 +213,8 @@ fun NoMenu(name: String, dark: Boolean = false, onNo: (never: Boolean) -> Unit) 
 fun LivePromptBanner(vm: MainViewModel) {
     val p by vm.livePrompt.collectAsStateWithLifecycle()
     val text = p ?: return
-    Surface(shape = RoundedCornerShape(14.dp), color = Focus.Control) {
+    LaunchedEffect(text) { delay(4_000); if (vm.livePrompt.value == text) vm.dismissLivePrompt() }   // stays 4 seconds, like the other banners
+    Surface(shape = RoundedCornerShape(20.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Border)) {
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, color = Focus.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = { vm.dismissLivePrompt() }) { Text(tr("OK"), color = Focus.Text) }

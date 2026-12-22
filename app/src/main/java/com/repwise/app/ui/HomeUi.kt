@@ -153,7 +153,8 @@ fun HomeScreen(
         }
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // This week as a barbell: a plate for each workout. Edge to edge, like the design.
-            weekGoal?.let { g -> item(key = "barbell") { BarbellWeek(g.workouts, g.target) } }
+            // Its place is kept while it loads: added later, the list would stay on the next card and hide it above the top.
+            item(key = "barbell") { weekGoal?.let { g -> BarbellWeek(g.workouts, g.target) } ?: Box(Modifier.fillMaxWidth().aspectRatio(2.05f)) }
             item(key = "paused") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ProRenewalCard(vm)

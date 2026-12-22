@@ -841,7 +841,7 @@ internal fun ReactionRow(p: IroncueApi.Post, vm: MainViewModel, doubleTaps: Int,
                 Icon(if (saved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, if (saved) tr("Saved") else tr("Save post"), tint = if (saved) Brand.Blue else Brand.Muted)
             }
         }
-        if (p.canComment || p.comments > 0) TextButton(onClick = onComments) { Text(when (p.comments) { 0 -> tr("Comment"); 1 -> tr("View 1 comment"); else -> tr("View all {0} comments", p.comments) }) }
+        if (p.canComment || p.comments > 0) TextButton(onClick = onComments, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(when (p.comments) { 0 -> tr("Comment"); 1 -> tr("View 1 comment"); else -> tr("View all {0} comments", p.comments) }, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
     }
 }
 

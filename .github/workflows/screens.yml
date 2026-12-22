@@ -31,7 +31,7 @@ jobs:
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -Vulkan -memory 4096
           disable-animations: false
-          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && bash shared/ci/gallery.sh
+          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && PAGES="${{ vars.PAGES }}" bash shared/ci/gallery.sh
       - name: Save the pictures on a ci-screens branch
         if: always()
         run: |

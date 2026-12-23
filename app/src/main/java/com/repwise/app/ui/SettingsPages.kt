@@ -396,7 +396,7 @@ fun TrainingSettingsScreen(p: ProfileEntity, program: com.repwise.app.engine.Tra
         error?.let { NoteCard(Icons.Filled.WarningAmber, it) }
         // Your week with these answers: the program you follow, or the split the coach would use.
         val q = program?.takeIf { days in it.dayOptions }
-        val split = if (days <= 3) tr("Full-body sessions") to List(3) { tr("Full body").take(1) } else if (days == 4) tr("Upper / lower split") to listOf("Upper", "Lower", "Upper", "Lower").map { tr(it).take(1) } else tr("Push / pull / legs split") to listOf("Push", "Pull", "Legs", "Push", "Pull", "Legs").map { tr(it).take(1) }
+        val split = if (days <= 3) tr("Full-body sessions") to List(3) { tr("Full body").take(1) } else if (days == 4) tr("Upper / lower split") to listOf("Upper", "Lower", "Upper", "Lower").map { tr(it).removePrefix("Tren ").take(1).uppercase() } else tr("Push / pull / legs split") to listOf("Push", "Pull", "Legs", "Push", "Pull", "Legs").map { tr(it).take(1) }
         TicketCard(q?.name ?: split.first, tr("Your week with these answers"), if (q != null) ProgramTicket.week(q, days) else ProgramTicket.spread(split.second, days), com.repwise.app.engine.IronPiece.of(q?.id), on = true)
         Label(tr("Main goal"))
         Segments(listOf(Goal.STRENGTH to tr("Stronger"), Goal.HYPERTROPHY to tr("Muscle"), Goal.ENDURANCE to tr("Fit")), goal) { goal = it }

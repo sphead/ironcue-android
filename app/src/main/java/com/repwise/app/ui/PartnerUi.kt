@@ -662,7 +662,7 @@ private fun CrewTitleRow(crew: IroncueApi.Crew, myId: String?, onManage: () -> U
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(if (others.size == 1) tr("You and {0}", others[0]) else tr("Your crew"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(tr("Crew of {0} · since {1}", crew.members.size, DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).format(Instant.ofEpochMilli(crew.createdAt).atZone(ZoneId.systemDefault()))),
+            Text(tr("Crew of {0} · since {1}", crew.members.size, DateTimeFormatter.ofPattern(dayPattern(), Locale(com.repwise.app.engine.I18n.lang)).format(Instant.ofEpochMilli(crew.createdAt).atZone(ZoneId.systemDefault()))),
                 color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         }
         Surface(onClick = onManage, shape = CircleShape, color = Brand.Card, modifier = Modifier.size(44.dp)) {
@@ -757,7 +757,7 @@ private fun HeroChip(value: String, label: String, modifier: Modifier, flame: In
                 if (flame != null) StreakFlame(flame)
                 Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
-            Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk, maxLines = 2)
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.BlueInk, maxLines = 3)
         }
     }
 }

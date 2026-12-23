@@ -3387,7 +3387,7 @@
  "Yes": "Oui",
  "Yes, at least one": "Oui, au moins un",
  "Yes, share": "Oui, partager",
- "You": "Vous",
+ "You": "Toi",
  "You already have a duel with this person.": "Tu as déjà un duel avec cette personne.",
  "You already have an exercise called \"{0}\".": "Tu as déjà un exercice appelé « {0} ».",
  "You already used an invite code.": "Tu as déjà utilisé un code d'invitation.",
@@ -4397,5 +4397,6 @@
  "{0}% less than last time": "{0} % de moins que la dernière fois",
  "{0}% more than last time": "{0} % de plus que la dernière fois",
  "{0}: {1} a month ago, {2} today, goal {3}": "{0} : {1} il y a un mois, {2} aujourd'hui, objectif {3}",
- "Your first ring starts this week. The more you train, the thicker it gets.": "Ton premier anneau commence cette semaine. Plus tu t'entraînes, plus il est épais."
+ "Your first ring starts this week. The more you train, the thicker it gets.": "Ton premier anneau commence cette semaine. Plus tu t'entraînes, plus il est épais.",
+ "No reminders": "Aucun rappel"
 }

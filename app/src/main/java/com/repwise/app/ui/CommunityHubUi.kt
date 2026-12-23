@@ -96,7 +96,7 @@ internal fun MonthChallenges(vm: MainViewModel) {
             JarView(n, c.target)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(tr("{0} challenge", month), style = MaterialTheme.typography.titleSmall)
+                    Text(tr("{0} challenge", if (com.repwise.app.engine.I18n.lang == "en") month else month.lowercase()), style = MaterialTheme.typography.titleSmall)
                     Small((if (c.joined) tr("{0} of {1} workouts", n, c.target) else challengeTitle(c.kind, c.target)) + " · " + tr("{0} days left", left(c.endsAt)))
                 }
                 if (!c.joined) Button(onClick = { vm.joinChallenge(c.id, true) }) { Text(tr("Join")) }

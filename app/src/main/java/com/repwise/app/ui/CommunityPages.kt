@@ -134,7 +134,7 @@ private fun MonthCard(vm: MainViewModel, onOpen: () -> Unit) {
         Row(Modifier.clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             IconTile(Icons.Filled.EmojiEvents)
             Column(Modifier.weight(1f)) {
-                Text(tr("{0} challenge", month), style = MaterialTheme.typography.titleSmall)
+                Text(tr("{0} challenge", if (com.repwise.app.engine.I18n.lang == "en") month else month.lowercase()), style = MaterialTheme.typography.titleSmall)
                 Small(if (c.joined) tr("You're in") else tr("You can join on your own"))
             }
             if (c.joined) RowArrow() else Button(onClick = onOpen) { Text(tr("Join")) }

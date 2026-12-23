@@ -833,7 +833,7 @@ fun ShareWeekScreen(vm: MainViewModel, onBack: () -> Unit) {
     val names = exercises.associate { it.id to it.name }
     val lifts = sets.filter { it.startedAt >= monday && it.weightKg > 0 }.groupBy { it.exerciseId }.mapNotNull { (_, v) -> v.maxByOrNull { it.weightKg } }.sortedByDescending { it.weightKg }.take(3)
         .map { "${names[it.exerciseId] ?: ""} · ${Units.w(it.weightKg)} × ${it.reps}" }
-    val date = DateTimeFormatter.ofPattern("MMM d", loc()).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(monday))
+    val date = DateTimeFormatter.ofPattern(dayPattern(), loc()).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(monday))
     Screen(tr("Share your week"), onBack) {
         Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF16090D), contentColor = Color.White, border = BorderStroke(1.dp, Color(0xFF6A2636)), modifier = Modifier.fillMaxWidth().height(500.dp)) {
             Box(Modifier.background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3A101B), Color(0xFF16090D))))) {

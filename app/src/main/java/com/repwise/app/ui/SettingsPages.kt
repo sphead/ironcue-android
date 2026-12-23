@@ -164,7 +164,7 @@ private fun QuickPanel(vm: MainViewModel, profile: ProfileEntity?, social: Ironc
         tile(Icons.Filled.FitnessCenter, tr("Weight"), Modifier.weight(1f)) { Segments(listOf(true to "lb", false to "kg"), useLbs) { if (it != useLbs) vm.toggleUnits() } }
         tile(Icons.Filled.Notifications, tr("Reminders"), Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Small(if (n.reminders) java.time.LocalTime.of(n.hour.coerceIn(0, 23), n.minute.coerceIn(0, 59)).format(DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withLocale(loc())) else tr("Off"), Modifier.weight(1f))
+                Small(if (n.reminders) java.time.LocalTime.of(n.hour.coerceIn(0, 23), n.minute.coerceIn(0, 59)).format(DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT).withLocale(loc())) else tr("No reminders"), Modifier.weight(1f))
                 Switch(n.reminders, { if (it) ask() else remind(false) }, Modifier.semantics { contentDescription = tr("Reminders") })
             }
         }
@@ -396,14 +396,14 @@ fun TrainingSettingsScreen(p: ProfileEntity, program: com.repwise.app.engine.Tra
         error?.let { NoteCard(Icons.Filled.WarningAmber, it) }
         // Your week with these answers: the program you follow, or the split the coach would use.
         val q = program?.takeIf { days in it.dayOptions }
-        val split = if (days <= 3) tr("Full-body sessions") to listOf("F", "F", "F") else if (days == 4) tr("Upper / lower split") to listOf("U", "L", "U", "L") else tr("Push / pull / legs split") to listOf("P", "P", "L", "P", "P", "L")
+        val split = if (days <= 3) tr("Full-body sessions") to List(3) { tr("Full body").take(1) } else if (days == 4) tr("Upper / lower split") to listOf("Upper", "Lower", "Upper", "Lower").map { tr(it).take(1) } else tr("Push / pull / legs split") to listOf("Push", "Pull", "Legs", "Push", "Pull", "Legs").map { tr(it).take(1) }
         TicketCard(q?.name ?: split.first, tr("Your week with these answers"), if (q != null) ProgramTicket.week(q, days) else ProgramTicket.spread(split.second, days), com.repwise.app.engine.IronPiece.of(q?.id), on = true)
         Label(tr("Main goal"))
         Segments(listOf(Goal.STRENGTH to tr("Stronger"), Goal.HYPERTROPHY to tr("Muscle"), Goal.ENDURANCE to tr("Fit")), goal) { goal = it }
         Label(tr("Days a week"))
         Segments((2..6).map { it to "$it" }, days) { days = it }
         Label(tr("Where you train"))
-        listOf(Triple(Equipment.FULL_GYM, Icons.Filled.FitnessCenter, tr("Gym") to tr("Full equipment")), Triple(Equipment.DUMBBELLS, Icons.Filled.Home, tr("Home") to tr("Dumbbells")), Triple(Equipment.BODYWEIGHT, Icons.Filled.AccessibilityNew, tr("No gear") to tr("Bodyweight")))
+        listOf(Triple(Equipment.FULL_GYM, Icons.Filled.FitnessCenter, tr("Gym") to tr("Full equipment")), Triple(Equipment.DUMBBELLS, Icons.Filled.Home, tr("At home") to tr("Dumbbells")), Triple(Equipment.BODYWEIGHT, Icons.Filled.AccessibilityNew, tr("No gear") to tr("Bodyweight")))
             .forEach { (e, i, t) -> Rows({ CardRow(i, t.first, t.second, { equipment = e }) { Tick(equipment == e) } }, hot = equipment == e) }
         Label(tr("Experience"))
         Segments(listOf(Experience.BEGINNER to tr("New"), Experience.INTERMEDIATE to tr("Some"), Experience.ADVANCED to tr("Experienced")), experience) { experience = it }

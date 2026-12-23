@@ -60,7 +60,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
     }
 }
 
-private val shortDate = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).withZone(ZoneId.systemDefault())
+private val shortDate get() = DateTimeFormatter.ofPattern(dayPattern(), Locale(com.repwise.app.engine.I18n.lang)).withZone(ZoneId.systemDefault())
 
 internal fun pctChange(now: Double, before: Double): String {
     if (before <= 0) return ""

@@ -250,7 +250,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             if (section != Section.HUB) {
                 IconButton(onClick = { section = Section.HUB }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = tr("Back")) }
             }
-            Text(tr(section.labelEn), style = if (section == Section.HUB) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            OneLine(tr(section.labelEn), if (section == Section.HUB) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge, Brand.Ink, Modifier.weight(1f))
             if (account != null) {
                 IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
                 IconButton(onClick = { showSaved = true }) { Icon(Icons.Filled.BookmarkBorder, tr("Saved")) }

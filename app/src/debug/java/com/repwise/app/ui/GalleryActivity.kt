@@ -55,6 +55,7 @@ class GalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (!IroncueApi.TEST) { finish(); return }   // never against the real server
         com.repwise.app.ui.theme.ThemePrefs.systemDark = intent.getStringExtra("theme") != "light"
+        com.repwise.app.engine.I18n.setLanguage(resources.configuration.locales[0].language)
         com.repwise.app.engine.Plates.setup = PlatePrefs.load(this)
         enableEdgeToEdge()
         val page = intent.getStringExtra("page") ?: "home"

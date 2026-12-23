@@ -139,9 +139,6 @@ object ShareCards {
     /** Your lifter card, to share. */
     fun lifter(context: Context, name: String, username: String, level: Int, program: String?, lifts: List<Pair<String, String>>): Bitmap {
         val k = begin(context, 0xFF5A1626.toInt(), 0xFF16090D.toInt())
-        BarbellArt.load(context, "face")?.asAndroidBitmap()?.let { m ->
-            k.canvas.drawBitmap(m, null, RectF(300f, 300f, 300f + 1180f, 300f + 1180f * m.height / m.width), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 150 })
-        }
         centered(k, tr("Level {0}", level), 560f, 64f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, name, 740f, 130f, k.heavy)
         centered(k, "@$username" + (program?.let { " · $it" } ?: ""), 830f, 46f, k.regular, 0xFFFFECEF.toInt())
@@ -153,7 +150,6 @@ object ShareCards {
 
     fun record(context: Context, r: BestLift): Bitmap {
         val k = begin(context, 0xFF5A1626.toInt(), 0xFF16090D.toInt())
-        BarbellArt.load(context, "face")?.asAndroidBitmap()?.let { m -> k.canvas.drawBitmap(m, null, RectF(-60f, 190f, 1140f, 190f + 1200f * m.height / m.width), Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 110 }) }
         centered(k, tr("PERSONAL RECORD"), 520f, 46f, k.heavy, 0xFFFFD5DB.toInt())
         centered(k, r.name, 650f, 96f, k.heavy)
         val main = if (r.bodyweightOnly) tr("{0} reps", r.reps) else "${Units.num(r.weightKg)} ${Units.label} × ${r.reps}"

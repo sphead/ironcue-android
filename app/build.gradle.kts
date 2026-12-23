@@ -53,11 +53,14 @@ android {
         debug {
             // Testing tools (sample workouts, Pro test switch) only exist in debug builds.
             buildConfigField("boolean", "TEST_TOOLS", "true")
+            // Picture tour on the CI emulator only: a pretend server with sample people. Empty everywhere else.
+            buildConfigField("String", "TEST_API", "\"${(System.getenv("IRONCUE_TEST_API") ?: "").replace("\"", "")}\"")
         }
         release {
             isMinifyEnabled = false
             // Never in release builds, so a store upload can't ship the Pro test switch by mistake.
             buildConfigField("boolean", "TEST_TOOLS", "false")
+            buildConfigField("String", "TEST_API", "\"\"")
             signingConfig = when {
                 uploadKeystore != null -> signingConfigs.getByName("upload")
                 storeBuild -> throw GradleException("Store build needs the upload key: set IRONCUE_UPLOAD_KEYSTORE and its passwords.")

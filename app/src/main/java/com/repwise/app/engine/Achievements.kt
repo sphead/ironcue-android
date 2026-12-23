@@ -9,7 +9,7 @@ import kotlin.math.max
 // Same rules as iOS Achievements.swift.
 // ============================================================================
 
-enum class BadgeKind { WORKOUTS, STREAK, VOLUME, RECORDS, PLATE_CLUB, EXPLORER, LEG_DAYS, CHIN_UP, COMEBACK, YEAR }
+enum class BadgeKind { WORKOUTS, STREAK, VOLUME, RECORDS, PLATE_CLUB, EXPLORER, LEG_DAYS, CHIN_UP, COMEBACK, YEAR, WARMED_UP, BALANCED, EASY_WEEK, GYM_PARTNER, CREW_GOAL, GOOD_SPORT, FINISHER }
 
 /** One badge. [threshold] is workouts, streak weeks, kg lifted, PR count, or plates per side. */
 data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
@@ -20,7 +20,9 @@ data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
         BadgeKind.WORKOUTS, BadgeKind.RECORDS -> "$threshold"
         BadgeKind.STREAK -> tr("{0} wk", threshold)
         BadgeKind.VOLUME -> if (lbs) "${Math.round(threshold * Units.LB_PER_KG / 1000.0)}k" else "${threshold / 1000}t"
-        BadgeKind.PLATE_CLUB, BadgeKind.EXPLORER, BadgeKind.LEG_DAYS, BadgeKind.CHIN_UP -> "$threshold"
+        BadgeKind.PLATE_CLUB, BadgeKind.EXPLORER, BadgeKind.LEG_DAYS, BadgeKind.CHIN_UP, BadgeKind.WARMED_UP, BadgeKind.EASY_WEEK, BadgeKind.GYM_PARTNER, BadgeKind.GOOD_SPORT, BadgeKind.FINISHER -> "$threshold"
+        BadgeKind.BALANCED -> tr("{0} d", 30)
+        BadgeKind.CREW_GOAL -> tr("{0} wk", threshold)
         BadgeKind.COMEBACK -> tr("{0} wk", threshold / 7)
         BadgeKind.YEAR -> tr("1 yr")
     }
@@ -37,6 +39,13 @@ data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
         BadgeKind.CHIN_UP -> tr("First chin-up")
         BadgeKind.COMEBACK -> tr("Comeback")
         BadgeKind.YEAR -> tr("One year")
+        BadgeKind.WARMED_UP -> tr("Warmed up")
+        BadgeKind.BALANCED -> tr("Balanced")
+        BadgeKind.EASY_WEEK -> tr("Easy week")
+        BadgeKind.GYM_PARTNER -> tr("Gym partner")
+        BadgeKind.CREW_GOAL -> tr("Crew goal")
+        BadgeKind.GOOD_SPORT -> tr("Good sport")
+        BadgeKind.FINISHER -> tr("Finisher")
     }
 
     fun description(lbs: Boolean = Units.lbs): String = when (kind) {
@@ -51,6 +60,13 @@ data class BadgeDef(val kind: BadgeKind, val threshold: Long, val tier: Int) {
         BadgeKind.CHIN_UP -> tr("You logged your first chin-up.")
         BadgeKind.COMEBACK -> tr("You came back after {0} weeks off.", threshold / 7)
         BadgeKind.YEAR -> tr("You've trained with Ironcue for a year.")
+        BadgeKind.WARMED_UP -> tr("You did your warm-up sets in {0} workouts.", threshold)
+        BadgeKind.BALANCED -> tr("No muscle group fell behind for 30 days.")
+        BadgeKind.EASY_WEEK -> tr("You finished a lighter week. Recovery is part of the plan.")
+        BadgeKind.GYM_PARTNER -> tr("You trained live with someone {0} times.", threshold)
+        BadgeKind.CREW_GOAL -> tr("Your crew hit its weekly goal {0} weeks in a row.", threshold)
+        BadgeKind.GOOD_SPORT -> tr("You finished {0} duels, win or lose.", threshold)
+        BadgeKind.FINISHER -> tr("You finished a whole program.")
     }
 }
 
@@ -77,6 +93,13 @@ object Achievements {
         add(BadgeDef(BadgeKind.CHIN_UP, 1, 2))
         add(BadgeDef(BadgeKind.COMEBACK, 14, 0))
         add(BadgeDef(BadgeKind.YEAR, 365, 4))
+        add(BadgeDef(BadgeKind.WARMED_UP, 10, 1))
+        add(BadgeDef(BadgeKind.BALANCED, 1, 2))
+        add(BadgeDef(BadgeKind.EASY_WEEK, 1, 0))
+        add(BadgeDef(BadgeKind.GYM_PARTNER, 10, 2))
+        add(BadgeDef(BadgeKind.CREW_GOAL, 4, 3))
+        add(BadgeDef(BadgeKind.GOOD_SPORT, 5, 2))
+        add(BadgeDef(BadgeKind.FINISHER, 1, 4))
     }
 
     /** Bar + n big plates per side: 20 kg bar with 20 kg plates, or 45 lb bar with 45 lb plates. */
@@ -92,6 +115,7 @@ object Achievements {
         infos: Map<Long, ExerciseInfo>,
         weeklyGoal: Int,
         lbs: Boolean = Units.lbs,
+        facts: BadgeFacts = BadgeFacts(),
         offsetMs: (Long) -> Long = { java.util.TimeZone.getDefault().getOffset(it).toLong() },
     ): Trophies {
         val goal = max(1, weeklyGoal)
@@ -112,6 +136,7 @@ object Achievements {
         var legDays = 0L
         var lastAt: Long? = null
         val firstAt = workouts.firstOrNull()?.first ?: 0L
+        var groupsOk = 0
 
         fun award(kind: BadgeKind, value: Double, at: Long) {
             all.filter { it.kind == kind && it.id !in earned }.forEach { d ->
@@ -150,7 +175,9 @@ object Achievements {
             award(BadgeKind.YEAR, ((at - firstAt) / DAY_MS).toDouble(), at)
             lastAt = at
             before += w
+            if ("balanced-1" !in earned) { groupsOk = balancedGroups(before, infos, goal, at); award(BadgeKind.BALANCED, if (groupsOk == Radar.axes.size) 1.0 else 0.0, at) }
         }
+        BadgeFacts.KINDS.forEach { k -> award(k, facts.count(k).toDouble(), facts.reachedAt[k] ?: lastAt ?: 0L) }
 
         val next = BadgeKind.entries.mapNotNull { kind ->
             val d = all.firstOrNull { it.kind == kind && it.id !in earned } ?: return@mapNotNull null
@@ -162,11 +189,26 @@ object Achievements {
                 BadgeKind.PLATE_CLUB -> BadgeProgress(d, heaviestBarbell, plateClubKg(d.threshold.toInt(), lbs))
                 BadgeKind.EXPLORER -> BadgeProgress(d, tried.size.toDouble(), d.threshold.toDouble())
                 BadgeKind.LEG_DAYS -> BadgeProgress(d, legDays.toDouble(), d.threshold.toDouble())
+                BadgeKind.BALANCED -> BadgeProgress(d, groupsOk.toDouble(), Radar.axes.size.toDouble())
+                BadgeKind.WARMED_UP, BadgeKind.GYM_PARTNER, BadgeKind.CREW_GOAL, BadgeKind.GOOD_SPORT ->
+                    if (facts.count(kind) == 0) null else BadgeProgress(d, facts.count(kind).toDouble(), d.threshold.toDouble())
                 // Surprises: not listed as something to work toward (nobody should stop training for a badge).
-                BadgeKind.CHIN_UP, BadgeKind.COMEBACK, BadgeKind.YEAR -> null
+                BadgeKind.CHIN_UP, BadgeKind.COMEBACK, BadgeKind.YEAR, BadgeKind.EASY_WEEK, BadgeKind.FINISHER -> null
             }
         }
         return Trophies(earned.values.sortedByDescending { it.earnedAt }, next)
+    }
+
+    /**
+     * How many of the 6 muscle groups got enough sets over the last 30 days (at least 60% of what your week needs).
+     * Zero until there are 8 workouts in those 30 days, so a single full-body day doesn't count.
+     */
+    fun balancedGroups(sets: List<LoggedSet>, infos: Map<Long, ExerciseInfo>, daysPerWeek: Int, now: Long): Int {
+        val from = now - 30 * DAY_MS
+        val recent = sets.filter { it.startedAt in (from + 1)..now }
+        if (recent.map { it.workoutId }.distinct().size < 8) return 0
+        val counts = Radar.counts(recent, infos.mapValues { it.value.muscle }, from, now + 1)
+        return Radar.target(daysPerWeek).count { (g, t) -> (counts[g] ?: 0) >= t * 0.6 * 30 / 7 }
     }
 
     /** Badges earned by the workout that was just finished. */

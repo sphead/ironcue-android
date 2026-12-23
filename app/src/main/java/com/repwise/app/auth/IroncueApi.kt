@@ -9,7 +9,9 @@ import java.net.URL
 
 /** The Ironcue server (api.ironcue.app). Only used when the user signs in; the app works fully offline. */
 object IroncueApi {
-    const val BASE = "https://api.ironcue.app"
+    /** Always the real server, except in the debug build made for the CI picture tour. */
+    val TEST: Boolean = com.repwise.app.BuildConfig.TEST_TOOLS && com.repwise.app.BuildConfig.TEST_API.isNotEmpty()
+    val BASE: String = if (TEST) com.repwise.app.BuildConfig.TEST_API else "https://api.ironcue.app"
 
     data class Session(val token: String, val userId: String, val name: String?, val email: String?, val termsVersion: String? = null)
 
@@ -113,9 +115,13 @@ object IroncueApi {
         val badges: List<String> = emptyList(), val live: Boolean = true, val watch: Boolean = false,
         /** The poster's unit ("kg" / "lb"): weights on the post are shown in it. Older posts: null. */
         val unit: String? = null,
+        /** What the post shows on top ("plate", "number", "record", "program"), and the record or finished piece behind it. */
+        val cover: String = "number", val broken: Broken? = null, val piece: Piece? = null,
     ) {
         val cardio: Boolean get() = kind == "cardio"
     }
+    data class Broken(val name: String, val from: Double, val to: Double, val reps: Int)
+    data class Piece(val kind: com.repwise.app.engine.IronPiece, val weeks: Int, val workouts: Int, val program: String)
     data class LivePlanItem(val exercise: String, val sets: Int)
     data class LiveSession(val id: String, val hostId: String, val hostName: String, val title: String, val plan: List<LivePlanItem>, val createdAt: Long)
 
@@ -135,6 +141,9 @@ object IroncueApi {
     /** Rejected errors: invalid_code, own_crew (400); already_in_crew, crew_full (409). */
     suspend fun joinCrew(token: String, code: String): Result<Crew> =
         call("POST", "/v1/crew/join", token, JSONObject().put("code", code)) { body -> crewOf(body.getJSONObject("crew")) }
+
+    /** Cheers the whole crew (once a day; the server decides). */
+    suspend fun cheerCrew(token: String): Result<Unit> = call("POST", "/v1/crew/cheer", token, JSONObject()) { }
 
     suspend fun leaveCrew(token: String): Result<Unit> = call("POST", "/v1/crew/leave", token, JSONObject()) { }
 
@@ -330,6 +339,8 @@ object IroncueApi {
         val official: Boolean = false, val pinned: Post? = null, val founder: Int? = null,
         /** Their top 3 lifts, when they chose to show them. */
         val topLifts: List<TopLift> = emptyList(),
+        /** Workouts per week from the posts you may see, oldest first (training rings). */
+        val weeks: List<Int> = emptyList(),
     )
 
     data class TopLift(val name: String, val kg: Double, val reps: Int, val at: Long)
@@ -356,6 +367,15 @@ object IroncueApi {
         badges = o.optJSONArray("badges")?.objects()?.mapNotNull { b -> b.optString("key").takeIf { BADGE_KEY.matches(it) } }?.take(5) ?: emptyList(),
         live = o.optBoolean("live", true), watch = o.optBoolean("watch", false),
         unit = o.optString("unit").takeIf { it == "kg" || it == "lb" },
+        cover = o.optString("cover").takeIf { it in setOf("plate", "number", "record", "program") } ?: "number",
+        broken = o.optJSONObject("broken")?.let { b ->
+            val from = b.optDouble("from", 0.0); val to = b.optDouble("to", 0.0); val reps = b.optInt("reps"); val n = b.optString("name").take(80)
+            if (n.isNotBlank() && from > 0 && to > from && to <= 1000 && reps in 1..100) Broken(n, from, to, reps) else null
+        },
+        piece = o.optJSONObject("piece")?.let { p ->
+            val k = com.repwise.app.engine.IronPiece.byKey(p.optString("kind")); val w = p.optInt("weeks")
+            if (k != null && w in 1..104) Piece(k, w, p.optInt("workouts").coerceIn(0, 2000), p.optString("program").take(40)) else null
+        },
     )
     private val BADGE_KEY = Regex("^[a-z0-9_]{2,40}$")
     private fun postOf(o: JSONObject) = Post(
@@ -396,12 +416,23 @@ object IroncueApi {
     suspend fun saved(token: String): Result<List<Post>> =
         call("GET", "/v1/social/saved", token, null) { o -> o.getJSONArray("posts").objects().take(100).mapNotNull { runCatching { postOf(it) }.getOrNull() } }
 
-    suspend fun comments(token: String, postId: String): Result<List<Comment>> =
+    /** Counts for one stamp; [names]: up to 3 people you may see. */
+    data class Stamp(val key: String, val count: Int, val mine: Boolean, val names: List<String>)
+    data class Talk(val comments: List<Comment>, val stamps: List<Stamp>)
+    val STAMPS = setOf("huge", "beast", "clean", "respect", "nice", "strong")
+    /** Stamp a post, or take your stamp back. */
+    suspend fun stamp(token: String, postId: String, key: String, on: Boolean): Result<Unit> =
+        if (!POST_ID.matches(postId) || key !in STAMPS) Result.Rejected(400)
+        else call(if (on) "PUT" else "DELETE", "/v1/social/posts/$postId/stamps/$key", token, null) { }
+    suspend fun comments(token: String, postId: String): Result<Talk> =
         if (!POST_ID.matches(postId)) Result.Rejected(404) else call("GET", "/v1/social/posts/$postId/comments", token, null) { o ->
-            o.getJSONArray("comments").objects().take(200).map {
+            Talk(o.getJSONArray("comments").objects().take(200).map {
                 Comment(it.getString("id"), it.optString("username"), it.optString("displayName"), it.optString("text").take(300),
                     it.optLong("at"), it.optBoolean("mine"), it.optBoolean("canDelete"), it.optBoolean("official"))
-            }
+            }, o.optJSONArray("stamps")?.objects()?.take(6)?.mapNotNull { s ->
+                val k = s.optString("stamp"); val n = s.optInt("count")
+                if (k in STAMPS && n > 0) Stamp(k, n, s.optBoolean("mine"), s.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it).take(40) }.take(3) } ?: emptyList()) else null
+            } ?: emptyList())
         }
     suspend fun addComment(token: String, postId: String, text: String): Result<String> =
         if (!POST_ID.matches(postId)) Result.Rejected(404)
@@ -432,7 +463,8 @@ object IroncueApi {
                 o.optJSONArray("topLifts")?.objects()?.take(3)?.mapNotNull { t ->
                     val kg = t.optDouble("kg"); val reps = t.optInt("reps")
                     t.str("name")?.take(40)?.let { n -> if (kg in 0.0..450.0 && reps in 1..100) TopLift(n, kg, reps, t.optLong("at")) else null }
-                } ?: emptyList())
+                } ?: emptyList(),
+                o.optJSONArray("weeks")?.let { a -> (0 until a.length()).map { a.optInt(it).coerceIn(0, 14) }.takeLast(52) } ?: emptyList())
         }
     suspend fun like(token: String, postId: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId)) Result.Rejected(400) else call(if (on) "PUT" else "DELETE", "/v1/social/likes/$postId", token, null) { }

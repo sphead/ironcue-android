@@ -33,6 +33,7 @@ object BackupCodec {
                     .put("completed", p.completed).put("together", p.together)
             } ?: JSONObject.NULL)
             .put("trial", b.trial?.let { JSONObject().put("programId", it.programId).put("startedAt", it.startedAt).put("workouts", it.workouts) } ?: JSONObject.NULL)
+            .put("shelf", JSONArray(b.shelf.map { JSONObject().put("program", it.program).put("at", it.at).put("workouts", it.workouts) }))
             .put("exercises", JSONArray(b.exercises.map { e ->
                 JSONObject().put("name", e.name).put("muscle", e.muscle).put("equip", e.equip)
                     .put("compound", e.compound).put("incrementKg", e.incrementKg).put("custom", e.custom)
@@ -90,6 +91,9 @@ object BackupCodec {
                 runCatching { BProgram(p.getString("id"), p.getInt("daysPerWeek"), p.getLong("startedAt"), p.optInt("completed"), p.optBoolean("together")) }.getOrNull()
             },
             trial = o.optJSONObject("trial")?.let { t -> runCatching { BTrial(t.getString("programId"), t.getLong("startedAt"), t.optInt("workouts", 0)) }.getOrNull() },
+            shelf = o.arr("shelf").take(100).mapNotNull { s ->
+                runCatching { com.repwise.app.engine.ShelfPiece(s.getString("program"), s.getLong("at"), s.optInt("workouts").coerceAtLeast(0)) }.getOrNull()?.takeIf { it.program.isNotEmpty() }
+            },
             profile = o.optJSONObject("profile")?.let { p ->
                 BProfile(
                     p.getString("goal"), p.getString("experience"), p.getInt("daysPerWeek"), p.getString("equipment"),

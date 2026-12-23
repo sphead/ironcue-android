@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +69,13 @@ fun ChoiceCard(icon: ImageVector, title: String, sub: String, selected: Boolean,
     }
 }
 
+/** Text that stays on one line: long words (French, Spanish) get a little smaller instead of breaking. */
+@Composable
+fun OneLine(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, modifier: Modifier = Modifier) {
+    var k by androidx.compose.runtime.remember(text) { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    Text(text, modifier, color = color, style = style.copy(fontSize = style.fontSize * k), maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k > .62f) k -= .06f })
+}
+
 /** A row of short options in one capsule (days, Yes/No). */
 @Composable
 fun <T> Segments(options: List<Pair<T, String>>, selected: T?, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
@@ -78,7 +87,10 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T?, modifier: Modifie
                     border = if (on) BorderStroke(1.dp, Brand.BlueBorder) else null,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { this.selected = on; role = Role.RadioButton }) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(label, fontWeight = FontWeight.Bold, color = if (on) Brand.BlueInk else Brand.Muted, style = MaterialTheme.typography.titleSmall)
+                        val ink = if (on) Brand.BlueInk else Brand.Muted
+                        // One long word shrinks a little; it's never cut in two.
+                        if (' ' in label.trim()) Text(label, fontWeight = FontWeight.Bold, color = ink, style = MaterialTheme.typography.titleSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        else OneLine(label, MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), ink)
                     }
                 }
             }
@@ -127,6 +139,6 @@ fun RowGroup(title: String?, vararg rows: @Composable () -> Unit) {
 /** A plain card in the approved shape. */
 @Composable
 fun RedCard(modifier: Modifier = Modifier, hot: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) =
-    Surface(shape = RoundedCornerShape(20.dp), color = if (hot) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(20.dp), color = if (hot) Brand.BlueSoft else Brand.Card, contentColor = Brand.Ink, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }

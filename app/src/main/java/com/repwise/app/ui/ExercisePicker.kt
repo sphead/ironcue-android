@@ -24,15 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -128,7 +127,6 @@ internal fun ExercisePickerDialog(
 ) {
     val multi = onPickMany != null
     var query by rememberSaveable { mutableStateOf("") }
-    var searching by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(MuscleTab.ALL) }
     val gears = remember { mutableStateListOf<Gear>() }
     var myGym by rememberSaveable { mutableStateOf(true) }
@@ -163,69 +161,26 @@ internal fun ExercisePickerDialog(
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
+        Page {
             Column {
-                // ---- header (or the search field)
-                if (searching) {
-                    val focus = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = query, onValueChange = { query = it.take(40) },
-                            placeholder = { Text(tr("Bench, squat, row…")) },
-                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = {}),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Brand.Blue, unfocusedBorderColor = Brand.Line),
-                            modifier = Modifier.weight(1f).focusRequester(focus),
-                        )
-                        TextButton(onClick = { searching = false }) { Text(tr("Done")) }
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onDismiss) { Text(tr("Cancel")) }
-                        Text(title ?: if (multi) tr("Build workout") else tr("Pick an exercise"),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                        Surface(onClick = { searching = true }, shape = RoundedCornerShape(12.dp), color = Brand.Card, modifier = Modifier.size(44.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Search, contentDescription = tr("Search")) }
-                        }
-                        if (onCreate != null) TextButton(onClick = onCreate) { Text(tr("+ Own")) }
-                    }
-                }
+                TopAppBar(title = { Text(title ?: if (multi) tr("Build workout") else tr("Pick an exercise")) }, navigationIcon = { BackKey(onDismiss) },
+                    actions = { if (onCreate != null) TextButton(onClick = onCreate) { Text(tr("+ Own")) } })
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it.take(40) }, placeholder = { Text(tr("Bench, squat, row…")) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                )
 
                 // ---- your workout so far
                 if (multi && picked.isNotEmpty()) PickedTray(picked, byId)
 
-                // ---- muscle tabs
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    MuscleTab.entries.forEach { t ->
-                        val on = tab == t
-                        Column(
-                            Modifier.heightIn(min = 44.dp).clickable(role = Role.Tab) { tab = t }.semantics { selected = on },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(t.label, style = MaterialTheme.typography.titleSmall, fontWeight = if (on) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                color = if (on) Brand.Ink else Brand.Muted, modifier = Modifier.padding(top = 12.dp, bottom = 9.dp))
-                            Box(Modifier.width(28.dp).height(3.dp).clip(RoundedCornerShape(2.dp)).background(if (on) tabColor(t).takeIf { t != MuscleTab.ALL } ?: Brand.Ink else Color.Transparent))
-                        }
-                    }
+                // ---- one row of chips: your gym, muscles, then equipment
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (equipment != null && equipment != Equipment.FULL_GYM) PillChip(tr("My gym"), myGym) { myGym = !myGym; if (myGym) gears.removeAll { !equipment.allowsGear(it) } }
+                    MuscleTab.entries.forEach { t -> PillChip(t.label, tab == t) { tab = t } }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Brand.Line))
-
-                // ---- equipment buttons
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (equipment != null && equipment != Equipment.FULL_GYM) {
-                        Pill(tr("My gym"), myGym) { myGym = !myGym; if (myGym) gears.removeAll { !equipment.allowsGear(it) } }
-                    }
-                    Pill(tr("Any equipment"), gearSet.isEmpty()) { gears.clear() }
-                    gearChoices.forEach { g ->
-                        Pill(g.label, g in gearSet, counts[g]) { if (g in gears) gears.remove(g) else gears.add(g) }
-                    }
+                if (filtering || gearSet.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    gearChoices.forEach { g -> PillChip(g.label + (counts[g]?.let { "  $it" } ?: ""), g in gearSet) { if (g in gears) gears.remove(g) else gears.add(g) } }
                 }
 
                 if (filtering) {
@@ -249,50 +204,26 @@ internal fun ExercisePickerDialog(
                         onDetails = if (vm != null) ({ details = e }) else null,
                     )
                 }
-                LazyColumn(
-                    Modifier.weight(1f),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!filtering && often.isNotEmpty()) {
-                        item(key = "h-often") { SectionCaps(tr("You do these often")) }
-                        items(often.mapNotNull { byId[it] }, key = { "o${it.id}" }) { card(it) }
-                        item(key = "h-all") { SectionCaps(tr("All · A–Z"), Modifier.padding(top = 8.dp)) }
-                        items(results.filter { it.id !in often }, key = { it.id }) { card(it) }
-                    } else {
-                        if (results.isEmpty()) item(key = "none") {
-                            Text(tr("No exercises match. Try fewer filters."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, modifier = Modifier.padding(vertical = 8.dp))
-                        }
-                        items(results, key = { it.id }) { card(it) }
+                        item(key = "h-often") { Label(tr("You do these often")) }
+                        item(key = "often") { Rows(*often.mapNotNull { byId[it] }.map { e -> @Composable { card(e) } }.toTypedArray()) }
+                        item(key = "h-all") { Label(tr("All · A–Z")) }
                     }
-                    if (onCreate != null) item(key = "own") {
-                        Surface(
-                            onClick = onCreate, shape = RoundedCornerShape(16.dp), color = Color.Transparent,
-                            border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                if (query.isNotBlank()) tr("Can't find it? Make your own \"{0}\" exercise", query.trim()) else tr("Can't find it? Make your own exercise"),
-                                style = MaterialTheme.typography.bodyMedium, color = Brand.Link, modifier = Modifier.padding(14.dp),
-                            )
-                        }
-                    }
+                    if (results.isEmpty()) item(key = "none") { Small(tr("No exercises match. Try fewer filters.")) }
+                    // Groups of ten, so a long list still opens at once.
+                    val rest = if (filtering) results else results.filter { it.id !in often }
+                    items(rest.chunked(10), key = { it.first().id }) { group -> Rows(*group.map { e -> @Composable { card(e) } }.toTypedArray()) }
+                    if (onCreate != null) item(key = "own") { LineButton(if (query.isNotBlank()) tr("Can't find it? Make your own \"{0}\" exercise", query.trim()) else tr("Can't find it? Make your own exercise"), onClick = onCreate) }
                 }
 
                 // ---- footer
-                if (multi) {
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Brand.Line))
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(if (picked.size == 1) tr("1 exercise") else tr("{0} exercises", picked.size), style = MaterialTheme.typography.titleSmall)
-                            Text(if (picked.isEmpty()) tr("Tap + to add") else tr("about {0} min · coach sets weights", picked.size * 9),
-                                style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                if (multi && picked.isNotEmpty()) Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    RedCard(hot = true) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.weight(1f)) { Text(if (picked.size == 1) tr("1 exercise") else tr("{0} exercises", picked.size), style = MaterialTheme.typography.titleSmall); Small(tr("about {0} min · coach sets weights", picked.size * 9)) }
+                            Button(onClick = { onPickMany!!(picked.mapNotNull { byId[it] }) }) { Text(tr("Add to workout")) }
                         }
-                        Button(
-                            onClick = { onPickMany!!(picked.mapNotNull { byId[it] }) },
-                            enabled = picked.isNotEmpty(),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.heightIn(min = 52.dp),
-                        ) { Text(tr("Add to workout"), style = MaterialTheme.typography.titleSmall) }
                     }
                 }
             }
@@ -304,93 +235,6 @@ internal fun ExercisePickerDialog(
 @Composable
 private fun SectionCaps(text: String, modifier: Modifier = Modifier) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp))
-}
-
-@Composable
-private fun Pill(label: String, on: Boolean, count: Int? = null, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        color = if (on) Brand.BlueSoft else Color.Transparent,
-        border = BorderStroke(1.dp, if (on) Brand.BlueBorder else Brand.Line),
-        modifier = Modifier.heightIn(min = 36.dp).semantics { selected = on },
-    ) {
-        Text(buildAnnotatedString {
-            append(label)
-            if (count != null) withStyle(SpanStyle(fontWeight = FontWeight.Normal)) { append("  $count") }
-        }, style = MaterialTheme.typography.labelLarge, color = if (on) Brand.BlueInk else Brand.Muted,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-    }
-}
-
-/** A little line of the top of your recent workouts, the last one marked. */
-@Composable
-private fun Sparkline(values: List<Double>, modifier: Modifier = Modifier) {
-    val color = Brand.Blue
-    Canvas(modifier) {
-        if (values.size < 2) return@Canvas
-        val lo = values.min(); val hi = values.max(); val r = (hi - lo).takeIf { it > 0 } ?: 1.0
-        val pts = values.mapIndexed { i, v ->
-            Offset(3f + i * (size.width - 6f) / (values.size - 1), size.height - 3f - ((v - lo) / r).toFloat() * (size.height - 6f))
-        }
-        val path = androidx.compose.ui.graphics.Path().apply { moveTo(pts[0].x, pts[0].y); pts.drop(1).forEach { lineTo(it.x, it.y) } }
-        drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
-        drawCircle(color, 2.8.dp.toPx(), pts.last())
-    }
-}
-
-@Composable
-private fun ExerciseCard(
-    e: ExerciseEntity, gear: String, timed: Boolean, trend: ExerciseTrend?, number: Int?,
-    onToggle: () -> Unit, onDetails: (() -> Unit)?,
-) {
-    val t = MuscleTab.of(e.muscle)
-    val selected = number != null
-    Surface(
-        onClick = onToggle,
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) Brand.BlueSoft else Brand.Card,
-        border = BorderStroke(1.dp, if (selected) Brand.BlueBorder else Brand.Line),
-        modifier = Modifier.fillMaxWidth().semantics {
-            role = Role.Checkbox
-            this.selected = selected
-        },
-    ) {
-        Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(4.dp).height(28.dp).clip(RoundedCornerShape(2.dp)).background(tabColor(t)))
-            Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(e.name, 48.dp) }
-            Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-                Text(e.name + if (e.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                    Text(e.muscle.label, style = MaterialTheme.typography.labelMedium, color = tabColor(t), fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(" · $gear", style = MaterialTheme.typography.bodySmall, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (onDetails != null) Text(
-                        tr("Details"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted, textDecoration = TextDecoration.Underline, maxLines = 1, softWrap = false,
-                        modifier = Modifier.padding(start = 6.dp).clickable(role = Role.Button, onClickLabel = tr("Details for {0}", e.name)) { onDetails() }.padding(vertical = 6.dp),
-                    )
-                }
-            }
-            when {
-                trend != null -> Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 10.dp)) {
-                    if (trend.tops.size >= 2) Sparkline(trend.tops, Modifier.width(60.dp).height(20.dp))
-                    Text(lastText(trend, timed), style = MaterialTheme.typography.labelSmall, color = Brand.Muted, maxLines = 1)
-                }
-                else -> Text(tr("New for you"), style = MaterialTheme.typography.labelSmall, color = Brand.BlueInk,
-                    modifier = Modifier.padding(end = 10.dp).clip(RoundedCornerShape(8.dp)).background(Brand.BlueSoft).padding(horizontal = 8.dp, vertical = 3.dp))
-            }
-            // + / the order number
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                    .then(if (selected) Modifier.background(Brand.Blue) else Modifier.border(1.5.dp, Brand.Line, RoundedCornerShape(12.dp)))
-                    .clickable(onClickLabel = if (selected) tr("Remove") else tr("Add")) { onToggle() }
-                    .semantics { contentDescription = if (selected) tr("Number {0}, tap to remove", number!!) else tr("Add {0}", e.name) },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) Text("$number", style = numberStyle(20), color = Color.White)
-                else Text("+", style = MaterialTheme.typography.titleLarge, color = Brand.Ink)
-            }
-        }
-    }
 }
 
 /** Your workout so far, numbered; hold a chip and drag it sideways to change the order. */
@@ -449,6 +293,26 @@ private fun PickedTray(picked: MutableList<Long>, byId: Map<Long, ExerciseEntity
                     Text("⋮⋮", color = Brand.Muted, modifier = Modifier.padding(start = 6.dp))
                 }
             }
+        }
+    }
+}
+
+/** One exercise: picture, name, muscle and what you did last time; + adds it (or shows its number). */
+@Composable
+private fun ExerciseCard(e: ExerciseEntity, gear: String, timed: Boolean, trend: ExerciseTrend?, number: Int?, onToggle: () -> Unit, onDetails: (() -> Unit)?) {
+    val on = number != null
+    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = if (onDetails != null) tr("Details for {0}", e.name) else tr("Add {0}", e.name)) { (onDetails ?: onToggle)() }, verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(e.name, 48.dp) }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(e.name + if (e.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Small(e.muscle.label + " · " + (trend?.let { lastText(it, timed) } ?: gear))
+            }
+        }
+        if (trend != null && trend.tops.size >= 2) TrendChart(trend.tops, Modifier.width(52.dp).height(30.dp).padding(end = 10.dp))
+        Surface(onClick = onToggle, shape = CircleShape, color = if (on) Brand.Blue else Brand.Quiet, contentColor = if (on) Color.White else Brand.Ink,
+            modifier = Modifier.size(44.dp).semantics { selected = on; contentDescription = if (on) tr("Number {0}, tap to remove", number!!) else tr("Add {0}", e.name) }) {
+            Box(contentAlignment = Alignment.Center) { if (on) Text("$number", style = numberStyle(22)) else Text("+", style = MaterialTheme.typography.titleLarge) }
         }
     }
 }

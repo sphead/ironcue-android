@@ -24,10 +24,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -233,22 +236,19 @@ fun ChecklistBody(
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("More for {0}", name), tint = Focus.Muted) }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text(tr("How to do it")) }, onClick = { menuOpen = false; onHowTo(name) })
-                            DropdownMenuItem(text = { Text(tr("Swap exercise")) }, onClick = { menuOpen = false; onSwap(block.firstOrNull { !it.completed } ?: first) })
-                            if (canLighten) DropdownMenuItem(text = { Text(tr("Too heavy today")) }, onClick = {
-                                menuOpen = false
+                        if (menuOpen) OptionsSheet(name, listOfNotNull(
+                            SheetOption(Icons.AutoMirrored.Filled.MenuBook, tr("How to do it"), null) { onHowTo(name) },
+                            SheetOption(Icons.Filled.SwapHoriz, tr("Swap exercise"), tr("Best matches for the same muscles")) { onSwap(block.firstOrNull { !it.completed } ?: first) },
+                            if (canLighten) SheetOption(Icons.Filled.FavoriteBorder, tr("Too heavy today"), tr("Lighter for the rest of today")) {
                                 scope.launch {
                                     val r = vm.tooHeavyToday(first.exerciseOrder)
                                     if (r == null) onBar(UndoBar(tr("Already at the lightest step for {0}.", name), {}, showUndo = false))
                                     else onBar(UndoBar(tr("{0}: {1} for the rest of today. I'll remember this.", name, Units.w(r.weightKg)), { vm.undoTooHeavy(r) }))
                                 }
-                            })
-                            if (ex?.equipType == EquipType.BARBELL && (target ?: 0.0) > 0) {
-                                DropdownMenuItem(text = { Text(tr("Plates")) }, onClick = { menuOpen = false; onPlates(target!!) })
-                            }
-                            DropdownMenuItem(text = { Text(tr("Remove exercise")) }, onClick = { menuOpen = false; vm.removeExercise(first.exerciseOrder) })
-                        }
+                            } else null,
+                            if (ex?.equipType == EquipType.BARBELL && (target ?: 0.0) > 0) SheetOption(Icons.Filled.FitnessCenter, tr("Plate calculator"), null) { onPlates(target!!) } else null,
+                            SheetOption(Icons.Filled.Delete, tr("Remove exercise"), null) { vm.removeExercise(first.exerciseOrder) },
+                        )) { menuOpen = false }
                     }
                 }
                 if (isCurrent && block.none { it.completed } && showsHowTo(first.exerciseId)) {
@@ -273,10 +273,7 @@ fun ChecklistBody(
                     }
                 }
                 if (warmups.isNotEmpty() && warmupsFor == first.exerciseOrder) {
-                    Text(
-                        tr("Warm-up: {0}", warmups.joinToString(", ") { "${Units.num(it.weightKg)}×${it.reps}" }),
-                        color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
-                    )
+                    WarmupStrip(warmups, first.id)
                 }
                 if (note != null && whyFor == first.exerciseOrder) {
                     Text(plainLanguage(note), color = Focus.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(end = 8.dp, bottom = 4.dp))

@@ -109,6 +109,8 @@ data class Celebration(
     val post: org.json.JSONObject? = null,
     /** First names of the people you trained with live (for the "Trained together" card). */
     val together: List<String> = emptyList(),
+    /** The program this workout finished: its piece goes on the shelf. */
+    val finished: com.repwise.app.engine.ShelfPiece? = null,
 )
 
 data class ProgramView(
@@ -164,6 +166,16 @@ class MainViewModel(
     fun leaveLive() { partner?.leaveAfterWorkout() }
 
     /** English (or custom) name, so the partner's app can show it in their language. */
+    /** Muscles a list of (English) exercise names works, for the small bodies on programs and days. */
+    fun heatOfNames(names: List<String>): Map<String, Double> {
+        val want = names.map { it.lowercase() }.toSet()
+        return com.repwise.app.ui.heatOf(exercises.value.filter { (canonicalName(it.id) ?: it.name).lowercase() in want }.map { it.toInfo() })
+    }
+
+    /** Exercises in today's plan that "avoid an area" would change. */
+    fun changedByAvoiding(joints: Set<com.repwise.app.model.Joint>): List<String> =
+        if (joints.isEmpty()) emptyList() else plan.value?.items.orEmpty().filter { com.repwise.app.engine.SessionPlanner.loadsAvoided(it.exercise, joints) }.map { it.exercise.name }
+
     private fun canonicalName(exerciseId: Long): String? = exercises.value.firstOrNull { it.id == exerciseId }?.let {
         if (it.isCustom) it.name else com.repwise.app.engine.I18n.english(it.name)
     }
@@ -577,7 +589,8 @@ class MainViewModel(
     }
 
     private suspend fun signInWithGoogleNow(activityContext: android.content.Context, onDone: () -> Unit) {
-        when (val r = GoogleAuth.signIn(activityContext)) {
+        val g = if (com.repwise.app.auth.IroncueApi.TEST) SignInResult.Success(com.repwise.app.auth.Account("sam@example.com", "Sam", null), "test") else GoogleAuth.signIn(activityContext)
+        when (val r = g) {
             is SignInResult.Success -> {
                 val device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
                 when (val api = com.repwise.app.auth.IroncueApi.signInWithGoogle(r.idToken, device)) {
@@ -1063,7 +1076,11 @@ class MainViewModel(
             .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
             .put("badges", org.json.JSONArray(badges.map { org.json.JSONObject().put("key", com.repwise.app.engine.PostBadges.key(it)).put("tier", it.tier.coerceIn(0, 5)) }))
             .put("live", com.repwise.app.engine.AntiCheat.loggedLive(minutes, done.size))
-            .apply { facts.changePct?.let { put("changePct", it) } }
+            .apply {
+                facts.changePct?.let { put("changePct", it) }
+                broken(logged, before)?.let { put("broken", it) }
+                training?.shelf?.value?.firstOrNull { kotlin.math.abs(it.at - end) < 60_000 }?.let { pieceJson(it) }?.let { put("piece", it) }
+            }
     }
 
     /** "80 kg × 8" / "175 lb × 8" (your unit), "12 reps" or, for holds and carries, "45 s". Shared with others, so it isn't translated. */
@@ -1164,7 +1181,13 @@ class MainViewModel(
 
     fun loadDuels() = viewModelScope.launch {
         val r = withAccount { com.repwise.app.auth.IroncueApi.duels(it) }
-        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) { _duels.value = r.value; pushScores() }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
+            _duels.value = r.value; pushScores()
+            training?.let { t ->
+                val now = System.currentTimeMillis()
+                t.setBadgeFacts(r.value.list.filter { it.status == "done" }.fold(t.badgeFacts.value) { f, d -> f.plus(com.repwise.app.engine.BadgeKind.GOOD_SPORT, now, d.id) })
+            }
+        }
     }
     /** Sends progress for running duels and joined friends' challenges right away (the scores people look at). */
     private fun pushScores() = viewModelScope.launch {
@@ -1693,16 +1716,17 @@ class MainViewModel(
         }
     }
 
-    private val _recordBurst = MutableStateFlow(0 to "")
+    data class RecordBreak(val n: Int = 0, val name: String = "", val from: Double = 0.0, val to: Double = 0.0, val reps: Int = 0)
+    private val _recordBurst = MutableStateFlow(RecordBreak())
     /** Bumped when a set beats your best on that exercise (before this workout): the record burst plays. */
-    val recordBurst: StateFlow<Pair<Int, String>> = _recordBurst.asStateFlow()
+    val recordBurst: StateFlow<RecordBreak> = _recordBurst.asStateFlow()
 
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value
         if (checked && set.weightKg > 0 && set.reps > 0) {
             val before = loggedSets.value.filter { it.exerciseId == set.exerciseId && it.workoutId != set.workoutId }.maxOfOrNull { it.weightKg }
             if (before != null && set.weightKg > before && com.repwise.app.engine.AntiCheat.plausibleRecord(set.weightKg, set.reps, before)) {
-                _recordBurst.value = (_recordBurst.value.first + 1) to (exercises.value.firstOrNull { it.id == set.exerciseId }?.name ?: "")
+                _recordBurst.value = RecordBreak(_recordBurst.value.n + 1, exercises.value.firstOrNull { it.id == set.exerciseId }?.name ?: "", before, set.weightKg, set.reps)
             }
         }
         repo.updateSet(set.copy(completed = checked))
@@ -1819,6 +1843,7 @@ class MainViewModel(
                 },
                 restEndsAt = rest,
                 canLog = next != null,
+                done = sets.count { it.completed }, total = sets.size,
             )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -1834,6 +1859,81 @@ class MainViewModel(
         }
     }
 
+    /** Counts for badges your sets can't tell: warm-ups, training live with someone, a lighter week or a whole program done. */
+    private fun noteBadgeFacts(training: TrainingStore, workoutId: Long) {
+        val now = System.currentTimeMillis()
+        var f = training.badgeFacts.value
+        if (com.repwise.app.engine.WarmupsDone.now) f = f.plus(com.repwise.app.engine.BadgeKind.WARMED_UP, now)
+        val me = partnerState.value.myId ?: accounts?.userId
+        val others = liveState.value?.events.orEmpty().any { it.userId != me && it.userId.isNotBlank() && it.type == "set" }
+        if (others) f = f.plus(com.repwise.app.engine.BadgeKind.GYM_PARTNER, now)
+        val a = activeProgram.value
+        val p = com.repwise.app.engine.ProgramCatalog.byId(a?.id)
+        if (a != null && p != null && workoutId == training.programWorkoutId) {
+            val before = com.repwise.app.engine.ProgramCatalog.progress(p, a)
+            val after = com.repwise.app.engine.ProgramCatalog.progress(p, com.repwise.app.engine.ProgramCatalog.advance(a))
+            if (before.deload && (after.finished || after.week != before.week)) f = f.plus(com.repwise.app.engine.BadgeKind.EASY_WEEK, now)
+            if (after.finished && !before.finished) {
+                f = f.plus(com.repwise.app.engine.BadgeKind.FINISHER, now)
+                training.addToShelf(listOf(com.repwise.app.engine.ShelfPiece(p.id, now, a.completed + 1)))
+            }
+        }
+        training.setBadgeFacts(f)
+    }
+
+    /** A post's muscles for the small body; from its exercises when it doesn't say. */
+    fun postHeat(w: com.repwise.app.auth.IroncueApi.FeedItem): Map<String, Double> =
+        com.repwise.app.ui.heatOfMuscles(w.muscles).ifEmpty { heatOfNames(w.exercises.map { it.name }) }
+
+    /** The plate for a post: sets per muscle, from the post itself or from its exercises (older posts). */
+    fun postGrooves(w: com.repwise.app.auth.IroncueApi.FeedItem): List<Int> =
+        com.repwise.app.engine.IronPlate.groovesOfKeys(w.muscles).takeIf { g -> g.any { it > 0 } }
+            ?: com.repwise.app.engine.IronPlate.grooves(w.exercises.mapNotNull { e -> muscleNamed(e.name)?.let { it to e.sets } })
+    /** The muscle an exercise (English name) trains. */
+    fun muscleNamed(n: String): com.repwise.app.model.Muscle? = exercises.value.firstOrNull { (canonicalName(it.id) ?: it.name).equals(n, ignoreCase = true) }?.muscle
+
+    /** The record a post can show as a broken number: the biggest weight jump of the workout. */
+    private fun broken(sets: List<LoggedSet>, before: List<LoggedSet>): org.json.JSONObject? = sets.groupBy { it.exerciseId }.mapNotNull { (id, rows) ->
+        val top = rows.maxWith(compareBy<LoggedSet>({ it.weightKg }, { it.reps }))
+        val old = before.filter { it.exerciseId == id }.maxOfOrNull { it.weightKg } ?: 0.0
+        if (old <= 0 || top.weightKg <= old || !com.repwise.app.engine.AntiCheat.plausibleRecord(top.weightKg, top.reps, old)) null else Triple(id, old, top)
+    }.maxByOrNull { (_, old, top) -> (top.weightKg - old) / old }?.let { (id, old, top) ->
+        org.json.JSONObject().put("name", canonicalName(id) ?: "").put("from", old).put("to", top.weightKg).put("reps", top.reps.coerceIn(1, 100))
+    }
+    private fun pieceJson(s: com.repwise.app.engine.ShelfPiece): org.json.JSONObject? {
+        val w = com.repwise.app.engine.ProgramCatalog.byId(s.program)?.weeks ?: return null
+        return org.json.JSONObject().put("kind", s.piece.key).put("weeks", w).put("workouts", s.workouts).put("program", s.program)
+    }
+
+    /** Finished programs' pieces, oldest first. */
+    val shelf: StateFlow<List<com.repwise.app.engine.ShelfPiece>> = training?.shelf ?: MutableStateFlow(emptyList())
+
+    /** The piece on Home as a picture name, for the widget. */
+    fun forgeName(): String {
+        val (p, stage) = com.repwise.app.ui.forgeOf(programView.value, history.value.size, currentProfile?.daysPerWeek ?: 3)
+        return com.repwise.app.ui.IronArt.forge(p, stage)
+    }
+    /** The last workout's plate, for the widget. */
+    val lastGrooves: StateFlow<List<Int>> = combine(repo.completedSets, localizedExercises) { rows, exs ->
+        val sets = RepWiseRepository.toLogged(rows); val last = sets.maxOfOrNull { it.startedAt }; val byId = exs.associate { it.id to it.muscle }
+        if (last == null) emptyList() else com.repwise.app.engine.IronPlate.grooves(sets.filter { it.startedAt == last }.groupBy { it.exerciseId }.mapNotNull { (id, s) -> byId[id]?.let { it to s.size } })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    fun noteCrewWeeks(weeks: Int) { training?.let { it.setBadgeFacts(it.badgeFacts.value.atLeast(com.repwise.app.engine.BadgeKind.CREW_GOAL, weeks, System.currentTimeMillis())) } }
+
+    /** "Do it again": a new workout with the same exercises, sets and reps; your coach fills in the weights. */
+    fun repeatWorkout(workoutId: Long, onStarted: () -> Unit) = viewModelScope.launch {
+        if (activeWorkout.value == null) {
+            val rows = repo.setsFor(workoutId).first().filter { it.completed }
+            val items = rows.groupBy { it.exerciseOrder }.toSortedMap().values.map { b ->
+                com.repwise.app.engine.RoutineItem(b.first().exerciseId, b.size.coerceIn(com.repwise.app.engine.Routines.SET_RANGE), b.map { it.reps }.sorted()[b.size / 2].coerceIn(com.repwise.app.engine.Routines.REP_RANGE))
+            }.take(com.repwise.app.engine.Routines.MAX_ITEMS)
+            if (items.isEmpty()) return@launch
+            repo.startRoutine(com.repwise.app.engine.Routine(name = repo.workout(workoutId).first()?.title ?: tr("Workout"), items = items))
+        }
+        onStarted()
+    }
+
     fun finishWorkout(onDone: () -> Unit) = viewModelScope.launch {
         activeWorkout.value?.let { w ->
             val done = activeSets.value.filter { it.completed }
@@ -1844,9 +1944,12 @@ class MainViewModel(
             val records = Records.detect(logged, history, names, timedIds())
             val infos = allInfos().associateBy { it.id }
             val goal = currentProfile?.daysPerWeek ?: 3
+            val factsBefore = training?.badgeFacts?.value ?: com.repwise.app.engine.BadgeFacts()
+            if (done.isNotEmpty() && training != null) noteBadgeFacts(training, w.id)
+            com.repwise.app.engine.WarmupsDone.now = false
             val newBadges = com.repwise.app.engine.Achievements.newlyEarned(
-                com.repwise.app.engine.Achievements.compute(history, infos, goal),
-                com.repwise.app.engine.Achievements.compute(history + logged, infos, goal),
+                com.repwise.app.engine.Achievements.compute(history, infos, goal, facts = factsBefore),
+                com.repwise.app.engine.Achievements.compute(history + logged, infos, goal, facts = training?.badgeFacts?.value ?: factsBefore),
             )
             repo.finish(w.id)
             if (training != null && w.id == training.programWorkoutId) {
@@ -1906,7 +2009,9 @@ class MainViewModel(
                     }))
                     .put("records", org.json.JSONArray(records.take(10).map { it.text })).put("unit", com.repwise.app.engine.PostUnits.mine)
                     .put("muscles", org.json.JSONArray(facts.muscleSets.map { (m, n) -> org.json.JSONObject().put("key", m.name.lowercase()).put("sets", n) }))
-                    .apply { facts.changePct?.let { put("changePct", it) } }
+                    .apply { facts.changePct?.let { put("changePct", it) }; broken(logged, history)?.let { put("broken", it) } }
+                val finishedPiece = training?.shelf?.value?.lastOrNull()?.takeIf { System.currentTimeMillis() - it.at in 0..60_000 }
+                finishedPiece?.let { pieceJson(it) }?.let { summaryJson.put("piece", it) }
                 partner?.postSummary(org.json.JSONObject()
                     .put("startedAt", w.startedAt).put("finishedAt", System.currentTimeMillis()).put("title", w.title)
                     .put("minutes", minutes).put("sets", done.size).put("volumeKg", volume)
@@ -1926,6 +2031,7 @@ class MainViewModel(
                     facts = facts,
                     post = summaryJson,
                     together = togetherWith,
+                    finished = finishedPiece,
                 )
             }
         }
@@ -1939,8 +2045,8 @@ class MainViewModel(
     // ---------------------------------------------------------------- records, badges, body log
 
     /** Every badge earned so far, plus progress toward the next one of each kind. */
-    val trophies: StateFlow<com.repwise.app.engine.Trophies?> = combine(repo.completedSets, localizedExercises, repo.profile, useLbs) { rows, exs, p, lbs ->
-        com.repwise.app.engine.Achievements.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.toInfo() }, p?.daysPerWeek ?: 3, lbs)
+    val trophies: StateFlow<com.repwise.app.engine.Trophies?> = combine(repo.completedSets, localizedExercises, repo.profile, useLbs, training?.badgeFacts ?: MutableStateFlow(com.repwise.app.engine.BadgeFacts())) { rows, exs, p, lbs, facts ->
+        com.repwise.app.engine.Achievements.compute(RepWiseRepository.toLogged(rows), exs.associate { it.id to it.toInfo() }, p?.daysPerWeek ?: 3, lbs, facts)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** XP and level: every workout counts. */

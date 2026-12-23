@@ -253,6 +253,7 @@ class BackupManager(
             deleted = Tombstones.all().let { t -> if (forUpload) t.filterNot { it.startsWith("b:") }.toSet() else t },
             program = training.program.value?.let { BProgram(it.id, it.daysPerWeek, it.startedAt, it.completed, it.together) },
             trial = training.trial.value?.let { BTrial(it.programId, it.startedAt, it.workouts) },
+            shelf = training.shelf.value,
         )
     }
 
@@ -312,6 +313,7 @@ class BackupManager(
                 }.getOrNull()?.let { dao.upsertProfile(it) }
             }
             plan.program?.let { p -> training.setProgram(com.repwise.app.engine.ActiveProgram(p.id, p.daysPerWeek, p.startedAt, p.completed, p.together)) }
+            if (plan.addShelf.isNotEmpty()) training.addToShelf(plan.addShelf)
             plan.trial?.let { t -> training.setTrial(com.repwise.app.engine.ProgramTrial(t.programId, t.startedAt, t.workouts)) }
         }
         Tombstones.replace(plan.tombstones)

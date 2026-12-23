@@ -63,11 +63,7 @@ fun ActivityBanner(vm: MainViewModel) {
                     .pointerInput(item) { detectVerticalDragGestures { _, dy -> if (dy < -12) vm.dismissBanner() } },
             ) {
                 Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).let { it }, contentAlignment = Alignment.Center) {
-                        Surface(color = Brand.Blue, shape = CircleShape, modifier = Modifier.size(36.dp)) {
-                            Box(contentAlignment = Alignment.Center) { Text(who.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.ExtraBold) }
-                        }
-                    }
+                    PersonAvatar(who, 40, item.username)
                     Column(Modifier.weight(1f)) {
                         Text(who, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(com.repwise.app.notify.CommunityCheck.line(item), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,

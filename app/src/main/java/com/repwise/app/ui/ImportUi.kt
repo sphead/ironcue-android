@@ -19,14 +19,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,88 +137,6 @@ fun rememberCsvImport(vm: MainViewModel, onFinished: (Int) -> Unit = {}): () -> 
         )
     }
     return { pick.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/csv", "application/vnd.ms-excel", "*/*")) }
-}
-
-@Composable
-private fun ImportReview(
-    p: CsvImport.Parsed,
-    defaultLbs: Boolean,
-    onImport: (Map<String, String?>, Boolean) -> Unit,
-    onCancel: () -> Unit,
-) {
-    val mapping = remember(p) { mutableStateMapOf<String, String?>().apply { p.exercises.forEach { put(it, CsvImport.match(it)) } } }
-    var lbs by remember(p) { mutableStateOf(defaultLbs) }
-    val fmt = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
-    fun day(ms: Long) = fmt.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
-    val unmatched = p.exercises.count { mapping[it] == null }
-
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = Brand.Page) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
-                        Text(tr("Import your workouts"), style = MaterialTheme.typography.headlineSmall)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            tr("Found {0} workouts and {1} sets, from {2} to {3}.", p.workouts.size, p.setCount, day(p.workouts.first().startedAt), day(p.workouts.last().startedAt)),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (p.skippedRows > 0) {
-                            Text(tr("{0} rows skipped (warm-ups, cardio or empty sets).", p.skippedRows), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                        }
-                    }
-                    if (p.lbs == null) item {
-                        Text(tr("WEIGHTS IN THIS FILE ARE IN"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = !lbs, onClick = { lbs = false }, label = { Text("kg") })
-                            FilterChip(selected = lbs, onClick = { lbs = true }, label = { Text("lb") })
-                        }
-                    }
-                    item {
-                        Text(tr("EXERCISES"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-                        Text(
-                            if (unmatched == 0) tr("All exercises matched. Tap one to change it.")
-                            else tr("{0} not recognised: they'll be added as your own exercises, or tap to pick one of ours.", unmatched),
-                            style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
-                        )
-                    }
-                    items(p.exercises, key = { it }) { name -> MatchRow(name, mapping[name]) { mapping[name] = it } }
-                }
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tr("Workouts already in Ironcue aren't added twice."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                    Button(onClick = { onImport(mapping.toMap(), lbs) }, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                        Text(tr("Import {0} workouts", p.workouts.size))
-                    }
-                    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(tr("Cancel")) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MatchRow(name: String, match: String?, onChange: (String?) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(12.dp), color = Brand.Card, border = BorderStroke(1.dp, if (match == null) Brand.BlueBorder else Brand.Line),
-        modifier = Modifier.fillMaxWidth().clickable { open = true },
-    ) {
-        Box {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    match?.let { "→ " + tr(it) } ?: tr("→ Add as my own exercise"),
-                    style = MaterialTheme.typography.bodySmall, color = if (match == null) Brand.BlueInk else Brand.Up,
-                )
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text(tr("Add as my own exercise")) }, onClick = { onChange(null); open = false })
-                ExerciseCatalog.byName.keys.sortedBy { tr(it) }.forEach { ours ->
-                    DropdownMenuItem(text = { Text(tr(ours)) }, onClick = { onChange(ours); open = false })
-                }
-            }
-        }
-    }
 }
 
 /** First-time setup: offer to bring in history from another app before the setup questions. */

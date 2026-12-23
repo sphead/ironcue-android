@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug builds only: the CI emulator's pretend server (10.0.2.2) has no https. -->
+    <application android:networkSecurityConfig="@xml/debug_network">
+        <!-- Pictures of every page, for the CI emulator. -->
+        <activity android:name="com.repwise.app.ui.GalleryActivity" android:exported="true" android:theme="@style/Theme.Ironcue" />
+    </application>
+</manifest>

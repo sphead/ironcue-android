@@ -14,7 +14,9 @@ fun fmtKg(v: Double): String =
 
 fun parseKg(text: String): Double = text.replace(',', '.').toDoubleOrNull() ?: 0.0
 
-private val dateFmt = DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm", Locale.getDefault())
+/** "Dec 23" in English, "23 déc." in French and Spanish. */
+fun dayPattern(): String = if (com.repwise.app.engine.I18n.lang == "en") "MMM d" else "d MMM"
+private val dateFmt get() = DateTimeFormatter.ofPattern(if (com.repwise.app.engine.I18n.lang == "en") "EEE, MMM d · HH:mm" else "EEE d MMM · HH:mm", Locale(com.repwise.app.engine.I18n.lang))
     .withZone(ZoneId.systemDefault())
 
 fun fmtDate(ts: Long): String = dateFmt.format(Instant.ofEpochMilli(ts))

@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -110,7 +108,7 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
             onClick = { if (agree) onAccept() else error = tr("Please tick the box to continue.") },
             shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().height(56.dp),
         ) { Text(tr("Agree and continue"), style = MaterialTheme.typography.titleMedium) }
-        if (onBack != null) androidx.compose.material3.OutlinedButton(onClick = onBack, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        if (onBack != null) OutlinedButton(onClick = onBack, shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
             Text(tr("Back to sign-in"), color = Brand.Ink, style = MaterialTheme.typography.titleMedium)
         }
         Text(tr("Saved with your account if you sign in, so you're asked again only when the terms change."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted,
@@ -135,7 +133,7 @@ private fun ConsentRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
 @Composable
 fun TermsUpdateDialog(onAccept: () -> Unit, onManageData: () -> Unit) {
     var agree by remember { mutableStateOf(false) }
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = {},
         properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         title = { Text(tr("We updated our terms")) },

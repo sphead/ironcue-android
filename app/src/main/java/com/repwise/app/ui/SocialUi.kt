@@ -960,7 +960,7 @@ internal fun CommentsSheet(vm: MainViewModel, p: IroncueApi.Post, onDismiss: () 
                         val names = stamps.flatMap { it.names }.distinct().take(3)
                         if (names.isNotEmpty()) Small(tr("Stamped by {0}", names.joinToString()), Modifier.fillMaxWidth(), center = true)
                     }
-                    if (p.canComment) {
+                    if (p.canComment && !p.mine) {   // stamps are for other people's workouts
                         Text(tr("Stamp it"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         StampWord.entries.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -970,7 +970,9 @@ internal fun CommentsSheet(vm: MainViewModel, p: IroncueApi.Post, onDismiss: () 
                                         if (!stamping) {
                                             stamping = true; error = null
                                             scope.launch {
-                                                if (vm.withAccount { IroncueApi.stamp(it, p.id, w.key, !on) } is Result.Ok) reload++ else error = tr("Couldn't stamp it. Try again.")
+                                                val r = vm.withAccount { IroncueApi.stamp(it, p.id, w.key, !on) }
+                                                if (r is Result.Ok) reload++
+                                                else error = if (r is Result.Rejected && r.error == "no_profile") errorText("no_profile") else tr("Couldn't stamp it. Try again.")
                                                 stamping = false
                                             }
                                         }

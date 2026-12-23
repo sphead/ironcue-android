@@ -76,7 +76,7 @@ internal fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () 
         PostBadges(w.badges)
         if (p.canComment || p.comments > 0) {
             Label(tr("Comments · {0}", p.comments))
-            BigButton(if (p.comments > 0) tr("See the comments") else tr("Stamp it or say something"), quiet = true) { comments = true }
+            BigButton(if (p.comments > 0) tr("See the comments") else if (p.mine) tr("Comments") else tr("Stamp it or say something"), quiet = true) { comments = true }
         }
     }
     if (comments) CommentsSheet(vm, p, onDismiss = { comments = false; onChanged() })

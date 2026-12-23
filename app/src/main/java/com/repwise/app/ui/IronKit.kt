@@ -57,6 +57,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
@@ -250,32 +253,39 @@ fun PlateView(grooves: List<Int>, modifier: Modifier = Modifier, big: String = "
 @Composable
 fun RingsView(weeks: List<Int>, seed: String, modifier: Modifier = Modifier) {
     val label = tr("Training rings: {0} weeks", weeks.size)
-    Canvas(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = label }) {
-        val dice = Dice(seed)
-        val ph = List(3) { dice.next() * 6 }
-        val am = listOf(2 + dice.next() * 3, 1.5f + dice.next() * 2, 1 + dice.next())
-        val hue = (.94f + dice.next() * .035f) * 360
-        val k = min(size.width, size.height) / 340f
-        val o = Offset(size.width / 2, size.height / 2)
-        val few = weeks.size < 4
-        val widths = weeks.map { if (few) 4f + min(it, 6) else 1f + min(it, 6) * .62f }
-        val gap = if (few) 3f else 1.1f
-        val fit = min(1.6f, 122f / max(widths.sumOf { (it + gap).toDouble() }.toFloat(), 1f))
-        var rad = 36f
-        widths.forEachIndexed { i, w ->
-            rad += (w / 2 + gap) * fit
-            val p = Path()
-            for (s in 0..72) {
-                val f = s / 72f * 2 * PI.toFloat()
-                val r = (rad + (am[0] * sin(2 * f + ph[0]) + am[1] * sin(3 * f + ph[1] + i * .03f) + am[2] * sin(5 * f + ph[2])) * rad / 110) * k
-                val q = Offset(o.x + r * cos(f), o.y + r * sin(f))
-                if (s == 0) p.moveTo(q.x, q.y) else p.lineTo(q.x, q.y)
-            }
-            p.close()
-            val n = min(weeks[i], 6)
-            drawPath(p, if (n == 0) Color(0xFF5C5C5C) else Color.hsv(hue, .72f - n * .05f, min(1f, .58f + n * .075f)), style = Stroke(max(.8f, w * fit) * k))
-            rad += w / 2 * fit
+    // Drawn once into a picture, so scrolling and turning the card never redraw the rings.
+    Spacer(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = label }.drawWithCache {
+        val img = ImageBitmap(max(1, size.width.roundToInt()), max(1, size.height.roundToInt()))
+        CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), size) { drawRings(weeks, seed) }
+        onDrawBehind { drawImage(img) }
+    })
+}
+
+private fun DrawScope.drawRings(weeks: List<Int>, seed: String) {
+    val dice = Dice(seed)
+    val ph = List(3) { dice.next() * 6 }
+    val am = listOf(2 + dice.next() * 3, 1.5f + dice.next() * 2, 1 + dice.next())
+    val hue = (.94f + dice.next() * .035f) * 360
+    val k = min(size.width, size.height) / 340f
+    val o = Offset(size.width / 2, size.height / 2)
+    val few = weeks.size < 4
+    val widths = weeks.map { if (few) 4f + min(it, 6) else 1f + min(it, 6) * .62f }
+    val gap = if (few) 3f else 1.1f
+    val fit = min(1.6f, 122f / max(widths.sumOf { (it + gap).toDouble() }.toFloat(), 1f))
+    var rad = 36f
+    widths.forEachIndexed { i, w ->
+        rad += (w / 2 + gap) * fit
+        val p = Path()
+        for (s in 0..72) {
+            val f = s / 72f * 2 * PI.toFloat()
+            val r = (rad + (am[0] * sin(2 * f + ph[0]) + am[1] * sin(3 * f + ph[1] + i * .03f) + am[2] * sin(5 * f + ph[2])) * rad / 110) * k
+            val q = Offset(o.x + r * cos(f), o.y + r * sin(f))
+            if (s == 0) p.moveTo(q.x, q.y) else p.lineTo(q.x, q.y)
         }
+        p.close()
+        val n = min(weeks[i], 6)
+        drawPath(p, if (n == 0) Color(0xFF5C5C5C) else Color.hsv(hue, .72f - n * .05f, min(1f, .58f + n * .075f)), style = Stroke(max(.8f, w * fit) * k))
+        rad += w / 2 * fit
     }
 }
 

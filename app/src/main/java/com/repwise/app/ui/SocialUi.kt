@@ -2066,7 +2066,7 @@ private fun LifterCard(p: IroncueApi.UserPage, program: String?) {
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Top) {
                 Avatar(p.displayName, 52, p.username)
                 Spacer(Modifier.weight(1f))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.offset(x = 8.dp, y = (-6).dp).background(Color(0xDB2A0C14), RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${p.level ?: 1}", color = Color.White, style = com.repwise.app.ui.theme.numberStyle(54))
                     Text(tr("Level"), color = rose, style = MaterialTheme.typography.labelMedium)
                 }

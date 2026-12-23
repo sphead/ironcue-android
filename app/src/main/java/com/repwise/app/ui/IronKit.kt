@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -249,14 +250,22 @@ fun PlateView(grooves: List<Int>, modifier: Modifier = Modifier, big: String = "
     }
 }
 
-/** Training rings: one per week, thicker the more you trained; a week off is thin and grey. The seed gives each person their own shape. */
+/**
+ * Training rings behind a profile card: one per week, thicker the more you trained; a week off is thin and grey. The seed gives
+ * each person their own shape. Rings and the shade that keeps the words readable are drawn once into one picture, so
+ * scrolling or turning the card never draws them again.
+ */
 @Composable
-fun RingsView(weeks: List<Int>, seed: String, modifier: Modifier = Modifier) {
+fun RingsView(weeks: List<Int>, seed: String, card: Color, modifier: Modifier = Modifier) {
     val label = tr("Training rings: {0} weeks", weeks.size)
-    // Drawn once into a picture, so scrolling and turning the card never redraw the rings.
-    Spacer(modifier.aspectRatio(1f).clearAndSetSemantics { contentDescription = label }.drawWithCache {
+    Spacer(modifier.clearAndSetSemantics { contentDescription = label }.drawWithCache {
         val img = ImageBitmap(max(1, size.width.roundToInt()), max(1, size.height.roundToInt()))
-        CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), size) { drawRings(weeks, seed) }
+        CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), size) {
+            val r = 165.dp.toPx(); val x = size.width - 93.dp.toPx(); val y = 128.dp.toPx()
+            inset(x - r, y - r, size.width - x - r, size.height - y - r) { drawRings(weeks, seed) }
+            drawRect(Brush.horizontalGradient(.22f to card, .75f to card.copy(alpha = .2f)))
+            drawRect(Brush.verticalGradient(.4f to card.copy(alpha = 0f), .95f to card))
+        }
         onDrawBehind { drawImage(img) }
     })
 }

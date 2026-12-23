@@ -2060,9 +2060,7 @@ private fun LifterCard(p: IroncueApi.UserPage, program: String?) {
         modifier = Modifier.fillMaxWidth().height(226.dp).graphicsLayer { rotationY = turn; cameraDistance = 14 * density }.semantics(mergeDescendants = true) {},
     ) {
         if (turn <= 90f) Box(Modifier.fillMaxSize()) {
-            RingsView(p.weeks.ifEmpty { listOf(0) }, p.username, Modifier.align(Alignment.TopEnd).requiredSize(330.dp).offset(x = 74.dp, y = 16.dp))
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(0.22f to Color(0xFF2A0C14), 0.75f to Color(0x332A0C14))))
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(0.4f to Color.Transparent, 0.95f to Color(0xFF2A0C14))))
+            RingsView(p.weeks.ifEmpty { listOf(0) }, p.username, Color(0xFF2A0C14), Modifier.fillMaxSize())
             Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Top) {
                 Avatar(p.displayName, 52, p.username)
                 Spacer(Modifier.weight(1f))

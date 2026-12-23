@@ -5,7 +5,9 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -151,16 +153,21 @@ fun IronImage(name: String, modifier: Modifier = Modifier, bright: Boolean = fal
     if (i == null) Box(modifier) else Image(i, contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit, colorFilter = if (bright || ThemePrefs.isDark) IronArt.lift else null)
 }
 
+/** True while the splash still covers the app. */
+val LocalSplashUp = androidx.compose.runtime.compositionLocalOf { false }
+
 /** The piece you're forging. It turns into place once; when a workout changed it, the old shape gives way to the new one. */
 @Composable
-fun ForgeView(piece: IronPiece, stage: Int, modifier: Modifier = Modifier) {
+fun ForgeView(piece: IronPiece, stage: Int, modifier: Modifier = Modifier, keepsMoving: Boolean = false) {
     val ctx = LocalContext.current
     val still = ironStill()
     val turn = remember { Animatable(0f) }
     val fade = remember { Animatable(0f) }
     var old by remember { mutableStateOf<Int?>(null) }
     var tap by remember { mutableStateOf(0) }
-    LaunchedEffect(piece, stage) {
+    val splashUp = LocalSplashUp.current
+    LaunchedEffect(piece, stage, splashUp) {
+        if (splashUp) return@LaunchedEffect
         val p = ctx.getSharedPreferences("display", Context.MODE_PRIVATE)
         val seen = p.getString("forgeSeen", null)?.split(":")
         p.edit().putString("forgeSeen", "${piece.key}:$stage").apply()
@@ -168,14 +175,19 @@ fun ForgeView(piece: IronPiece, stage: Int, modifier: Modifier = Modifier) {
         val was = if (seen?.size == 2 && seen[0] == piece.key) seen[1].toIntOrNull() else null
         if (was != null && was < stage) { old = was; fade.snapTo(1f); fade.animateTo(0f, tween(900, delayMillis = 500)); old = null }
     }
-    LaunchedEffect(piece, stage, tap) {
-        if (still) return@LaunchedEffect
+    LaunchedEffect(piece, stage, tap, splashUp) {
+        // Under the splash nobody would see it move, so it starts when the splash has gone.
+        if (still || splashUp) return@LaunchedEffect
+        if (keepsMoving) {
+            turn.animateTo(-34f, tween(1300))
+            turn.animateTo(34f, infiniteRepeatable(tween(2600, easing = CubicBezierEasing(.42f, 0f, .58f, 1f)), RepeatMode.Reverse))
+        }
         turn.snapTo(if (tap == 0) -38f else -24f)
         turn.animateTo(0f, tween(1700, easing = CubicBezierEasing(.15f, .85f, .25f, 1f)))
     }
     val label = if (stage >= Forge.STAGES) tr("Your finished piece") else if (stage == 0) tr("Raw iron, not shaped yet") else tr("Your iron, {0}% shaped", stage * 100 / Forge.STAGES)
     Box(
-        modifier.clickable(remember { MutableInteractionSource() }, indication = null) { tap++ }.clearAndSetSemantics { contentDescription = label }
+        modifier.clickable(remember { MutableInteractionSource() }, indication = null) { if (!keepsMoving) tap++ }.clearAndSetSemantics { contentDescription = label }
             .graphicsLayer { rotationY = turn.value; cameraDistance = 14f * density },
         contentAlignment = Alignment.Center,
     ) {

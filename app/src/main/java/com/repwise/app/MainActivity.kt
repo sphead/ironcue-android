@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                 var splashDone by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        RepWiseRoot(vm)
+                        androidx.compose.runtime.CompositionLocalProvider(com.repwise.app.ui.LocalSplashUp provides !splashDone) { RepWiseRoot(vm) }
                     }
                     if (!splashDone) com.repwise.app.ui.SplashOverlay { splashDone = true }
                 }

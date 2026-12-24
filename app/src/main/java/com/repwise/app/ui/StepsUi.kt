@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 /** Pictures for checking the look. Never set in the app. */
 internal var sampleSteps: List<Long>? = null
 
+private fun loc() = java.util.Locale(com.repwise.app.engine.I18n.lang)
 private fun stepCount(n: Long) = "%,d".format(loc(), n)
 private fun stepsOf(n: Long) = if (n == 1L) tr("1 step today") else tr("{0} steps today", stepCount(n))
 

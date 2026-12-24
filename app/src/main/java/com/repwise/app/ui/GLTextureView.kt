@@ -21,7 +21,7 @@ import javax.microedition.khronos.opengles.GL10
  * It keeps the small part of GLSurfaceView's API that the 3D bodies use: setRenderer, requestRender (draws when
  * asked) and queueEvent. Everything GL runs on one thread per view.
  */
-open class GLTextureView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+open class GLTextureView(context: Context, private val glVersion: Int = 2) : TextureView(context), TextureView.SurfaceTextureListener {
     private var renderer: GLSurfaceView.Renderer? = null
     private val thread = HandlerThread("ironcue-gl").apply { start() }
     private val gl = Handler(thread.looper)
@@ -32,6 +32,9 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
     private var surface: EGLSurface? = null
     @Volatile private var pending = false
     @Volatile private var shut = false
+
+    /** Below 1 the picture is painted a little smaller and stretched, which is much lighter on very fine screens. */
+    protected var scale = 1f
 
     init {
         isOpaque = false
@@ -59,16 +62,23 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
         if (shut) return
         gl.post {
+            val sw = (w * scale).toInt().coerceAtLeast(1); val sh = (h * scale).toInt().coerceAtLeast(1)
+            if (scale < 1f) st.setDefaultBufferSize(sw, sh)
             if (!makeSurface(st)) return@post
             val g = ctx?.gl as? GL10
             renderer?.onSurfaceCreated(g, config)
-            renderer?.onSurfaceChanged(g, w, h)
+            renderer?.onSurfaceChanged(g, sw, sh)
             drawFrame()
         }
     }
 
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
-        gl.post { if (surface != null) { renderer?.onSurfaceChanged(ctx?.gl as? GL10, w, h); drawFrame() } }
+        gl.post {
+            if (surface == null) return@post
+            val sw = (w * scale).toInt().coerceAtLeast(1); val sh = (h * scale).toInt().coerceAtLeast(1)
+            if (scale < 1f) st.setDefaultBufferSize(sw, sh)
+            renderer?.onSurfaceChanged(ctx?.gl as? GL10, sw, sh); drawFrame()
+        }
     }
 
     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
@@ -98,7 +108,7 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         }
         if (config == null) config = chooseConfig(e, display!!, 4) ?: chooseConfig(e, display!!, 0) ?: return false
         if (ctx == null) {
-            ctx = e.eglCreateContext(display, config, EGL10.EGL_NO_CONTEXT, intArrayOf(EGL_CONTEXT_CLIENT_VERSION, 2, EGL10.EGL_NONE))
+            ctx = e.eglCreateContext(display, config, EGL10.EGL_NO_CONTEXT, intArrayOf(EGL_CONTEXT_CLIENT_VERSION, glVersion, EGL10.EGL_NONE))
             if (ctx == null || ctx == EGL10.EGL_NO_CONTEXT) { ctx = null; return false }
         }
         destroySurface()
@@ -110,7 +120,7 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
     private fun chooseConfig(e: EGL10, d: EGLDisplay, samples: Int): EGLConfig? {
         val attrs = mutableListOf(
             EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_ALPHA_SIZE, 8,
-            EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+            EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, if (glVersion >= 3) 0x40 else EGL_OPENGL_ES2_BIT,
         )
         if (samples > 0) attrs += listOf(EGL10.EGL_SAMPLE_BUFFERS, 1, EGL10.EGL_SAMPLES, samples)
         attrs += EGL10.EGL_NONE

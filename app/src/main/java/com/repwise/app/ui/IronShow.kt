@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -14,9 +17,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -38,13 +44,15 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-// The moving iron (approved Dec 23): real turning pictures, unpacked in the background just before they're needed.
-// Nothing here is painted in 3D on the phone. It moves only while it's on screen. Same on iOS (IronShow.swift).
+// The moving iron (3D approved Dec 24): this file decides what it does, IronGL.kt paints it. Only the barbell with its
+// plates is still made of pictures. It moves only while it's on screen. Same on iOS (IronShow.swift).
 
 /** What the iron is doing. */
 sealed interface IronAct {
@@ -117,14 +125,22 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     var size = 0f
     var from: Int? = null
     val embers = ArrayList<Ember>()
-    private val last = HashMap<String, ImageBitmap>()
+    private var lastBar: ImageBitmap? = null
+    /** How far your iron looks, easing to where it is. */
+    private var shown = -1f
+    /** Where the turn was when the finished piece came, so it doesn't jump to its pose. */
+    private var turnedTo = 0f
 
     fun play(a: IronAct) {
         val p = now.act
         if (a == p) return
         // The same barbell or the same iron carries on; only its numbers change.
         if ((a is IronAct.Bar && p is IronAct.Bar) || (a is IronAct.Yours && p is IronAct.Yours && a.piece == p.piece)) { now = Playing(a, now.t); return }
-        was = if (still) null else now
+        // The same metal goes on being worked: raw iron into a piece, a piece into the fire. Anything else fades over.
+        val goesOn = (p is IronAct.Rock && a !is IronAct.Bar && a !is IronAct.Hot && a !is IronAct.Yours) || (p is IronAct.Shape && a is IronAct.Hot && p.piece == a.piece)
+        was = if (still || goesOn) null else now
+        turnedTo = angle
+        if (a is IronAct.Yours) shown = -1f
         now = Playing(a, if (still) 99f else 0f)
     }
 
@@ -146,8 +162,7 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
         size += (target - size) * (if (still) 1f else min(1f, d * 6)); lastSize = size
         if (!dragging) { speed += (28 - speed) * min(1f, d * 1.3f); angle += speed * d }
         angle = ((angle % 360) + 360) % 360
-        // Nothing starts before its first picture is here.
-        if (now.t > 0 || ready(now.act)) now.t += d
+        now.t += d
         was?.let { it.t += d; if (now.t >= .35f) was = null }
         hit += d
         (now.act as? IronAct.Bar)?.let { b ->
@@ -158,34 +173,75 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
             if (now.t > 1.05f && !now.struck) { now.struck = true; strike() }
             if (now.t > 2f && Random.nextFloat() < .09f * f) embers += Ember((Random.nextFloat() - .5f) * size * .7f, (Random.nextFloat() - .6f) * size * .4f, (Random.nextFloat() - .5f) * .4f, -.9f - Random.nextFloat(), true)
         }
+        (now.act as? IronAct.Yours)?.let { y ->
+            val want = y.stage.coerceIn(0, 12).toFloat()
+            if (shown < 0) shown = if (still) want else (from ?: y.stage).toFloat().coerceIn(0f, 12f)
+            shown = if (still) want else if (now.t < .5f) shown else shown + (want - shown) * min(1f, d * 3)
+        }
         embers.forEach { it.x += it.u * f; it.y += it.v * f; it.v += (if (it.floats) -.01f else .28f) * f; it.life -= (if (it.floats) .014f else .032f) * f }
         embers.removeAll { it.life <= 0 }
     }
 
-    private fun ready(a: IronAct) = when (a) {
-        IronAct.Rock, IronAct.Cycle -> get("t", turnOf(96).first) != null
-        is IronAct.Shape -> get("m" + a.piece.key, 0) != null
-        is IronAct.Bar -> get("br", 0) != null
-        is IronAct.Hot -> get("x" + a.piece.key, 0) != null
-        is IronAct.Yours -> true
+    private fun name(i: Int) = "br%02d".format(java.util.Locale.ROOT, i)
+
+    /** The 3D of this frame, around the middle [at] (dp). */
+    fun scene3D(at: Offset): List<IronDraw> {
+        if (size <= 0f) return emptyList()
+        val out = ArrayList<IronDraw>(6)
+        val kick = if (still) 0f else exp(-hit * 9); val side = size * (1 - .05f * kick)
+        val c = Offset(at.x, at.y + 4 * kick)
+        val al = if (was != null) cl(now.t / .35f) else 1f
+        was?.let { solids(out, it, 1 - al, side, c) }
+        solids(out, now, al, side, c)
+        return out
     }
 
-    private fun name(set: String, i: Int) = set + "%02d".format(java.util.Locale.ROOT, i)
-    private fun get(set: String, i: Int) = read(name(set, i))
-    private fun read(n: String) = if (still) IronFrames.now(ctx, n) else IronFrames.get(ctx, n)
-    private fun want(n: String) { if (!still) IronFrames.want(ctx, n) }
-    private fun turnOf(n: Int): Pair<Int, Float> { val p = angle / 360 * n; val i = floor(p).toInt(); return i % n to p - i }
+    private fun solids(out: MutableList<IronDraw>, p: Playing, al: Float, side: Float, at: Offset) {
+        val t = p.t; val a = angle * PI.toFloat() / 180
+        val h = if (still) 0f else exp(-hit * 1.4f) * .7f
+        fun piece(k: String, shape: Float, ang: Float, heat: Float, glow: Float, s: Float = side, y: Float = at.y) {
+            if (glow > .02f) out += IronDraw.Glow(k, shape, ang, glow * al, at.x, y, s)
+            out += IronDraw.Solid(k, shape, ang, heat, al, at.x, y, s)
+        }
+        /** Being shaped: it heats up half way and cools again. */
+        fun worked(k: String, u: Float) {
+            val x = cl(u); val e = maxOf(.85f * max(0f, sin(PI.toFloat() * x)).pow(1.2f), h)
+            piece(k, x * 12, a, 1 + e, e * .75f)
+        }
+        when (val act = p.act) {
+            IronAct.Rock -> piece("kb", 0f, a, 1 + h, h)
+            IronAct.Cycle -> {
+                val c = t - 1.6f; val n = floor(max(0f, c) / 3.9f).toInt(); val u = c - n * 3.9f
+                worked(cycle[n % 3].key, if (still || c < 0) 0f else if (u < 1.2f) sm(u / 1.2f) else if (u < 2.8f) 1f else if (u < 3.4f) 1 - sm((u - 2.8f) / .6f) else 0f)
+            }
+            is IronAct.Shape -> worked(act.piece.key, if (still || t >= 1) 1f else sm(t))
+            is IronAct.Bar -> {}
+            is IronAct.Hot -> {
+                val k = act.piece.key; val g = if (still) 1f else sm(cl((t - 1.1f) / .9f)); val breath = .5f - .5f * cos((t - 1.1f) * 1.7f)
+                val pose = ironPose(k); val full = 2 * PI.toFloat()
+                // The shortest way round from where it was.
+                var far = (turnedTo * PI.toFloat() / 180 - pose) % full; if (far > PI) far -= full; if (far < -PI) far += full
+                val ang = if (still) pose else pose + far * (1 - sm(cl(t / .9f))) + .55f * sin(t * 1.36f) * sm(cl(t / .9f))
+                piece(k, 12f, ang, 1 + max(.72f * g, h * (1 - g)), if (still) .85f else max(g * (.74f + .22f * breath), h * .8f * (1 - g)))
+            }
+            is IronAct.Yours -> {
+                val k = act.piece.key; val s = max(0f, shown)
+                if (act.stage >= Forge.STAGES && s > 11.9f) piece(k, 12f, a, 1.72f, .8f, side * .98f)
+                else {
+                    out += IronDraw.Outline(k, al * (if (still) .72f else .72f + .18f * sin(t * 1.6f)), at.x, at.y, side * 1.08f)
+                    piece(k, s, a, 1 + h, h, side * 1.05f * (.66f + .24f * s / 12), at.y + side * .03f)
+                }
+            }
+        }
+    }
 
+    /** Sparks, and the barbell. */
     fun draw(s: DrawScope, px: Float): Unit = with(s) {
         if (this@IronStage.size <= 0f) return@with
-        val h = if (still) 0f else exp(-hit * 1.4f)
-        val kick = if (still) 0f else exp(-hit * 9)
-        val side = this@IronStage.size * (1 - .05f * kick)
-        val at = Offset(this.size.width / 2 / px, this.size.height / 2 / px + 4 * kick)
-        if (h > .02f) halo(h * .42f, at, side, px)
+        val at = Offset(this.size.width / 2 / px, this.size.height / 2 / px)
         val al = if (was != null) cl(now.t / .35f) else 1f
-        was?.let { scene(it, 1 - al, side, at, h, px) }
-        scene(now, al, side, at, h, px)
+        if (was?.act is IronAct.Bar) bar(1 - al, at, px)
+        if (now.act is IronAct.Bar) bar(al, at, px)
         embers.forEach { e ->
             val c = Color(1f, (120 + e.life * 110) / 255f, 60 / 255f, cl(e.life))
             val p = Offset((at.x + e.x) * px, (at.y + e.y) * px)
@@ -193,100 +249,19 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
         }
     }
 
-    private fun DrawScope.one(b: ImageBitmap?, al: Float, side: Float, at: Offset, px: Float) {
-        if (b == null || al <= .01f) return
-        val w = (side * px).roundToInt()
+    private fun DrawScope.bar(al: Float, at: Offset, px: Float) {
+        val i = (plates * 6).roundToInt().coerceIn(0, 36)
+        if (!still) IronFrames.want(ctx, name(min(36, i + 2)))
+        val b = (if (still) IronFrames.now(ctx, name(i)) else IronFrames.get(ctx, name(i))) ?: lastBar ?: return
+        lastBar = b
+        if (al <= .01f) return
+        val w = (min(size.width / px, this@IronStage.size * 1.9f) * px).roundToInt()
         drawImage(b, IntOffset.Zero, IntSize(b.width, b.height), IntOffset((at.x * px - w / 2f).roundToInt(), (at.y * px - w / 2f).roundToInt()), IntSize(w, w), cl(al), filterQuality = FilterQuality.Medium)
     }
-
-    private fun DrawScope.halo(o: Float, at: Offset, side: Float, px: Float) {
-        val c = Offset(at.x * px, at.y * px); val r = side * .62f * px
-        // Before the first step the iron has no size yet, and a glow of no size isn't allowed.
-        if (o < .01f || r < 1f) return
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFE2452C).copy(alpha = cl(o)), Color(0x00E2452C)), c, r), r, c)
-    }
-
-    /** Two neighbouring pictures over each other, so the steps between them don't show. */
-    private fun DrawScope.pair(set: String, i: Int, next: Int, part: Float, al: Float, side: Float, at: Offset, px: Float) {
-        val a = get(set, i) ?: last[set]
-        if (a != null) { if (last.size > 5) last.clear(); last[set] = a }
-        one(a, al, side, at, px)
-        if (part > .03f) one(get(set, next), al * part, side, at, px)
-    }
-
-    private fun DrawScope.turn(set: String, n: Int, al: Float, side: Float, at: Offset, px: Float) {
-        val (i, part) = turnOf(n)
-        val back = speed < 0
-        want(name(set, (i + (if (back) n - 1 else 2)) % n))
-        pair(set, i, (i + 1) % n, part, al, side, at, px)
-    }
-
-    private fun DrawScope.morph(p: IronPiece, u: Float, al: Float, side: Float, at: Offset, px: Float) {
-        val f = cl(u) * 23; val i = f.toInt()
-        halo(sin(PI.toFloat() * cl(u)) * .4f * al, at, side, px)
-        for (k in 2..4) want(name("m" + p.key, min(23, i + k)))
-        pair("m" + p.key, i, min(23, i + 1), f - i, al, side, at, px)
-    }
-
-    /** The finished piece rocks from side to side. Pictures that look the same are stored once. */
-    private fun swayOf(i: Int): Int { val n = i % 24; return if (n in 7..11) 12 - n else if (n > 18) 36 - n else n }
-    private fun DrawScope.sway(set: String, t: Float, al: Float, side: Float, at: Offset, px: Float) {
-        val f = (t * 5.2f) % 24; val i = f.toInt()
-        want(name(set, swayOf(i + 2)))
-        pair(set, swayOf(i), swayOf(i + 1), f - i, al, side, at, px)
-    }
-
-    private fun DrawScope.scene(p: Playing, al: Float, side: Float, at: Offset, h: Float, px: Float) {
-        val t = p.t
-        when (val a = p.act) {
-            IronAct.Rock -> { turn("t", 96, al, side, at, px); if (h > .02f) turn("h", 48, h * .95f * al, side, at, px) }
-            IronAct.Cycle -> {
-                val c = t - 1.6f
-                if (still || c < 0) { turn("t", 96, al, side, at, px); if (c > -.6f) for (k in 0..2) want(name("mkb", k)) }
-                else {
-                    val n = floor(c / 3.9f).toInt(); val u = c - n * 3.9f; val k = cycle[n % 3]
-                    when {
-                        u < 1.2f -> morph(k, sm(u / 1.2f), al, side, at, px)
-                        u < 2.8f -> sway("s" + k.key, u - 1.2f, al, side, at, px)
-                        u < 3.4f -> { val v = 1 - sm((u - 2.8f) / .6f); val i = (v * 23).toInt(); for (b in 1..3) want(name("m" + k.key, maxOf(0, i - b))); morph(k, v, al, side, at, px) }
-                        else -> { one(get("m" + k.key, 0) ?: last["m" + k.key], al, side, at, px); for (b in 0..2) want(name("m" + cycle[(n + 1) % 3].key, b)) }
-                    }
-                }
-            }
-            is IronAct.Shape -> if (t <= 0) turn("t", 96, al, side, at, px) else if (t < 1) morph(a.piece, sm(t), al, side, at, px) else sway("s" + a.piece.key, if (still) 0f else t - 1, al, side, at, px)
-            is IronAct.Bar -> { val i = (plates * 6).roundToInt().coerceIn(0, 36); want(name("br", min(36, i + 2))); pair("br", i, i, 0f, al, min(size2(px), side * 1.9f), at, px) }
-            is IronAct.Hot -> {
-                val g = if (still) 1f else sm(cl((t - 1.1f) / .9f)); val breath = .5f - .5f * cos((t - 1.1f) * 1.7f); val q = if (still) 0f else t; val k = a.piece.key
-                if (g < 1) halo(.28f * (1 - g) * al, at, side * 1.08f, px)
-                val i = swayOf((q * 5.2f).roundToInt() % 24)
-                val glow = get("b$k", i) ?: last["b$k"]; if (glow != null) last["b$k"] = glow
-                one(glow, al * g * (if (still) .9f else .78f + .22f * breath), side * 1.6f, at, px)
-                // The finished handle has no cold pictures of its own: it's only ever shown finished.
-                if (g < 1 && a.piece != IronPiece.HANDLE) sway("s$k", q, al, side, at, px)
-                sway("x$k", q, if (a.piece == IronPiece.HANDLE) al else al * g, side, at, px)
-            }
-            is IronAct.Yours -> {
-                val k = a.piece.key
-                if (a.stage >= Forge.STAGES) {
-                    one(get("b$k", swayOf((t * 5.2f).roundToInt() % 24)) ?: last["b$k"], al * .85f, side * 1.6f, at, px)
-                    sway("x$k", if (still) 0f else t, al, side, at, px)
-                } else {
-                    one(get("r", k), al * (if (still) .72f else .62f + .2f * sin(t * 1.6f)), side * 1.08f, at, px)
-                    val s = side * (.64f + .2f * a.stage / Forge.STAGES); val c = Offset(at.x, at.y + side * .05f)
-                    val old = from
-                    val fade = if (old != null && !still) cl((t - .5f) / .9f) else 1f
-                    if (old != null && fade < 1) iron(k, old, al * (1 - fade), s, c, px)
-                    iron(k, Forge.turning(a.stage), al * fade, s, c, px)
-                    if (fade >= 1) from = null
-                }
-            }
-        }
-    }
-    private fun get(set: String, key: String) = read(set + key)
-    private fun DrawScope.iron(k: String, shape: Int, al: Float, s: Float, at: Offset, px: Float) =
-        if (shape == 0) turn("t", 96, al, s, at, px) else turn(name("v$k", shape), 48, al, s, at, px)
-    private fun DrawScope.size2(px: Float) = this.size.width / px
 }
+
+/** How far the glow may reach past the iron's own space, above and below. */
+private const val ROOM = 56
 
 /** The moving iron. `iron` is its size; `strikes` hits it with the hammer each time it goes up. */
 @Composable
@@ -299,10 +274,14 @@ fun IronShow(act: IronAct, iron: Dp, modifier: Modifier = Modifier, strikes: Int
     val tick = remember { mutableIntStateOf(0) }
     val splashUp by rememberUpdatedState(LocalSplashUp.current)
     val target by rememberUpdatedState(iron.value)
-    LaunchedEffect(s, act) { s.play(act); if (still) { s.step(0f, target); tick.intValue++ } }
+    var view by remember { mutableStateOf<IronGLView?>(null) }
+    var room by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    fun paint() { view?.show(s.scene3D(Offset(room.width / 2, room.height / 2 + ROOM))) }
+    LaunchedEffect(view, room) { if (room.width > 0) paint() }
+    LaunchedEffect(s, act) { s.play(act); if (still) { s.step(0f, target); tick.intValue++; paint() } }
     LaunchedEffect(s, strikes) { if (strikes > 0) s.strike() }
     LaunchedEffect(s) {
-        if (still) { s.step(0f, target); tick.intValue++; return@LaunchedEffect }
+        if (still) { s.step(0f, target); tick.intValue++; paint(); return@LaunchedEffect }
         var before = 0L; var drawn = 0L; var frames = 0; var late = 0
         while (true) {
             // The slow turn needs 30 pictures a second, so the phone rests in between.
@@ -310,10 +289,15 @@ fun IronShow(act: IronAct, iron: Dp, modifier: Modifier = Modifier, strikes: Int
             withFrameNanos { n ->
             // Under the splash nobody would see it move, so it starts when the splash has gone.
             if (splashUp) { before = 0; drawn = n; return@withFrameNanos }
-            if (before > 0 && frames in 0..400) { frames++; if (n - before > 66_000_000) late++; if (frames > 45 && late > frames / 4) IronStage.slow = true }
+            if (before > 0 && frames in 0..400) {
+                frames++; if (n - before > 66_000_000) late++
+                if (frames > 45 && late > frames / 4) IronStage.slow = true
+                // The painting has its own thread: fewer than half of the pictures ready means this phone can't keep up.
+                val v = view; if (v != null && v.asked in 60..200 && v.painted in 1 until v.asked / 2) IronStage.slow = true
+            }
             before = n
             val d = (n - drawn) / 1e9f
-            if (drawn == 0L || s.quick || d > .030f) { s.step(if (drawn == 0L) 0f else min(.05f, d), target); drawn = n; tick.intValue++ }
+            if (drawn == 0L || s.quick || d > .030f) { s.step(if (drawn == 0L) 0f else min(.05f, d), target); drawn = n; tick.intValue++; paint() }
             }
         }
     }
@@ -329,8 +313,17 @@ fun IronShow(act: IronAct, iron: Dp, modifier: Modifier = Modifier, strikes: Int
             onDragEnd = { s.dragging = false; s.speed = s.speed.coerceIn(-900f, 900f) }, onDragCancel = { s.dragging = false },
         ) { ch, dx -> ch.consume(); val g = dx / density * .9f; IronStage.angle -= g; s.speed = s.speed * .6f - g * 24 }
     }
-    Canvas(modifier.then(drag).clearAndSetSemantics { contentDescription = label }) {
-        tick.intValue
-        s.draw(this, density)
+    // Behind its neighbours: the glow reaches a little past its own space and must not cover a button there.
+    BoxWithConstraints(Modifier.zIndex(-1f).then(modifier).then(drag).clearAndSetSemantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        val w = maxWidth; val h = if (constraints.hasBoundedHeight) maxHeight else iron
+        room = androidx.compose.ui.geometry.Size(w.value, h.value)
+        AndroidView(
+            factory = { c -> IronGLView(c).also { view = it } }, onRelease = { it.shutdown(); if (view === it) view = null },
+            modifier = Modifier.requiredSize(w, h + (ROOM * 2).dp),
+        )
+        Canvas(Modifier.size(w, h)) {
+            tick.intValue
+            s.draw(this, density)
+        }
     }
 }

@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.repwise.app.GoalView
 import com.repwise.app.HistoryItem
+import com.repwise.app.data.ExerciseEntity
 import com.repwise.app.data.SetEntity
 import com.repwise.app.engine.*
 import com.repwise.app.model.Muscle

@@ -1282,7 +1282,7 @@ fun ProfileEditor(vm: MainViewModel, asPage: Boolean = false, onDismiss: () -> U
                     { SwitchRow(null, tr("Show my program"), tr("Lets people see and start the program you follow."), showProgram && public, public) { showProgram = it } },
                     { SwitchRow(null, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), allowCopy && public, public) { allowCopy = it } },
                 )
-                else if (!current.public) Rows(
+                else if (current?.public == false) Rows(
                     { SwitchRow(null, tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), public) { public = it } },
                 )
                 else Small(tr("Who can see you: Settings, Privacy and safety."))

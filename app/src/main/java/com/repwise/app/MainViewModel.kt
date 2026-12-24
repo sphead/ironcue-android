@@ -1804,7 +1804,7 @@ class MainViewModel(
         val ex = exercises.value.firstOrNull { it.id == s.exerciseId } ?: return@launch
         val same = activeSets.value.filter { it.exerciseOrder == s.exerciseOrder && it.id != s.id }
         val finding = same.none { it.completed } && isFindingWeight(s.exerciseId, s.workoutId)
-        fun next(r: Int?): Double? = com.repwise.app.engine.InSession.nextWeight(s.weightKg, s.reps, r, s.targetReps ?: return null, s.targetRir ?: 2, planned, ProgressionEngine.stepOf(ex.toInfo()), finding)
+        fun next(r: Int?): Double? { return com.repwise.app.engine.InSession.nextWeight(s.weightKg, s.reps, r, s.targetReps ?: return null, s.targetRir ?: 2, planned, ProgressionEngine.stepOf(ex.toInfo()), finding) }
         val before = next(s.rir)
         if (before != null && next(rated.rir) == null) {
             // It went as planned after all: back to the coach's weight.

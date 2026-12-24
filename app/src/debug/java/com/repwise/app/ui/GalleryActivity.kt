@@ -112,7 +112,9 @@ private fun Gallery(vm: MainViewModel, page: String) {
     val acct by vm.account.collectAsStateWithLifecycle()
     val nil: () -> Unit = {}
     when (page) {
-        "home" -> HomeScreen(vm, nil, nil, nil, nil)
+        "home" -> { sampleSteps = listOf(2100, 6600, 2500, 2050, 2650, 1900, 936); HomeScreen(vm, nil, nil, nil, nil) }
+        "steps" -> StepsPage(listOf(2100, 6600, 2500, 2050, 2650, 1900, 936), nil, nil)
+        "join" -> JoinExercisesPage(vm, nil)
         "train" -> TrainScreen(vm, nil, nil, nil, nil)
         "progress" -> ProgressHome(vm, {}, nil, {}, nil)
         "history" -> ProgressHistoryScreen(vm, nil) {}

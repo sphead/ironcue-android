@@ -67,13 +67,16 @@ class IronRulesTest {
         assertEquals(9800L, TodayLift.round(9768.0)); assertEquals(460L, TodayLift.round(456.0)); assertEquals(null, TodayLift.kg(null))
     }
 
-    @Test fun everyTurningPictureIsInTheApp() {
-        val dir = java.io.File("src/main/assets/iron/turn"); val have = dir.list().orEmpty().map { it.removeSuffix(".webp") }.toSet()
-        fun n(s: String, i: Int) = s + "%02d".format(java.util.Locale.ROOT, i)
-        val sway = (0..6) + (12..18)
-        val need = (0..95).map { n("t", it) } + (0..47).map { n("h", it) } + (0..36).map { n("br", it) } +
-            listOf("kb", "db", "pl").flatMap { k -> (0..23).map { n("m$k", it) } + sway.map { n("s$k", it) } } +
-            listOf("kb", "db", "pl", "hd").flatMap { k -> sway.map { n("x$k", it) } + sway.map { n("b$k", it) } + listOf("r$k") + (2..10 step 2).flatMap { s -> (0..47).map { n(n("v$k", s), it) } } }
-        assertEquals(emptyList<String>(), need.filter { it !in have }); assertEquals(need.size, have.size)
+    @Test fun theIronModelsAndTheBarbellAreInTheApp() {
+        val have = java.io.File("src/main/assets/iron/turn").list().orEmpty().toSet()
+        assertEquals((0..36).map { "br%02d.webp".format(java.util.Locale.ROOT, it) }.toSet(), have)
+        for (p in IronPiece.entries) {
+            val b = java.io.File("src/main/assets/iron3d/${p.key}.bin").readBytes()
+            assertEquals(p.key, "IRN1", String(b, 0, 4))
+            val h = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN); val n = h.getInt(4); val f = h.getInt(8)
+            val z = java.util.zip.Inflater(true); z.setInput(b, 12, b.size - 12); val out = ByteArray(f * 6 + 13 * 7 * n + 1); var at = 0
+            while (!z.finished()) { val got = z.inflate(out, at, out.size - at); if (got == 0) break; at += got }
+            assertEquals(p.key, f * 6 + 13 * 7 * n, at)
+        }
     }
 }

@@ -83,6 +83,33 @@ object HealthSync {
         }.getOrDefault(emptyList())
     }
 
+    // ---- steps: shown on Home, only on this phone, never sent anywhere
+
+    val stepsPermissions: Set<String> = setOf(HealthPermission.getReadPermission(androidx.health.connect.client.records.StepsRecord::class))
+
+    fun stepsEnabled(ctx: Context = app): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("steps", false)
+    fun setStepsEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("steps", on).apply()
+
+    /** Steps for each of the last 7 days, today last. Null when off, not allowed, or not available. */
+    suspend fun readSteps(ctx: Context): List<Long>? {
+        if (!stepsEnabled(ctx) || !available(ctx)) return null
+        return runCatching {
+            val client = HealthConnectClient.getOrCreate(ctx)
+            if (!client.permissionController.getGrantedPermissions().containsAll(stepsPermissions)) return null
+            val total = androidx.health.connect.client.records.StepsRecord.COUNT_TOTAL
+            val today = java.time.LocalDate.now()
+            // Health Connect adds up phone and watch itself, without counting the same steps twice.
+            val days = client.aggregateGroupByPeriod(
+                androidx.health.connect.client.request.AggregateGroupByPeriodRequest(
+                    setOf(total),
+                    androidx.health.connect.client.time.TimeRangeFilter.between(today.minusDays(6).atStartOfDay(), today.plusDays(1).atStartOfDay()),
+                    java.time.Period.ofDays(1),
+                ),
+            ).associate { it.startTime.toLocalDate() to (it.result[total] ?: 0L) }
+            (6 downTo 0).map { (days[today.minusDays(it.toLong())] ?: 0L).coerceIn(0L, 200_000L) }
+        }.getOrNull()
+    }
+
     /** SDK_AVAILABLE, or needs installing/updating (Android 13 and older use the Health Connect app). */
     fun status(ctx: Context): Int = HealthConnectClient.getSdkStatus(ctx)
 

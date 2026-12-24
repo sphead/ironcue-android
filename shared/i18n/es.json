@@ -4581,5 +4581,18 @@
  "Remembered for this exercise": "Se recuerda para este ejercicio",
  "STILL OPEN": "QUEDAN POR HACER",
  "+ {0} more": "+ {0} más",
- "Who can see you: Settings, Privacy and safety.": "Quién puede verte: Ajustes, Privacidad y seguridad."
+ "Who can see you: Settings, Privacy and safety.": "Quién puede verte: Ajustes, Privacidad y seguridad.",
+ "Show my steps": "Mostrar mis pasos",
+ "On Home, only for you. They stay on this phone and don't count toward your crew goal.": "En Inicio, solo para ti. Se quedan en este teléfono y no cuentan para el objetivo del equipo.",
+ "1 step today": "1 paso hoy",
+ "{0} steps today": "{0} pasos hoy",
+ "steps today": "pasos hoy",
+ "steps on {0}": "pasos el {0}",
+ "{0} steps": "{0} pasos",
+ "Steps": "Pasos",
+ "{0} a day": "{0} al día",
+ "Read from Health Connect. Your steps stay on this phone.": "Leído de Health Connect. Tus pasos se quedan en este teléfono.",
+ "Read from Apple Health. Your steps stay on this phone.": "Leído de Apple Salud. Tus pasos se quedan en este teléfono.",
+ "Turn steps off": "Desactivar los pasos",
+ "Only zeros? In the Health app, open Sharing, Apps, Ironcue and allow Steps.": "¿Solo ceros? En la app Salud, abre Compartir, Apps, Ironcue y permite Pasos."
 }

@@ -231,7 +231,6 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     var editProfile by remember { mutableStateOf(false) }
     var openUser by remember { mutableStateOf<String?>(null) }
     var inbox by remember { mutableStateOf(false) }
-    var showSaved by remember { mutableStateOf(false) }
     val unseen by vm.activityUnseen.collectAsStateWithLifecycle()
     val inboxPending by vm.inboxPending.collectAsStateWithLifecycle()
     LaunchedEffect(ps.pendingCode) { if (ps.pendingCode != null) section = Section.CREW }
@@ -252,11 +251,10 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             }
             OneLine(tr(section.labelEn), if (section == Section.HUB) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge, Brand.Ink, Modifier.weight(1f))
             if (account != null) {
-                IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
-                IconButton(onClick = { showSaved = true }) { Icon(Icons.Filled.BookmarkBorder, tr("Saved")) }
+                IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines"), tint = Brand.Ink) }
                 IconButton(onClick = { inbox = true }) {
                     BadgedBox(badge = { if (unseen > 0) Badge { Text(if (unseen > 9) "9+" else "$unseen") } }) {
-                        Icon(Icons.Filled.Notifications, if (unseen > 0) tr("Activity, {0} new", unseen) else tr("Activity"))
+                        Icon(Icons.Filled.Notifications, tint = Brand.Ink, contentDescription = if (unseen > 0) tr("Activity, {0} new", unseen) else tr("Activity"))
                     }
                 }
             }
@@ -266,7 +264,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             when {
                 section == Section.CREW -> TogetherScreen(vm, onSignIn, onGoToWorkout, onPro, onOpenPrograms, embedded = true)
                 account == null -> SignedOut(onSignIn)
-                // One page: who's training now, your crew in one row, Compete and Boards, then the feed.
+                // One page: your crew in one slim row, one row of small buttons, then the posts.
                 section == Section.HUB -> FeedSection(
                     vm, onUser = { openUser = it }, onSetUp = { editProfile = true }, onSearch = { search = true }, onGoToWorkout = onGoToWorkout,
                     header = {
@@ -299,7 +297,6 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
         }
     }
     if (inbox) ActivityInbox(vm, onUser = { openUser = it }, onChallenges = { inbox = false; section = Section.CHALLENGES }, onDismiss = { inbox = false })
-    if (showSaved) SavedPostsDialog(vm, onGoToWorkout = { showSaved = false; onGoToWorkout() }, onDismiss = { showSaved = false })
     if (search) SearchDialog(vm, onUser = { openUser = it }, onOpenPrograms = { search = false; onOpenPrograms() }, onDismiss = { search = false })
     if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false })
     if (invite) InviteDialog(vm, onDismiss = { invite = false })
@@ -1346,8 +1343,9 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
     var duelWith by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val mine by vm.myPage.collectAsStateWithLifecycle()
     LaunchedEffect(username, reload) {
-        val r = vm.withAccount { IroncueApi.userPage(it, username) }
+        val r = vm.loadUserPage(username)
         if (r is Result.Ok) page = r.value else error = if (r is Result.Rejected && r.code == 404) tr("This profile isn't available.") else r.problem()
     }
     UserPageShell(embedded, onDismiss) shell@{
@@ -1356,7 +1354,8 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                     actions = { if (page?.mine == false) TextButton(onClick = { reporting = true }) { Text(tr("Report")) } },
                 )
-                val p = page
+                // Your own page: the copy from last time shows at once while the new one loads.
+                val p = page ?: mine?.takeIf { embedded && it.username == username }
                 if (p == null) {
                     Box(Modifier.padding(18.dp)) { if (error != null) EmptyState(tr("Can't open this profile"), error!!) else Skeleton() }
                     return@shell

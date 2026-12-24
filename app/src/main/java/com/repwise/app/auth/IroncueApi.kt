@@ -351,7 +351,7 @@ object IroncueApi {
     private fun JSONObject.str(k: String): String? = if (isNull(k)) null else optString(k).takeIf { it.isNotEmpty() }
     private fun JSONObject.intOrNull(k: String): Int? = if (has(k) && !isNull(k)) optInt(k) else null
 
-    private fun profileOf(o: JSONObject) = Profile(
+    internal fun profileOf(o: JSONObject) = Profile(
         o.getString("username"), o.optString("displayName"), o.optBoolean("public"),
         o.optBoolean("discoverable", true), o.optBoolean("onBoards", false), o.optBoolean("showProgram", true), o.str("gym"),
         o.optBoolean("allowCopy", true), o.optString("commentsMode").takeIf { it in setOf("everyone", "followers", "close", "off") } ?: "followers",
@@ -390,7 +390,9 @@ object IroncueApi {
         audience = o.str("audience"), commentsMode = o.str("commentsMode"),
     )
 
-    suspend fun socialMe(token: String): Result<SocialMe> = call("GET", "/v1/social/profile", token, null) { b ->
+    /** [raw] gets your profile as the server sent it (null when you have none), for the copy on this phone. */
+    suspend fun socialMe(token: String, raw: (JSONObject?) -> Unit = {}): Result<SocialMe> = call("GET", "/v1/social/profile", token, null) { b ->
+        raw(b.optJSONObject("profile"))
         SocialMe(b.optJSONObject("profile")?.let { profileOf(it) }, b.optJSONArray("blocked")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())
     }
     suspend fun setProfile(token: String, p: Profile): Result<Profile> =
@@ -454,8 +456,10 @@ object IroncueApi {
         call("GET", "/v1/social/feed?v=2&kind=${if (discover) "discover" else "following"}${before?.let { "&before=$it" } ?: ""}", token, null) { b ->
             b.getJSONArray("posts").objects().map { postOf(it) }
         }
-    suspend fun userPage(token: String, username: String): Result<UserPage> =
-        if (!USERNAME.matches(username)) Result.Rejected(404) else call("GET", "/v1/social/users/$username?v=2", token, null) { o ->
+    /** [raw] gets the page as the server sent it, for the copy of your own page on this phone. */
+    suspend fun userPage(token: String, username: String, raw: (JSONObject) -> Unit = {}): Result<UserPage> =
+        if (!USERNAME.matches(username)) Result.Rejected(404) else call("GET", "/v1/social/users/$username?v=2", token, null) { o -> userPageOf(o).also { raw(o) } }
+    internal fun userPageOf(o: JSONObject): UserPage =
             UserPage(o.getString("username"), o.optString("displayName"), o.optBoolean("mine"), o.optInt("followers"), o.optInt("following"),
                 o.optBoolean("isFollowing"), o.getJSONArray("posts").objects().map { postOf(it) },
                 o.intOrNull("level"), o.str("programId"), o.intOrNull("streak"), o.str("gym"),
@@ -465,7 +469,6 @@ object IroncueApi {
                     t.str("name")?.take(40)?.let { n -> if (kg in 0.0..450.0 && reps in 1..100) TopLift(n, kg, reps, t.optLong("at")) else null }
                 } ?: emptyList(),
                 o.optJSONArray("weeks")?.let { a -> (0 until a.length()).map { a.optInt(it).coerceIn(0, 14) }.takeLast(52) } ?: emptyList())
-        }
     suspend fun like(token: String, postId: String, on: Boolean): Result<Unit> =
         if (!POST_ID.matches(postId)) Result.Rejected(400) else call(if (on) "PUT" else "DELETE", "/v1/social/likes/$postId", token, null) { }
     suspend fun follow(token: String, username: String, on: Boolean): Result<Unit> =

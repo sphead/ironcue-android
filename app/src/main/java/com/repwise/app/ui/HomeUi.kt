@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Group
@@ -488,7 +489,9 @@ private fun TrainTile(icon: ImageVector, title: String, modifier: Modifier, enab
 
 /** You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar. */
 @Composable
-fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit, onBadges: () -> Unit = {}) {
+fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit, onBadges: () -> Unit = {}, onGoToWorkout: () -> Unit = {}) {
+    var saved by remember { mutableStateOf(false) }
+    if (saved) SavedPostsDialog(vm, onGoToWorkout = { saved = false; onGoToWorkout() }, onDismiss = { saved = false })
     val social by vm.socialProfile.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     val profileLoad by vm.profile.collectAsStateWithLifecycle()
@@ -497,6 +500,7 @@ fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit, 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(username?.let { "@$it" } ?: tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (username != null) IconButton(onClick = { saved = true }) { Icon(Icons.Filled.BookmarkBorder, tr("Saved"), tint = Brand.Ink) }
             BellButton()
             IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, tr("Settings"), tint = Brand.Ink) }
         }

@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
@@ -99,7 +101,7 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
         var angle = 0f
         var lastSize = 0f
         /** This phone drops pictures: keep the iron still until the app starts again. */
-        var slow = false
+        var slow by mutableStateOf(false)
         val cycle = listOf(IronPiece.KETTLEBELL, IronPiece.DUMBBELL, IronPiece.PLATE)
     }
 
@@ -297,13 +299,17 @@ fun IronShow(act: IronAct, iron: Dp, modifier: Modifier = Modifier, strikes: Int
     LaunchedEffect(s) {
         if (still) { s.step(0f, target); tick.intValue++; return@LaunchedEffect }
         var before = 0L; var drawn = 0L; var frames = 0; var late = 0
-        while (true) withFrameNanos { n ->
+        while (true) {
+            // The slow turn needs 30 pictures a second, so the phone rests in between.
+            if (!s.quick) kotlinx.coroutines.delay(18)
+            withFrameNanos { n ->
             // Under the splash nobody would see it move, so it starts when the splash has gone.
             if (splashUp) { before = 0; drawn = n; return@withFrameNanos }
-            if (before > 0 && frames in 0..400) { frames++; if (n - before > 50_000_000) late++; if (frames > 90 && late > frames / 4) IronStage.slow = true }
+            if (before > 0 && frames in 0..400) { frames++; if (n - before > 66_000_000) late++; if (frames > 45 && late > frames / 4) IronStage.slow = true }
             before = n
             val d = (n - drawn) / 1e9f
             if (drawn == 0L || s.quick || d > .030f) { s.step(if (drawn == 0L) 0f else min(.05f, d), target); drawn = n; tick.intValue++ }
+            }
         }
     }
     val label = when (act) {

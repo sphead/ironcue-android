@@ -99,6 +99,19 @@ object BackupMerge {
                 program == null && trial == null && addShelf.isEmpty()
     }
 
+    /** [b] with the exercises you joined under our names, so a backup made before the join doesn't bring yours back. */
+    fun renamed(b: Backup, joined: Map<String, String>): Backup {
+        if (joined.isEmpty()) return b
+        val to = joined.mapKeys { it.key.lowercase() }
+        fun n(s: String) = to[s.lowercase()] ?: s
+        return b.copy(
+            exercises = b.exercises.filterNot { it.custom && it.name.lowercase() in to },
+            workouts = b.workouts.map { w -> w.copy(sets = w.sets.map { it.copy(exercise = n(it.exercise)) }, notes = w.notes.map { it.copy(exercise = n(it.exercise)) }) },
+            feedback = b.feedback.map { it.copy(exercise = n(it.exercise)) },
+            routines = b.routines.map { r -> r.copy(items = r.items.map { it.copy(exercise = n(it.exercise)) }) },
+        )
+    }
+
     /** [local] is this phone's data (its exercises = every exercise in the phone's library). */
     fun plan(local: Backup, remote: Backup): Plan {
         val tomb = local.deleted + remote.deleted

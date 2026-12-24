@@ -173,8 +173,34 @@ internal object ExerciseCatalogMore {
         x("Banded Lateral Walk", Muscle.GLUTES, EquipType.BODYWEIGHT, Gear.BAND, false, 2.5, Pattern.GLUTE_ISO, null, Joint.HIP),
         x("Band Assisted Pull Ups", Muscle.BACK, EquipType.BODYWEIGHT, Gear.BAND, true, 2.5, Pattern.VERTICAL_PULL, null, Joint.SHOULDER, Joint.ELBOW),
         x("Banded Glute Bridge", Muscle.GLUTES, EquipType.BODYWEIGHT, Gear.BAND, false, 2.5, Pattern.HIP_THRUST, null, Joint.HIP),
+        x("Ab Scissors", Muscle.CORE, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.CORE_FLEXION, null, Joint.LOWER_BACK),
+        x("Flutter Kicks", Muscle.CORE, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.CORE_FLEXION, null, Joint.LOWER_BACK),
+        x("Weighted Decline Crunch", Muscle.CORE, EquipType.DUMBBELL, Gear.DUMBBELL, false, 2.0, Pattern.CORE_FLEXION, 0.25, Joint.LOWER_BACK),
+        x("Drag Curl", Muscle.BICEPS, EquipType.BARBELL, Gear.BARBELL, false, 2.5, Pattern.CURL, 0.75, Joint.ELBOW),
+        x("Barbell Wrist Curl", Muscle.BICEPS, EquipType.BARBELL, Gear.BARBELL, false, 2.5, Pattern.CURL, 0.5, Joint.WRIST),
+        x("Barbell Wrist Extension", Muscle.BICEPS, EquipType.BARBELL, Gear.BARBELL, false, 2.5, Pattern.CURL, 0.3, Joint.WRIST),
+        x("Dumbbell Side Bend", Muscle.CORE, EquipType.DUMBBELL, Gear.DUMBBELL, false, 2.0, Pattern.CORE_FLEXION, 0.4, Joint.LOWER_BACK),
+        x("Cable Wood Chop", Muscle.CORE, EquipType.CABLE, Gear.CABLE, false, 2.5, Pattern.CORE_STABILITY, 0.9, Joint.LOWER_BACK),
+        x("Toes to Bar", Muscle.CORE, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.CORE_FLEXION, null, Joint.SHOULDER, Joint.LOWER_BACK),
+        x("Oblique Crunch", Muscle.CORE, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.CORE_FLEXION, null),
+        x("Chest-Supported Y Raise", Muscle.SHOULDERS, EquipType.DUMBBELL, Gear.DUMBBELL, false, 2.0, Pattern.REAR_DELT, 0.25, Joint.SHOULDER),
+        x("Pistol Squat", Muscle.QUADS, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, true, 2.5, Pattern.SQUAT, null, Joint.KNEE, Joint.HIP),
+        x("Sissy Squat", Muscle.QUADS, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.KNEE_EXTENSION, null, Joint.KNEE),
+        x("Zercher Squat", Muscle.QUADS, EquipType.BARBELL, Gear.BARBELL, true, 2.5, Pattern.SQUAT, 0.7, Joint.KNEE, Joint.HIP, Joint.LOWER_BACK),
+        x("Overhead Squat", Muscle.QUADS, EquipType.BARBELL, Gear.BARBELL, true, 2.5, Pattern.SQUAT, 0.4, Joint.KNEE, Joint.HIP, Joint.SHOULDER, Joint.WRIST),
+        x("Dumbbell Curtsy Lunge", Muscle.GLUTES, EquipType.DUMBBELL, Gear.DUMBBELL, true, 2.0, Pattern.LUNGE, 0.8, Joint.KNEE, Joint.HIP),
+        x("Cable Hip Abduction", Muscle.GLUTES, EquipType.CABLE, Gear.CABLE, false, 2.5, Pattern.GLUTE_ISO, 0.7, Joint.HIP),
+        x("Tibialis Raise", Muscle.CALVES, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.CALF_RAISE, null),
+        x("Zottman Curl", Muscle.BICEPS, EquipType.DUMBBELL, Gear.DUMBBELL, false, 2.0, Pattern.CURL, 0.36, Joint.ELBOW, Joint.WRIST),
+        x("Plate Front Raise", Muscle.SHOULDERS, EquipType.DUMBBELL, Gear.DUMBBELL, false, 2.0, Pattern.FRONT_RAISE, 1.5, Joint.SHOULDER),
+        x("Renegade Row", Muscle.BACK, EquipType.DUMBBELL, Gear.DUMBBELL, true, 2.0, Pattern.HORIZONTAL_PULL, 0.2, Joint.ELBOW, Joint.WRIST, Joint.LOWER_BACK),
+        x("Wall Sit", Muscle.QUADS, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.SQUAT, null, Joint.KNEE),
+        x("Dead Hang", Muscle.BACK, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.VERTICAL_PULL, null, Joint.SHOULDER),
+        x("Hollow Hold", Muscle.CORE, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.CORE_STABILITY, null, Joint.LOWER_BACK),
+        x("Barbell Thruster", Muscle.QUADS, EquipType.BARBELL, Gear.BARBELL, true, 2.5, Pattern.SQUAT, 0.45, Joint.KNEE, Joint.HIP, Joint.SHOULDER, Joint.ELBOW),
+        x("Reverse Hyperextension", Muscle.GLUTES, EquipType.BODYWEIGHT, Gear.BODYWEIGHT, false, 2.5, Pattern.HINGE, null, Joint.LOWER_BACK),
     )
 
     /** Logged in seconds (the reps field holds the seconds) with no weight. */
-    val timed: Set<String> = setOf("Plank", "Side Plank", "Dumbbell Farmer's Walk")
+    val timed: Set<String> = setOf("Plank", "Side Plank", "Dumbbell Farmer's Walk", "Wall Sit", "Dead Hang", "Hollow Hold")
 }

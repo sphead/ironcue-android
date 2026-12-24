@@ -480,6 +480,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
+                    joinExercises = joinExercisesRow(vm),
                     section = AccountSection.of(e.arguments?.getString("s")),
                 )
             }

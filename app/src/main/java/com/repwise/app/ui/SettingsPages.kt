@@ -220,6 +220,8 @@ fun AccountScreen(
     /** Runs and rides from Health Connect (needs the view model). */
     cardio: (@Composable () -> Unit)? = null,
     onImportCsv: () -> Unit = {},
+    /** Your own exercises that Ironcue now has too (hidden when there are none). */
+    joinExercises: (@Composable () -> Unit)? = null,
     /** "Restore workouts from my posts" (signed in only). */
     postRestore: (@Composable () -> Unit)? = null,
     // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
@@ -270,6 +272,7 @@ fun AccountScreen(
                     if (account != null) ({ SwitchRow(Icons.Filled.CloudQueue, tr("Back up automatically"), null, backup?.enabled == true, onChange = onBackupEnabled) }) else null,
                     { CardRow(Icons.Filled.IosShare, tr("Export my workouts (CSV)"), exportMessage ?: tr("Every set you've logged, for Sheets or Excel"), export) },
                     { CardRow(Icons.Filled.Add, tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export"), onImportCsv) },
+                    joinExercises,
                     if (account != null) postRestore else null,
                 )
                 Rows({ val choice by com.repwise.app.telemetry.Telemetry.choice.collectAsState()

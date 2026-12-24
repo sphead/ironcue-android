@@ -101,10 +101,47 @@ Date;Workout Name;Duration;Exercise Name;Set Order;Weight;Reps;Distance;Seconds;
             "Plank" to "Plank",
             "Glute Kickback (Cable)" to "Cable Kickback",
             "Barbell Bench Press" to "Barbell Bench Press",
+            "Decline Bench Press (Barbell)" to "Decline Barbell Bench Press",
+            "Decline Bench Press (Dumbbell)" to "Decline Bench Press",
+            "Arnold Press (Dumbbell)" to "Arnold Press",
+            "Incline Bench Press (Barbell)" to "Incline Barbell Bench Press",
+            "Lunge (Dumbbell)" to "Dumbbell Lunge",
+            "Chest Fly (Machine)" to "Machine Chest Fly",
+            "Band Pullaparts" to "Band Pull Apart",
+            "Rear Delt Reverse Fly (Dumbbell)" to "Rear Delt Fly",
+            "Chest Dip" to "Chest Dips",
+            "Reverse Curl (Barbell)" to "Reverse Curl",
+            "EZ Bar Biceps Curl" to "EZ-Bar Curl",
+            "Bench Press - Close Grip (Barbell)" to "Close-Grip Bench Press",
+            "Straight Arm Lat Pulldown (Cable)" to "Straight-Arm Pulldown",
+            "Bench Press (Smith Machine)" to "Smith Machine Bench Press",
+            "Squat (Smith Machine)" to "Smith Machine Squat",
+            "Deadlift (Trap bar)" to "Hex Bar Deadlift",
+            "Butterfly (Pec Deck)" to "Pec Deck",
+            "Skullcrusher (Barbell)" to "Skull Crusher",
+            "Crunch" to "Crunches",
+            "Sit Up" to "Sit-Ups",
+            "V Up" to "V Ups",
+            "Step Up" to "Step Ups",
+            "Bench Dip" to "Bench Dips",
+            "Farmers Walk" to "Dumbbell Farmer's Walk",
+            "Triceps Kickback (Dumbbell)" to "Dumbbell Tricep Kickback",
+            "Lateral Lunge" to "Side Lunge",
+            "Ab Scissors" to "Ab Scissors",
+            "Decline Crunch (Weighted)" to "Weighted Decline Crunch",
+            "Drag Curl" to "Drag Curl",
+            "Pistol Squat" to "Pistol Squat",
+            "Calf Raise (Dumbbell)" to "Dumbbell Calf Raise",
+            "Preacher Curl (Machine)" to "Machine Preacher Curl",
+            "Lateral Raise (Dumbbell)" to "Dumbbell Lateral Raise",
+            "Shrug (Dumbbell)" to "Dumbbell Shrug",
+            "Single Arm Lat Pulldown" to "One-Arm Lat Pulldown",
+            "Seated Cable Row - Bar Wide Grip" to "Wide Grip Seated Cable Row",
         )
         val wrong = cases.filter { (from, to) -> CsvImport.match(from) != to }.map { "${it.key} -> ${CsvImport.match(it.key)}" }
         assertTrue(wrong.joinToString(), wrong.isEmpty())
-        assertNull(CsvImport.match("Running"))
+        // Not ours: kept as your own exercise instead of a wrong guess.
+        for (n in listOf("Iso-Lateral Row (Machine)", "Lateral Raise (Machine)", "Belt Squat (Machine)", "Pendulum Squat (Machine)", "Jump Squat", "Reverse Curl (Cable)", "Kettlebell Row", "Running")) assertNull(n, CsvImport.match(n))
         assertEquals(Muscle.HAMSTRINGS, CsvImport.guessMuscle("Nordic Hamstring Curl"))
     }
 

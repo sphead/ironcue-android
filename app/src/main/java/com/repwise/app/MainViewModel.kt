@@ -8,6 +8,9 @@ import com.repwise.app.auth.Account
 import com.repwise.app.auth.AccountStore
 import com.repwise.app.auth.GoogleAuth
 import com.repwise.app.auth.SignInResult
+import com.repwise.app.data.join
+import com.repwise.app.data.joinOffers
+import com.repwise.app.data.undoJoin
 import com.repwise.app.data.ProfileEntity
 import com.repwise.app.legal.LegalStore
 import com.repwise.app.data.RepWiseRepository
@@ -1626,6 +1629,27 @@ class MainViewModel(
             now[old.id]?.takeIf { !it.completed }?.let { repo.updateSet(it.copy(targetWeightKg = old.targetWeightKg, weightKg = old.weightKg)) }
         }
         repo.removeFeedback(r.feedbackId)
+    }
+
+    // ---------------------------------------------------------------- your own exercises that are now ours
+
+    private val _joinOffers = MutableStateFlow<List<com.repwise.app.data.JoinOffer>>(emptyList())
+    val joinOffers: StateFlow<List<com.repwise.app.data.JoinOffer>> = _joinOffers.asStateFlow()
+    val joined: StateFlow<List<com.repwise.app.data.JoinedExercise>> = training?.joined ?: MutableStateFlow(emptyList())
+
+    fun refreshJoinOffers() = viewModelScope.launch { _joinOffers.value = repo.joinOffers() }
+
+    fun joinExercises(ids: Set<Long>, onDone: () -> Unit) = viewModelScope.launch {
+        training?.let { repo.join(ids, it); _upNext.value = it.upNext }
+        _joinOffers.value = repo.joinOffers()
+        com.repwise.app.sync.BackupManager.instance?.changed()
+        onDone()
+    }
+
+    fun undoJoin() = viewModelScope.launch {
+        training?.let { repo.undoJoin(it) }
+        _joinOffers.value = repo.joinOffers()
+        com.repwise.app.sync.BackupManager.instance?.changed()
     }
 
     // ---------------------------------------------------------------- swaps

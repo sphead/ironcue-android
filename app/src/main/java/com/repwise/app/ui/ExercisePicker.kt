@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -132,6 +134,9 @@ internal fun ExercisePickerDialog(
     var myGym by rememberSaveable { mutableStateOf(true) }
     val picked = remember { mutableStateListOf<Long>() }
     var details by remember { mutableStateOf<ExerciseEntity?>(null) }
+    var joining by remember { mutableStateOf(false) }
+    val offers = vm?.joinOffers?.collectAsStateWithLifecycle()?.value.orEmpty()
+    androidx.compose.runtime.LaunchedEffect(vm) { vm?.refreshJoinOffers() }
 
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     val infos = remember(exercises) { exercises.associate { it.id to it.toInfo() } }
@@ -205,6 +210,9 @@ internal fun ExercisePickerDialog(
                     )
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!filtering && offers.isNotEmpty()) item(key = "join") {
+                        Rows({ CardRow(Icons.Filled.FitnessCenter, if (offers.size == 1) tr("1 of your own exercises is now in Ironcue") else tr("{0} of your own exercises are now in Ironcue", offers.size), tr("Join them and keep one history"), { joining = true }) })
+                    }
                     if (!filtering && often.isNotEmpty()) {
                         item(key = "h-often") { Label(tr("You do these often")) }
                         item(key = "often") { Rows(*often.mapNotNull { byId[it] }.map { e -> @Composable { card(e) } }.toTypedArray()) }
@@ -229,6 +237,7 @@ internal fun ExercisePickerDialog(
             }
         }
     }
+    if (joining && vm != null) JoinExercisesPage(vm) { joining = false }
     details?.let { e -> vm?.let { ExercisePage(it, e, onAdd = { toggle(e); details = null }, added = e.id in picked) { details = null } } }
 }
 

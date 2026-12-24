@@ -177,6 +177,54 @@ interface AppDao {
         return id
     }
 
+    // ---- joining your own exercise with one of ours
+    @Query("SELECT COUNT(*) FROM workouts WHERE finishedAt IS NULL")
+    suspend fun openWorkouts(): Int
+
+    @Query("SELECT id FROM sets WHERE exerciseId = :exerciseId")
+    suspend fun setIdsOf(exerciseId: Long): List<Long>
+
+    @Query("SELECT COUNT(*) FROM sets WHERE exerciseId = :exerciseId AND completed = 1")
+    suspend fun doneSetsOf(exerciseId: Long): Int
+
+    @Query("SELECT workoutId FROM coach_notes WHERE exerciseId = :from AND workoutId NOT IN (SELECT workoutId FROM coach_notes WHERE exerciseId = :to)")
+    suspend fun noteWorkoutsToMove(from: Long, to: Long): List<Long>
+
+    @Query("SELECT id FROM feedback WHERE exerciseId = :exerciseId")
+    suspend fun feedbackIdsOf(exerciseId: Long): List<Long>
+
+    @Query("UPDATE sets SET exerciseId = :to WHERE exerciseId = :from AND id IN (:ids)")
+    suspend fun moveSets(from: Long, to: Long, ids: List<Long>)
+
+    @Query("UPDATE OR IGNORE coach_notes SET exerciseId = :to WHERE exerciseId = :from AND workoutId IN (:workouts)")
+    suspend fun moveNotes(from: Long, to: Long, workouts: List<Long>)
+
+    @Query("UPDATE feedback SET exerciseId = :to WHERE exerciseId = :from AND id IN (:ids)")
+    suspend fun moveFeedback(from: Long, to: Long, ids: List<Long>)
+
+    @Query("DELETE FROM exercises WHERE id = :id AND isCustom = 1")
+    suspend fun deleteCustomExercise(id: Long)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun putBackExercise(e: ExerciseEntity): Long
+
+    /** Everything logged with your exercises moves to ours in one go, or nothing does. */
+    @Transaction
+    suspend fun join(list: List<JoinedExercise>) = list.forEach { j ->
+        j.setIds.chunked(500).forEach { moveSets(j.mine.id, j.ours, it) }
+        j.noteWorkouts.chunked(500).forEach { moveNotes(j.mine.id, j.ours, it) }
+        j.feedbackIds.chunked(500).forEach { moveFeedback(j.mine.id, j.ours, it) }
+        deleteCustomExercise(j.mine.id)
+    }
+
+    @Transaction
+    suspend fun undoJoin(list: List<JoinedExercise>) = list.asReversed().forEach { j ->
+        putBackExercise(j.mine)
+        j.setIds.chunked(500).forEach { moveSets(j.ours, j.mine.id, it) }
+        j.noteWorkouts.chunked(500).forEach { moveNotes(j.ours, j.mine.id, it) }
+        j.feedbackIds.chunked(500).forEach { moveFeedback(j.ours, j.mine.id, it) }
+    }
+
     // ---- delete everything (Account → Delete account and all data). Exercise library is kept.
     @Query("DELETE FROM workouts")
     suspend fun deleteAllWorkouts() // sets + coach notes cascade

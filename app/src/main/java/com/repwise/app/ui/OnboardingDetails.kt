@@ -116,7 +116,6 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
             if (page > 0) {
                 IconButton(onClick = { page--; error = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
             }
-            StepHeader(step = 3, title = tr("Your details"), modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),

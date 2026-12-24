@@ -348,7 +348,7 @@ private fun Legend(color: Color, label: String) {
 internal fun LiftStoryCard(lift: com.repwise.app.engine.BestLift, st: com.repwise.app.engine.LiftStory) {
     Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(tr("BEST EVER"), style = MaterialTheme.typography.labelMedium, color = Color(0xFFF5B83D), fontWeight = FontWeight.ExtraBold)
+            Text(tr("BEST EVER"), style = MaterialTheme.typography.labelMedium, color = Brand.HotInk, fontWeight = FontWeight.ExtraBold)
             if (st.bestWeightKg != null && st.bestReps != null) {
                 Text("${Units.w(st.bestWeightKg)} × ${st.bestReps}", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                 Text(listOfNotNull(st.bestAt?.let { dayText(it) }, tr("estimated max {0}", Units.w(st.bestMaxKg))).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
@@ -357,7 +357,7 @@ internal fun LiftStoryCard(lift: com.repwise.app.engine.BestLift, st: com.repwis
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
                     st.monthly.forEachIndexed { i, v ->
                         Box(Modifier.weight(1f).fillMaxHeight((v / top).toFloat().coerceIn(0.05f, 1f)).clip(RoundedCornerShape(4.dp))
-                            .background(if (v <= 0) Brand.Line else if (i == st.monthly.lastIndex) Color(0xFFF5B83D) else Brand.Blue))
+                            .background(if (v <= 0) Brand.Line else if (i == st.monthly.lastIndex) Brand.Hot else Brand.Blue))
                     }
                 }
                 Text(tr("Best each month, last 8 months"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)

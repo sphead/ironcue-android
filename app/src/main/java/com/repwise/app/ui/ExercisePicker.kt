@@ -303,7 +303,7 @@ private fun ExerciseCard(e: ExerciseEntity, gear: String, timed: Boolean, trend:
     val on = number != null
     Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = if (onDetails != null) tr("Details for {0}", e.name) else tr("Add {0}", e.name)) { (onDetails ?: onToggle)() }, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(e.name, 48.dp) }
+            ExerciseThumb(e.name, 48.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(e.name + if (e.isCustom) " " + tr("(yours)") else "", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Small(e.muscle.label + " · " + (trend?.let { lastText(it, timed) } ?: gear))

@@ -135,41 +135,9 @@ fun WarmupToggle(warmups: List<WarmupSet>, key: Long) {
 
 // ---------------------------------------------------------------- how-to
 
-/** File name for an exercise's pictures: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
+/** File name for an exercise's picture and video: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
 fun exerciseClipName(englishName: String): String =
     "ex_" + englishName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-
-/**
- * The exercise's start and peak positions, switching every second so you see the movement.
- * Pictures are RepDB's (downloaded at build time into assets/exercise_images; credit shown under them).
- * Nothing is shown for exercises without pictures (your own exercises).
- */
-@Composable
-fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val base = remember(name) { exerciseClipName(com.repwise.app.engine.I18n.english(name)) }
-    val frames = remember(base) {
-        listOf("start", "peak").mapNotNull { pose ->
-            runCatching {
-                context.assets.open("exercise_images/${base}_$pose.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
-            }.getOrNull()?.asImageBitmap()
-        }
-    }
-    if (frames.isEmpty()) return
-    var i by remember(base) { mutableStateOf(0) }
-    LaunchedEffect(base, frames.size) {
-        while (frames.size > 1) { kotlinx.coroutines.delay(1000); i = (i + 1) % frames.size }
-    }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.animation.Crossfade(targetState = i, animationSpec = androidx.compose.animation.core.tween(350), label = "pose") { k ->
-            androidx.compose.foundation.Image(
-                frames[k], contentDescription = tr("Demonstration of {0}", name),
-                modifier = Modifier.size(240.dp).clip(RoundedCornerShape(14.dp)),
-            )
-        }
-        Text(tr("Illustration: RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-    }
-}
 
 // ---------------------------------------------------------------- plate calculator
 
@@ -200,9 +168,9 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         val shelf = vm?.shelf?.collectAsStateWithLifecycle()?.value.orEmpty()
                         RedCard {
                             Text(tr("{0} is finished", com.repwise.app.engine.ProgramCatalog.byId(done.program)?.name ?: tr("Program")), style = MaterialTheme.typography.titleLarge)
-                            ForgeView(done.piece, com.repwise.app.engine.Forge.STAGES, Modifier.fillMaxWidth().height(210.dp))
+                            IronShow(IronAct.Hot(done.piece), 230.dp, Modifier.fillMaxWidth().height(240.dp))
                             Small(tr("{0} workouts shaped it. It goes on your shelf.", done.workouts), Modifier.fillMaxWidth(), center = true)
-                            ShelfRow { shelf.takeLast(4).forEach { s -> IronImage(IronArt.forge(s.piece, com.repwise.app.engine.Forge.STAGES), Modifier.size(76.dp)) } }
+                            ShelfRow { shelf.takeLast(4).forEach { s -> FinishedPiece(s.piece, Modifier.size(76.dp)) } }
                         }
                     }
                     if (plate != null) {
@@ -214,7 +182,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         BreakNumber(com.repwise.app.engine.Units.num(r.previous), com.repwise.app.engine.Units.num(r.value), size = 130.dp)
                         Small(tr("{0} more than your best", com.repwise.app.engine.Units.w(r.value - r.previous)), Modifier.fillMaxWidth(), center = true)
                     } }
-                    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold)
+                    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Brand.HotInk, fontWeight = FontWeight.Bold)
                     Column {
                         Text(c.share.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                         Text(c.share.subtitle, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
@@ -227,7 +195,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         }
                     }
                     c.records.forEach {
-                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Color(0xFF8A6A1E)), modifier = Modifier.fillMaxWidth().dropIn()) {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Hot), modifier = Modifier.fillMaxWidth().dropIn()) {
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 IconTile(Icons.Filled.EmojiEvents)
                                 Column(Modifier.weight(1f)) {

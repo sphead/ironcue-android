@@ -64,6 +64,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface ProfileLoad {
     data object Loading : ProfileLoad
@@ -542,6 +543,7 @@ class MainViewModel(
             }
         }
         _authMessage.value = null
+        forgetMine(context)
         backup?.reset(clearTombstones = true)
         partner?.reset()
         friends?.reset()
@@ -639,6 +641,7 @@ class MainViewModel(
         billing?.clearServerPro()
         GoogleAuth.signOut(context)
         accounts?.clear()
+        forgetMine(context)
     }
 
     fun clearAuthMessage() { _authMessage.value = null }
@@ -647,6 +650,7 @@ class MainViewModel(
     fun backToSignIn(context: android.content.Context) = viewModelScope.launch {
         if (accounts?.account?.value != null) GoogleAuth.signOut(context)
         accounts?.clear()
+        forgetMine(context)
     }
 
 
@@ -964,11 +968,57 @@ class MainViewModel(
     /** True once your profile has been asked for (so editors never start from an empty name). */
     val socialLoaded: StateFlow<Boolean> = _socialLoaded.asStateFlow()
 
+    private var myPageContext: android.content.Context? = null
+    private val _myPage = MutableStateFlow<com.repwise.app.auth.IroncueApi.UserPage?>(null)
+    /** Your own profile page: the copy from last time, then the fresh one. The You tab shows it at once. */
+    val myPage: StateFlow<com.repwise.app.auth.IroncueApi.UserPage?> = _myPage.asStateFlow()
+
+    /** At app start: your last profile shows at once, then your profile and your page are refreshed in the background. */
+    fun warmProfile(context: android.content.Context) {
+        val app = context.applicationContext
+        myPageContext = app
+        viewModelScope.launch {
+            val token = accounts?.sessionToken ?: return@launch
+            val saved = withContext(kotlinx.coroutines.Dispatchers.IO) { com.repwise.app.auth.MyPage.load(app, token) }
+            if (saved != null) { if (_socialProfile.value == null) _socialProfile.value = saved.profile; if (_myPage.value == null) _myPage.value = saved.page }
+            val known = _socialProfile.value?.username
+            if (known != null) launch { loadUserPage(known) }
+            loadSocial().join()
+            _socialProfile.value?.username?.takeIf { it != known }?.let { loadUserPage(it) }
+        }
+    }
+
+    /** Someone's profile page. Your own is also kept on the phone. */
+    suspend fun loadUserPage(username: String): com.repwise.app.auth.IroncueApi.Result<com.repwise.app.auth.IroncueApi.UserPage> {
+        var raw: org.json.JSONObject? = null
+        val token = accounts?.sessionToken
+        val r = withAccount { com.repwise.app.auth.IroncueApi.userPage(it, username) { o -> raw = o } }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok && r.value.mine && token != null && token == accounts?.sessionToken) {
+            _myPage.value = r.value
+            keepMine(token, page = raw)
+        }
+        return r
+    }
+
+    private suspend fun keepMine(token: String, profile: org.json.JSONObject? = null, page: org.json.JSONObject? = null) {
+        val c = myPageContext ?: return
+        withContext(kotlinx.coroutines.Dispatchers.IO) { com.repwise.app.auth.MyPage.keep(c, token, profile, page) }
+    }
+
+    private fun forgetMine(context: android.content.Context) {
+        _myPage.value = null; _socialProfile.value = null; _blocked.value = emptyList(); _socialLoaded.value = false
+        com.repwise.app.auth.MyPage.clear(context.applicationContext)
+    }
+
     fun loadSocial() = viewModelScope.launch {
-        val r = withAccount { com.repwise.app.auth.IroncueApi.socialMe(it) }
-        if (r is com.repwise.app.auth.IroncueApi.Result.Ok) {
+        var raw: org.json.JSONObject? = null
+        val token = accounts?.sessionToken
+        val r = withAccount { com.repwise.app.auth.IroncueApi.socialMe(it) { o -> raw = o } }
+        if (r is com.repwise.app.auth.IroncueApi.Result.Ok && token == accounts?.sessionToken) {
             _socialProfile.value = r.value.profile; _blocked.value = r.value.blocked
+            if (_myPage.value?.username != r.value.profile?.username) _myPage.value = null
             r.value.profile?.let { syncLocalName(it.displayName) }
+            if (token != null && raw != null) keepMine(token, profile = raw)
         }
         _socialLoaded.value = true
     }
@@ -1910,7 +1960,7 @@ class MainViewModel(
 
     /** The piece on Home as a picture name, for the widget. */
     fun forgeName(): String {
-        val (p, stage) = com.repwise.app.ui.forgeOf(programView.value, history.value.size, currentProfile?.daysPerWeek ?: 3)
+        val (p, stage) = com.repwise.app.ui.forgeOf(programView.value, history.value.size, currentProfile?.daysPerWeek ?: 3, currentProfile?.goal)
         return com.repwise.app.ui.IronArt.forge(p, stage)
     }
     /** The last workout's plate, for the widget. */

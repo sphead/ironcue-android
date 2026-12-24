@@ -19,7 +19,6 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v5
         with: { gradle-version: "8.14.3" }
-      - run: python3 shared/fetch_exercise_images.py shared/exercise-images.json app/src/main/assets/exercise_images
       - run: gradle --no-daemon assembleDebug
         env: { IRONCUE_TEST_API: "http://10.0.2.2:8787" }
       - name: Allow the emulator to use KVM

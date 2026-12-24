@@ -1,5 +1,6 @@
 package com.repwise.app.ui
 
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Group
@@ -153,7 +154,7 @@ fun HomeScreen(
         }
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // The Forge: your iron, shaped a little by every workout of the program.
-            item(key = "forge") { Forge(vm, history.size, profile?.daysPerWeek ?: 3) }
+            item(key = "forge") { Forge(vm, history.size, profile?.daysPerWeek ?: 3, profile?.goal) }
             item(key = "paused") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ProRenewalCard(vm)
@@ -212,17 +213,37 @@ fun HomeScreen(
 }
 
 /** The piece on Home: which one, and how far (0 to 12). */
-internal fun forgeOf(pv: com.repwise.app.ProgramView?, workouts: Int, days: Int): Pair<com.repwise.app.engine.IronPiece, Int> {
+internal fun forgeOf(pv: com.repwise.app.ProgramView?, workouts: Int, days: Int, goal: com.repwise.app.model.Goal? = null): Pair<com.repwise.app.engine.IronPiece, Int> {
     val part = if (pv != null) com.repwise.app.engine.Forge.part(pv.active.completed, pv.progress.daysPerWeek, pv.progress.weeks) else com.repwise.app.engine.Forge.part(workouts, days, null)
-    return com.repwise.app.engine.IronPiece.of(pv?.program?.id) to com.repwise.app.engine.Forge.stage(part)
+    return com.repwise.app.engine.IronPiece.of(pv?.program?.id, goal) to com.repwise.app.engine.Forge.stage(part)
 }
 
 @Composable
-private fun Forge(vm: MainViewModel, workouts: Int, days: Int) {
+private fun Forge(vm: MainViewModel, workouts: Int, days: Int, goal: com.repwise.app.model.Goal?) {
     val pv by vm.programView.collectAsStateWithLifecycle()
-    val (piece, stage) = forgeOf(pv, workouts, days)
+    val (piece, stage) = forgeOf(pv, workouts, days, goal)
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // When a workout changed the shape, the old one gives way to the new one, once.
+    val from = remember(piece, stage) {
+        val p = ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE)
+        val seen = p.getString("forgeSeen", null)?.split(":")
+        p.edit().putString("forgeSeen", "${piece.key}:$stage").apply()
+        seen?.takeIf { it.size == 2 && it[0] == piece.key }?.get(1)?.toIntOrNull()?.let { com.repwise.app.engine.Forge.turning(it) }?.takeIf { it < com.repwise.app.engine.Forge.turning(stage) }
+    }
+    val today = if (active == null) com.repwise.app.engine.TodayLift.kg(plan) else null
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ForgeView(piece, stage, Modifier.fillMaxWidth().height(230.dp))
+        IronShow(IronAct.Yours(piece, stage), 250.dp, Modifier.fillMaxWidth().height(236.dp), spin = true, from = from)
+        if (today != null && stage < com.repwise.app.engine.Forge.STAGES) {
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Small(tr("Today you lift about"))
+                Text(java.text.NumberFormat.getIntegerInstance(Locale(com.repwise.app.engine.I18n.lang)).format(com.repwise.app.engine.TodayLift.round(Units.toDisplay(today))) + " " + Units.label,
+                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = Brand.HotInk)
+                com.repwise.app.engine.RealThing.text(today)?.let { Small(it) }
+            }
+            return@Column
+        }
         val weeks = pv?.progress?.weeks
         Small(
             if (stage == 0) tr("Raw iron. Your first workout starts to shape it.") else if (stage >= com.repwise.app.engine.Forge.STAGES) tr("Finished. It's on your shelf.")
@@ -272,8 +293,8 @@ private fun TodayCard(vm: MainViewModel, brandNew: Boolean, onGoToWorkout: () ->
                     ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         p.items.take(3).forEach { item ->
-                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).semantics { contentDescription = item.exercise.name + ", " + setsLine(item) }, contentAlignment = Alignment.Center) {
-                                ExerciseThumb(item.exercise.name, 50.dp)
+                            Box(Modifier.size(56.dp).semantics { contentDescription = item.exercise.name + ", " + setsLine(item) }, contentAlignment = Alignment.Center) {
+                                ExerciseThumb(item.exercise.name, 56.dp)
                             }
                         }
                         if (p.items.size > 3) Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
@@ -395,7 +416,7 @@ fun TrainScreen(
                         val mins = remember(p) { p.items.map { minutesOf(it) } }
                         WorkoutStrip(mins, at, p.items.map { it.exercise.name }) { part = it }
                         Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), contentAlignment = Alignment.Center) { ExerciseThumb(it0.exercise.name, 50.dp) }
+                            ExerciseThumb(it0.exercise.name, 56.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(it0.exercise.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Small(setsLine(it0) + " · " + tr("about {0} min", mins[at]))
@@ -449,7 +470,7 @@ fun TrainScreen(
                         Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                             modifier = Modifier.semantics(mergeDescendants = true) {}) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(h.exercises.firstOrNull() ?: h.workout.title, 40.dp) }
+                                ExerciseThumb(h.exercises.firstOrNull() ?: h.workout.title, 40.dp)
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     Text(h.workout.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(java.time.Instant.ofEpochMilli(h.workout.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
@@ -488,7 +509,9 @@ private fun TrainTile(icon: ImageVector, title: String, modifier: Modifier, enab
 
 /** You = your own profile, like a social profile: the bell and a gear for Settings sit in the top bar. */
 @Composable
-fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit, onBadges: () -> Unit = {}) {
+fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit, onBadges: () -> Unit = {}, onGoToWorkout: () -> Unit = {}) {
+    var saved by remember { mutableStateOf(false) }
+    if (saved) SavedPostsDialog(vm, onGoToWorkout = { saved = false; onGoToWorkout() }, onDismiss = { saved = false })
     val social by vm.socialProfile.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     val profileLoad by vm.profile.collectAsStateWithLifecycle()
@@ -497,6 +520,7 @@ fun YouScreen(vm: MainViewModel, onProfile: () -> Unit, onSettings: () -> Unit, 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(username?.let { "@$it" } ?: tr("You"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (username != null) IconButton(onClick = { saved = true }) { Icon(Icons.Filled.BookmarkBorder, tr("Saved"), tint = Brand.Ink) }
             BellButton()
             IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, tr("Settings"), tint = Brand.Ink) }
         }

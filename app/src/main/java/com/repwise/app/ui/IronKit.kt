@@ -5,7 +5,9 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -145,42 +147,21 @@ class Dice(seed: Long) {
 }
 
 @Composable
-fun IronImage(name: String, modifier: Modifier = Modifier, bright: Boolean = false) {
+fun IronImage(name: String, modifier: Modifier = Modifier, bright: Boolean = false, plain: Boolean = false) {
     val ctx = LocalContext.current
     val i = remember(name) { IronArt.now(ctx, name) }
-    if (i == null) Box(modifier) else Image(i, contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit, colorFilter = if (bright || ThemePrefs.isDark) IronArt.lift else null)
+    if (i == null) Box(modifier) else Image(i, contentDescription = null, modifier = modifier, contentScale = ContentScale.Fit, colorFilter = if (!plain && (bright || ThemePrefs.isDark)) IronArt.lift else null)
 }
 
-/** The piece you're forging. It turns into place once; when a workout changed it, the old shape gives way to the new one. */
+/** True while the splash still covers the app. */
+val LocalSplashUp = androidx.compose.runtime.compositionLocalOf { false }
+
+/** A finished piece, still: red hot, or cold with a soft glow behind it (on the shelf). */
 @Composable
-fun ForgeView(piece: IronPiece, stage: Int, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    val still = ironStill()
-    val turn = remember { Animatable(0f) }
-    val fade = remember { Animatable(0f) }
-    var old by remember { mutableStateOf<Int?>(null) }
-    var tap by remember { mutableStateOf(0) }
-    LaunchedEffect(piece, stage) {
-        val p = ctx.getSharedPreferences("display", Context.MODE_PRIVATE)
-        val seen = p.getString("forgeSeen", null)?.split(":")
-        p.edit().putString("forgeSeen", "${piece.key}:$stage").apply()
-        if (still) return@LaunchedEffect
-        val was = if (seen?.size == 2 && seen[0] == piece.key) seen[1].toIntOrNull() else null
-        if (was != null && was < stage) { old = was; fade.snapTo(1f); fade.animateTo(0f, tween(900, delayMillis = 500)); old = null }
-    }
-    LaunchedEffect(piece, stage, tap) {
-        if (still) return@LaunchedEffect
-        turn.snapTo(if (tap == 0) -38f else -24f)
-        turn.animateTo(0f, tween(1700, easing = CubicBezierEasing(.15f, .85f, .25f, 1f)))
-    }
-    val label = if (stage >= Forge.STAGES) tr("Your finished piece") else if (stage == 0) tr("Raw iron, not shaped yet") else tr("Your iron, {0}% shaped", stage * 100 / Forge.STAGES)
-    Box(
-        modifier.clickable(remember { MutableInteractionSource() }, indication = null) { tap++ }.clearAndSetSemantics { contentDescription = label }
-            .graphicsLayer { rotationY = turn.value; cameraDistance = 14f * density },
-        contentAlignment = Alignment.Center,
-    ) {
-        IronImage(IronArt.forge(piece, stage), Modifier.fillMaxSize().graphicsLayer { alpha = 1f - fade.value })
-        old?.let { IronImage(IronArt.forge(piece, it), Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) }
+fun FinishedPiece(piece: IronPiece, modifier: Modifier = Modifier, hot: Boolean = false) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        IronImage("turn/b${piece.key}00", Modifier.matchParentSize().graphicsLayer { scaleX = 1.6f; scaleY = 1.6f; alpha = if (hot) .9f else .45f }, plain = true)
+        if (hot) IronImage("turn/x${piece.key}00", Modifier.fillMaxSize(), plain = true) else IronImage(IronArt.forge(piece, Forge.STAGES), Modifier.fillMaxSize())
     }
 }
 
@@ -489,13 +470,13 @@ fun Skyline(houses: List<House>) {
         val d = density; val w = size.width; val h = size.height; val ground = h - 20 * d
         drawCircle(Color(0xFFF6E3C6), 15 * d, Offset(w * .66f + 15 * d, 33 * d))
         var bx = 6 * d; while (bx < w - 6 * d) { drawRect(Color(0xFF2A1626), Offset(bx, ground - 8 * d), Size(8 * d, 8 * d)); bx += 11 * d }
-        if (shown.isEmpty()) drawRect(Color(0xFFFFCB6B), Offset(w / 2 - 25 * d, ground - 120 * d), Size(50 * d, 120 * d), style = Stroke(2.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 6 * d))))
+        if (shown.isEmpty()) drawRect(Color(0xFFFF9F45), Offset(w / 2 - 25 * d, ground - 120 * d), Size(50 * d, 120 * d), style = Stroke(2.5f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6 * d, 6 * d))))
         val top = maxOf(shown.maxOfOrNull { it.kg } ?: 1.0, 1.0); val slot = min(52 * d, (w - 20 * d) / max(shown.size, 1)); val start = (w - slot * shown.size) / 2
         shown.forEachIndexed { i, s ->
             val bw = slot - 7 * d; val tall = max(34 * d, (h - 74 * d) * (if (s.kg > 0) (s.kg / top).toFloat() else .25f)); val x = start + slot * i + 3.5f * d
             drawRect(Color(0xFF140B17), Offset(x, ground - tall), Size(bw, tall))
             val cols = max(2, ((bw / d - 6) / 10).toInt()); val rows = max(1, ((tall / d - 16) / 13).toInt()); val step = (bw - 8 * d) / cols
-            for (k in 0 until min(s.sets, cols * rows)) drawRect(Color(0xFFFFCB6B), Offset(x + 4 * d + (k % cols) * step + (step - 6 * d) / 2, ground - tall + 8 * d + (k / cols) * 13 * d), Size(6 * d, 8 * d))
+            for (k in 0 until min(s.sets, cols * rows)) drawRect(Color(0xFFFF9F45), Offset(x + 4 * d + (k % cols) * step + (step - 6 * d) / 2, ground - tall + 8 * d + (k / cols) * 13 * d), Size(6 * d, 8 * d))
             drawText(days[i], topLeft = Offset(x + bw / 2 - days[i].size.width / 2, ground - tall - 3 * d - days[i].size.height))
         }
         drawRect(Color(0xFF0D070F), Offset(0f, ground), Size(w, 20 * d))

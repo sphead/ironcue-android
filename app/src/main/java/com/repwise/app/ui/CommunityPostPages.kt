@@ -76,7 +76,7 @@ internal fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () 
         PostBadges(w.badges)
         if (p.canComment || p.comments > 0) {
             Label(tr("Comments · {0}", p.comments))
-            BigButton(if (p.comments > 0) tr("See the comments") else tr("Stamp it or say something"), quiet = true) { comments = true }
+            BigButton(if (p.comments > 0) tr("See the comments") else if (p.mine) tr("Comments") else tr("Stamp it or say something"), quiet = true) { comments = true }
         }
     }
     if (comments) CommentsSheet(vm, p, onDismiss = { comments = false; onChanged() })
@@ -110,7 +110,7 @@ internal fun CopyWorkoutDialog(vm: MainViewModel, p: IroncueApi.Post, onStarted:
 @Composable
 private fun ExerciseLines(items: List<Triple<String, Int, Int>>) = Rows(*items.map { (n, s, r) -> @Composable {
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(tr(n), 44.dp) }
+        ExerciseThumb(tr(n), 44.dp)
         Column { Text(tr(n), style = MaterialTheme.typography.titleSmall); Small("$s × $r") }
     }
 } }.toTypedArray())

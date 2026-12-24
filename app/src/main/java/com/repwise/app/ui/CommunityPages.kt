@@ -1,6 +1,18 @@
 package com.repwise.app.ui
 
 import android.content.Intent
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Leaderboard
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.SportsScore
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -71,112 +83,93 @@ fun CommunityTop(
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val duels by vm.duels.collectAsStateWithLifecycle()
     var together by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.refreshFriends(); vm.loadDuels() }
+    LaunchedEffect(Unit) { vm.refreshFriends(); vm.loadDuels(); vm.loadChallenges() }
+    val prefs = LocalContext.current.getSharedPreferences("community", android.content.Context.MODE_PRIVATE)
+    var closed by remember { mutableStateOf(prefs.getBoolean("crewRowClosed", false)) }
+    val challenges by vm.communityChallenges.collectAsStateWithLifecycle()
+    // This month's challenge: the workouts one first, something to join on your own.
+    val month = challenges?.list?.let { l -> l.firstOrNull { it.kind == "workouts" } ?: l.firstOrNull() }
+    val monthName = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.getDefault()).replaceFirstChar { it.uppercase() }
     val crew = ps.crew?.takeIf { it.members.size > 1 }
     val open = duels?.list.orEmpty().filter { it.status != "done" }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FriendRequestBanner(vm)
-        if (crew != null) CrewCard(vm, onCrew) { together = true } else StartCrewCard(vm, onInvite, onCrew)
+        if (crew != null) CrewRow(vm, onCrew) { together = true }
+        else if (!closed) StartCrewRow(onOpen = onCrew, onInvite = onInvite) { closed = true; prefs.edit().putBoolean("crewRowClosed", true).apply() }
         TrainingNowStrip(vm, onAdd = onSearch, onGoToWorkout = onGoToWorkout)
-        if (crew == null) MonthCard(vm, onMonthly)
         WorthACheer(vm, onUser)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            HubTile(Icons.Filled.EmojiEvents, tr("Compete"), open.size, Modifier.weight(1f), onCompete)
-            HubTile(Icons.Filled.Leaderboard, tr("Boards"), 0, Modifier.weight(1f), onBoards)
-            HubTile(Icons.Filled.Groups, tr("Train together"), 0, Modifier.weight(1f)) { together = true }
+        // One row of small buttons; it runs to both edges of the screen.
+        Row(
+            Modifier.layout { m, c ->
+                val side = 18.dp.roundToPx()
+                val p = m.measure(c.copy(minWidth = 0, maxWidth = c.maxWidth + side * 2))
+                layout(c.maxWidth, p.height) { p.place(-side, 0) }
+            }.horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            month?.let { c ->
+                HubChip(Icons.Filled.EmojiEvents, if (c.joined) tr("{0}: {1} of {2}", monthName, minOf(c.progress, c.target), c.target)
+                    else tr("{0} challenge", if (com.repwise.app.engine.I18n.lang == "en") monthName else monthName.lowercase()), hot = true, onClick = onMonthly)
+            }
+            HubChip(Icons.Filled.SportsScore, tr("Compete"), count = open.size, onClick = onCompete)
+            HubChip(Icons.Filled.Leaderboard, tr("Boards"), onClick = onBoards)
+            HubChip(Icons.Filled.Groups, tr("Train together")) { together = true }
+            if (closed && crew == null) HubChip(Icons.Filled.GroupAdd, tr("Start a crew"), onClick = onCrew)
         }
     }
     if (together) TrainTogetherScreen(vm, onDismiss = { together = false }, onStarted = onGoToWorkout)
 }
 
-/** Compete, Boards, Train together: an icon over its name, and a count when something's waiting. */
+/** A small button: an icon, a word, and a count when something's waiting. */
 @Composable
-private fun HubTile(icon: ImageVector, title: String, count: Int, modifier: Modifier, onClick: () -> Unit) =
-    Surface(onClick = onClick, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.heightIn(min = 96.dp)) {
-        Column(Modifier.padding(horizontal = 6.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box {
-                IconTile(icon)
-                if (count > 0) Box(Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-6).dp).heightIn(min = 20.dp).clip(CircleShape).background(Brand.Blue).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-                    Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall)
-                }
+private fun HubChip(icon: ImageVector, title: String, count: Int = 0, hot: Boolean = false, onClick: () -> Unit) =
+    Surface(onClick = onClick, shape = CircleShape, color = if (hot) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (hot) Brand.BlueBorder else Brand.Line), modifier = Modifier.heightIn(min = 44.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Icon(icon, null, Modifier.size(18.dp), tint = if (hot) Brand.BlueInk else Brand.Link)
+            Text(title, style = MaterialTheme.typography.labelLarge, color = if (hot) Brand.BlueInk else Brand.Ink, maxLines = 1)
+            if (count > 0) Box(Modifier.heightIn(min = 20.dp).clip(CircleShape).background(Brand.Blue).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+                Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
-            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
         }
     }
 
-/** Each person's part of the crew plate, 0 to 1: their own weekly target when they show it, else an equal share of the goal. */
-internal fun crewParts(crew: IroncueApi.Crew, myId: String?, done: Map<String, Int>): List<Float> {
-    val share = maxOf(1, (crew.weeklyGoal + crew.members.size - 1) / maxOf(crew.members.size, 1))
-    return crewOrder(crew, myId).map { m -> minOf(1f, (done[m.id] ?: 0).toFloat() / maxOf(1, m.target ?: share)) }
-}
-
-/** No crew yet: half a plate, waiting for a friend's half. */
+/** One slim row at the top of Community: a small plate, a title with a line under it, and one button. */
 @Composable
-private fun StartCrewCard(vm: MainViewModel, onInvite: () -> Unit, onCrew: () -> Unit) {
-    RedCard {
-        Label(tr("Start a crew"), Brand.Link)
-        HalvesView(Modifier.fillMaxWidth().height(210.dp))
-        Text(tr("You have half a plate"), style = MaterialTheme.typography.titleLarge)
-        Small(tr("Invite a friend and they bring the other half."))
-        BigButton(tr("Invite a friend"), onClick = onCrew)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { TextButton(onClick = onInvite) { Text(tr("You both get Pro days")) } }
-    }
-}
-
-/** This month's challenge: something to join on your own. */
-@Composable
-private fun MonthCard(vm: MainViewModel, onOpen: () -> Unit) {
-    val data by vm.communityChallenges.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { vm.loadChallenges() }
-    val c = data?.list?.firstOrNull { it.kind == "workouts" } ?: data?.list?.firstOrNull() ?: return
-    val month = java.time.LocalDate.now().month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.getDefault()).replaceFirstChar { it.uppercase() }
-    RedCard {
-        Row(Modifier.clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            IconTile(Icons.Filled.EmojiEvents)
-            Column(Modifier.weight(1f)) {
-                Text(tr("{0} challenge", if (com.repwise.app.engine.I18n.lang == "en") month else month.lowercase()), style = MaterialTheme.typography.titleSmall)
-                Small(if (c.joined) tr("You're in") else tr("You can join on your own"))
+private fun SlimRow(title: String, sub: String, button: String, onOpen: () -> Unit, onAction: () -> Unit, onClose: (() -> Unit)? = null, art: @Composable () -> Unit) =
+    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = Brand.Card, contentColor = Brand.Ink, border = BorderStroke(1.dp, Brand.Line), modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.heightIn(min = 66.dp).padding(start = 12.dp, end = if (onClose == null) 12.dp else 2.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            art()
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Small(sub)
             }
-            if (c.joined) RowArrow() else Button(onClick = onOpen) { Text(tr("Join")) }
+            Button(onClick = onAction, shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 16.dp)) { Text(button, maxLines = 1) }
+            if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, tr("Close"), Modifier.size(18.dp), tint = Brand.Muted) }
         }
     }
-}
 
-/** Your crew, big: the shared bar, how far everyone is this week, and Train together. */
+/** No crew yet: your half of a plate, waiting for a friend's. The big plate is on the crew page. */
 @Composable
-private fun CrewCard(vm: MainViewModel, onOpen: () -> Unit, onTogether: () -> Unit) {
+private fun StartCrewRow(onOpen: () -> Unit, onInvite: () -> Unit, onClose: () -> Unit) =
+    SlimRow(tr("Start a crew"), tr("You both get Pro days"), tr("Invite"), onOpen, onInvite, onClose) { HalvesView(Modifier.size(54.dp, 46.dp)) }
+
+/** Your crew in one row: this week's plate, how far you are together, and Train. */
+@Composable
+private fun CrewRow(vm: MainViewModel, onOpen: () -> Unit, onTogether: () -> Unit) {
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val crew = ps.crew ?: return
     val p = remember(ps.feed, crew) {
         com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
     }
-    Surface(onClick = onOpen, shape = RoundedCornerShape(20.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Label(tr("Your crew"), Brand.Link) }
-                Small(tr("{0} of {1} workouts together", p.total, p.weeklyGoal))
-            }
-            CrewPlateView(crewParts(crew, ps.myId, p.perMember), Modifier.height(190.dp).align(Alignment.CenterHorizontally))
-            Row(Modifier.fillMaxWidth()) {
-                crewOrder(crew, ps.myId).take(4).forEachIndexed { i, m -> CrewPerson(m, m.id == ps.myId, crewColor(i), p.perMember[m.id] ?: 0, Modifier.weight(1f)) }
-            }
-            BigButton(tr("Train together"), onClick = onTogether)
-        }
+    SlimRow(tr("Your crew"), tr("{0} of {1} workouts together", p.total, p.weeklyGoal), tr("Train"), onOpen, onTogether) {
+        CrewPlateView(crewParts(crew, ps.myId, p.perMember), Modifier.size(46.dp))
     }
 }
 
-/** A crew member under the bar: "Done" or "3 to go" when they chose to show it, else their workouts this week. */
-@Composable
-internal fun CrewPerson(m: IroncueApi.Member, me: Boolean, color: Color, done: Int, modifier: Modifier) {
-    val left = m.target?.let { it - done }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        CrewAvatar(m.name, color, 48)
-        Text(if (me) tr("You") else firstName(m.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Small(
-            when { left == null -> if (done == 1) tr("1 workout") else tr("{0} workouts", done); left <= 0 -> tr("Done"); else -> tr("{0} to go", left) },
-            color = if ((left ?: 1) <= 0) Brand.Up else Brand.Muted,
-        )
-    }
+/** Each person's part of the crew plate, 0 to 1: their own weekly target when they show it, else an equal share of the goal. */
+internal fun crewParts(crew: IroncueApi.Crew, myId: String?, done: Map<String, Int>): List<Float> {
+    val share = maxOf(1, (crew.weeklyGoal + crew.members.size - 1) / maxOf(crew.members.size, 1))
+    return crewOrder(crew, myId).map { m -> minOf(1f, (done[m.id] ?: 0).toFloat() / maxOf(1, m.target ?: share)) }
 }
 
 /** A friend's record or first workout back, with one-tap emoji. Only people you follow or your crew. */
@@ -300,7 +293,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                         Small(listOfNotNull(if (f.close) tr("Close friend") else null, if (f.crew) tr("Crew") else f.username?.let { "@$it" }).joinToString(" · "))
                     }
                     IconButton(onClick = { vm.setCloseFriend(f.id, !f.close) }) {
-                        Icon(if (f.close) Icons.Filled.Star else Icons.Outlined.StarOutline, if (f.close) tr("Remove {0} from close friends", f.name) else tr("Make {0} a close friend", f.name), tint = if (f.close) Brand.Gold else Brand.Muted)
+                        Icon(if (f.close) Icons.Filled.Star else Icons.Outlined.StarOutline, if (f.close) tr("Remove {0} from close friends", f.name) else tr("Make {0} a close friend", f.name), tint = if (f.close) Brand.HotInk else Brand.Muted)
                     }
                 }
                 f.username?.let { u ->
@@ -652,10 +645,8 @@ internal fun StartCard(vm: MainViewModel, ps: com.repwise.app.partner.PartnerSta
     // The link is made on the first tap; then the thing you tapped happens.
     LaunchedEffect(invite?.code) { if (invite != null) { if (then == "share") shareCrewLink(context, invite) else if (then == "qr") qr = true; then = "" } }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
-            PersonAvatar(me?.displayName ?: tr("You"), 74, me?.username)
-            repeat(2) { Box(Modifier.size(74.dp).clip(CircleShape).background(Brand.Quiet), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, tint = Brand.Muted) } }
-        }
+        HalvesView(Modifier.fillMaxWidth().height(190.dp))
+        BigTitle(tr("You have half a plate"), tr("Invite a friend and they bring the other half."))
         BigTitle(tr("A few friends, one weekly goal"), tr("Share workouts, cheer each other on and train live. Members never pay."))
         if (!pro) TextButton(onClick = onPro, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Free: 1 partner. Pro: crews of up to 6.")) }
         BigButton(tr("Share invite link"), enabled = !ps.busy) { if (invite != null) shareCrewLink(context, invite) else { then = "share"; vm.createCrewInvite() } }

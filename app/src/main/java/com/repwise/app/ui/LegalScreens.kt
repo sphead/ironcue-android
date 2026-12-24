@@ -76,11 +76,14 @@ fun LegalScrollBox(modifier: Modifier = Modifier, showSafety: Boolean = true) {
 fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     var agree by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var hits by remember { mutableStateOf(0) }
+    val view = androidx.compose.ui.platform.LocalView.current
     var doc by remember { mutableStateOf<Pair<String, String>?>(null) }
     BackHandler(enabled = onBack != null) { onBack?.invoke() }
     val safety = { doc = tr("Health and safety") to LegalText.healthSafetySummary.joinToString("\n\n") { (t, b) -> t + "\n" + b } }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        IronShow(IronAct.Rock, 172.dp, Modifier.fillMaxWidth().height(150.dp), strikes = hits)
         Text(tr("Before you start"), style = MaterialTheme.typography.headlineMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
         Text(tr("Three things, then you're in."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
         Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
@@ -94,7 +97,7 @@ fun ConsentScreen(onAccept: () -> Unit, modifier: Modifier = Modifier, onBack: (
         }
         Surface(shape = RoundedCornerShape(20.dp), color = if (agree) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (agree) Brand.BlueBorder else Brand.Line)) {
             Column(Modifier.padding(8.dp)) {
-                CheckRow(agree, { agree = it; error = null },
+                CheckRow(agree, { agree = it; error = null; if (it) { hits++; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) } },
                     tr("I've read the health and safety notice, I agree to the Terms of Use and Privacy Policy, and I am {0} or older.", LegalText.MIN_AGE))
                 androidx.compose.foundation.layout.FlowRow(Modifier.padding(start = 4.dp)) {
                     TextButton(onClick = safety) { Text(tr("Health and safety")) }

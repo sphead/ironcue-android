@@ -375,6 +375,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onBadges = { nav.switchTab(Tab.STATS.route); nav.navigate(ProgressRoutes.BADGES) },
                     onProfile = { if (account != null) nav.navigate(ROUTE_PROFILE) else nav.navigate(ROUTE_TRAINING_SETTINGS) },
                     onSettings = { nav.navigate(ROUTE_SETTINGS) },
+                    onGoToWorkout = { nav.switchTab(Tab.HOME.route) },
                 )
             }
             composable(ROUTE_SETTINGS) {
@@ -531,9 +532,9 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     LaunchedEffect(celebration != null) { if (celebration != null) vm.loadSocial() }
     val acctNow by vm.account.collectAsStateWithLifecycle()
     // Your profile is loaded at start, so You, Home and the coach show your name straight away.
-    LaunchedEffect(acctNow != null) { if (acctNow != null) vm.loadSocial() }
     // Load both bodies once at start, so muscle colours show at once when a body screen opens.
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    LaunchedEffect(acctNow != null) { if (acctNow != null) vm.warmProfile(appCtx) }
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
     var wonBadge by remember { mutableStateOf<com.repwise.app.engine.EarnedBadge?>(null) }
     var newLevel by remember { mutableStateOf<com.repwise.app.engine.Xp.Level?>(null) }

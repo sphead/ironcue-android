@@ -104,7 +104,11 @@ object Brand {
     val Edge get() = if (d) Color(0xFF3A3B44) else Color(0xFFCBC8D0)
     val Chip get() = if (d) Color(0xFF1F2026) else Color(0xFFFFFFFF)
     val Track get() = if (d) Color(0xFF2B2C33) else Color(0xFFE4E1E7)
-    val Gold get() = if (d) Color(0xFFFDBA5C) else Color(0xFF8F5200)
+    /** Hot metal: only for wins (a new record, best ever, a finished workout or program, today's number). Fills, with HotOn text. */
+    val Hot = Color(0xFFFF9F45)
+    val HotOn = Color(0xFF3A1A00)
+    /** Hot metal as text or a thin line, readable on both themes. */
+    val HotInk get() = if (d) Color(0xFFFF9F45) else Color(0xFFA04000)
     val Ink get() = if (d) Color(0xFFF5F5F7) else Color(0xFF17181C)
     val Muted get() = if (d) Color(0xFFA8A9B2) else Color(0xFF5B5D67)
     val Up get() = if (d) Color(0xFF4ADE80) else Color(0xFF15803D)

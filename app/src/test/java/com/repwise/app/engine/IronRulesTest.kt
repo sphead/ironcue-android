@@ -53,4 +53,27 @@ class IronRulesTest {
         assertEquals(50.0 to 55.0, LiftRace.pair(listOf(now - 40 * day to 50.0, now - 60 * day to 45.0, now - day to 55.0), now))
         assertNull(LiftRace.pair(listOf(now to 50.0), now))
     }
+
+    @Test fun theGoalPicksThePieceOnlyWithoutAProgram() {
+        assertEquals(IronPiece.PLATE, IronPiece.of(null, com.repwise.app.model.Goal.STRENGTH))
+        assertEquals(IronPiece.DUMBBELL, IronPiece.of(null, com.repwise.app.model.Goal.HYPERTROPHY))
+        assertEquals(IronPiece.KETTLEBELL, IronPiece.of(null, com.repwise.app.model.Goal.ENDURANCE))
+        assertEquals(IronPiece.KETTLEBELL, IronPiece.of(null, null))
+        assertEquals(IronPiece.of("first_steps"), IronPiece.of("first_steps", com.repwise.app.model.Goal.HYPERTROPHY))
+    }
+
+    @Test fun turningShapesAndTodaysNumber() {
+        assertEquals(listOf(0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 10), (0..11).map { Forge.turning(it) })
+        assertEquals(9800L, TodayLift.round(9768.0)); assertEquals(460L, TodayLift.round(456.0)); assertEquals(null, TodayLift.kg(null))
+    }
+
+    @Test fun everyTurningPictureIsInTheApp() {
+        val dir = java.io.File("src/main/assets/iron/turn"); val have = dir.list().orEmpty().map { it.removeSuffix(".webp") }.toSet()
+        fun n(s: String, i: Int) = s + "%02d".format(java.util.Locale.ROOT, i)
+        val sway = (0..6) + (12..18)
+        val need = (0..95).map { n("t", it) } + (0..47).map { n("h", it) } + (0..36).map { n("br", it) } +
+            listOf("kb", "db", "pl").flatMap { k -> (0..23).map { n("m$k", it) } + sway.map { n("s$k", it) } } +
+            listOf("kb", "db", "pl", "hd").flatMap { k -> sway.map { n("x$k", it) } + sway.map { n("b$k", it) } + listOf("r$k") + (2..10 step 2).flatMap { s -> (0..47).map { n(n("v$k", s), it) } } }
+        assertEquals(emptyList<String>(), need.filter { it !in have }); assertEquals(need.size, have.size)
+    }
 }

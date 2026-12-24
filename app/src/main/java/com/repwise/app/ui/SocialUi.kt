@@ -231,7 +231,6 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
     var editProfile by remember { mutableStateOf(false) }
     var openUser by remember { mutableStateOf<String?>(null) }
     var inbox by remember { mutableStateOf(false) }
-    var showSaved by remember { mutableStateOf(false) }
     val unseen by vm.activityUnseen.collectAsStateWithLifecycle()
     val inboxPending by vm.inboxPending.collectAsStateWithLifecycle()
     LaunchedEffect(ps.pendingCode) { if (ps.pendingCode != null) section = Section.CREW }
@@ -252,11 +251,10 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             }
             OneLine(tr(section.labelEn), if (section == Section.HUB) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge, Brand.Ink, Modifier.weight(1f))
             if (account != null) {
-                IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines")) }
-                IconButton(onClick = { showSaved = true }) { Icon(Icons.Filled.BookmarkBorder, tr("Saved")) }
+                IconButton(onClick = { search = true }) { Icon(Icons.Filled.Search, tr("Search people and routines"), tint = Brand.Ink) }
                 IconButton(onClick = { inbox = true }) {
                     BadgedBox(badge = { if (unseen > 0) Badge { Text(if (unseen > 9) "9+" else "$unseen") } }) {
-                        Icon(Icons.Filled.Notifications, if (unseen > 0) tr("Activity, {0} new", unseen) else tr("Activity"))
+                        Icon(Icons.Filled.Notifications, tint = Brand.Ink, contentDescription = if (unseen > 0) tr("Activity, {0} new", unseen) else tr("Activity"))
                     }
                 }
             }
@@ -266,7 +264,7 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
             when {
                 section == Section.CREW -> TogetherScreen(vm, onSignIn, onGoToWorkout, onPro, onOpenPrograms, embedded = true)
                 account == null -> SignedOut(onSignIn)
-                // One page: who's training now, your crew in one row, Compete and Boards, then the feed.
+                // One page: your crew in one slim row, one row of small buttons, then the posts.
                 section == Section.HUB -> FeedSection(
                     vm, onUser = { openUser = it }, onSetUp = { editProfile = true }, onSearch = { search = true }, onGoToWorkout = onGoToWorkout,
                     header = {
@@ -299,7 +297,6 @@ fun CommunityTab(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () -> U
         }
     }
     if (inbox) ActivityInbox(vm, onUser = { openUser = it }, onChallenges = { inbox = false; section = Section.CHALLENGES }, onDismiss = { inbox = false })
-    if (showSaved) SavedPostsDialog(vm, onGoToWorkout = { showSaved = false; onGoToWorkout() }, onDismiss = { showSaved = false })
     if (search) SearchDialog(vm, onUser = { openUser = it }, onOpenPrograms = { search = false; onOpenPrograms() }, onDismiss = { search = false })
     if (editProfile) ProfileEditor(vm, onDismiss = { editProfile = false })
     if (invite) InviteDialog(vm, onDismiss = { invite = false })
@@ -627,7 +624,7 @@ internal fun PostCover(w: IroncueApi.FeedItem, vm: MainViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IronImage(IronArt.forge(piece.kind, 0), Modifier.size(84.dp), bright = true)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = white)
-            IronImage(IronArt.forge(piece.kind, com.repwise.app.engine.Forge.STAGES), Modifier.size(160.dp))
+            FinishedPiece(piece.kind, Modifier.size(160.dp), hot = true)
         }
         Text(tr("{0} weeks, {1} workouts", piece.weeks, piece.workouts), color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         programName(piece.program)?.let { Text(it, color = white, style = MaterialTheme.typography.bodySmall) }
@@ -780,11 +777,11 @@ internal fun StoryPostCard(
     )
 }
 
-/** A record as a gold tag (kept apart from badges so the two never look alike). */
+/** A record as a hot metal tag (kept apart from badges so the two never look alike). */
 @Composable
 internal fun GoldTag(text: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF2A2312), border = BorderStroke(1.dp, Color(0xFF5A4718))) {
-        Text("★ $text", Modifier.padding(horizontal = 9.dp, vertical = 4.dp), color = Color(0xFFF5B83D), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    Surface(shape = RoundedCornerShape(8.dp), color = Brand.Hot) {
+        Text("★ $text", Modifier.padding(horizontal = 9.dp, vertical = 4.dp), color = Brand.HotOn, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -960,7 +957,7 @@ internal fun CommentsSheet(vm: MainViewModel, p: IroncueApi.Post, onDismiss: () 
                         val names = stamps.flatMap { it.names }.distinct().take(3)
                         if (names.isNotEmpty()) Small(tr("Stamped by {0}", names.joinToString()), Modifier.fillMaxWidth(), center = true)
                     }
-                    if (p.canComment) {
+                    if (p.canComment && !p.mine) {   // stamps are for other people's workouts
                         Text(tr("Stamp it"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         StampWord.entries.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -970,7 +967,9 @@ internal fun CommentsSheet(vm: MainViewModel, p: IroncueApi.Post, onDismiss: () 
                                         if (!stamping) {
                                             stamping = true; error = null
                                             scope.launch {
-                                                if (vm.withAccount { IroncueApi.stamp(it, p.id, w.key, !on) } is Result.Ok) reload++ else error = tr("Couldn't stamp it. Try again.")
+                                                val r = vm.withAccount { IroncueApi.stamp(it, p.id, w.key, !on) }
+                                                if (r is Result.Ok) reload++
+                                                else error = if (r is Result.Rejected && r.error == "no_profile") errorText("no_profile") else tr("Couldn't stamp it. Try again.")
                                                 stamping = false
                                             }
                                         }
@@ -1344,8 +1343,9 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
     var duelWith by remember { mutableStateOf(false) }
     var comparing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val mine by vm.myPage.collectAsStateWithLifecycle()
     LaunchedEffect(username, reload) {
-        val r = vm.withAccount { IroncueApi.userPage(it, username) }
+        val r = vm.loadUserPage(username)
         if (r is Result.Ok) page = r.value else error = if (r is Result.Rejected && r.code == 404) tr("This profile isn't available.") else r.problem()
     }
     UserPageShell(embedded, onDismiss) shell@{
@@ -1354,7 +1354,8 @@ internal fun UserPageDialog(vm: MainViewModel, username: String, onOpenPrograms:
                     navigationIcon = { IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                     actions = { if (page?.mine == false) TextButton(onClick = { reporting = true }) { Text(tr("Report")) } },
                 )
-                val p = page
+                // Your own page: the copy from last time shows at once while the new one loads.
+                val p = page ?: mine?.takeIf { embedded && it.username == username }
                 if (p == null) {
                     Box(Modifier.padding(18.dp)) { if (error != null) EmptyState(tr("Can't open this profile"), error!!) else Skeleton() }
                     return@shell

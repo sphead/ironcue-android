@@ -53,8 +53,6 @@ import com.repwise.app.engine.tr
 import com.repwise.app.ui.theme.Brand
 import kotlinx.coroutines.launch
 
-private val Gold = Color(0xFFF5B83D)
-private val GoldBg = Color(0xFF2A2312)
 private val Live = Color(0xFF4ADE80)
 
 /** Compete: your duels, "Challenge someone", this month's challenges, friends' challenges, the crew's Fair fight and Boards. */

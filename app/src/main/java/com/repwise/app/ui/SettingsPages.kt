@@ -460,7 +460,7 @@ private fun StepsRow() {
         val ok = granted.containsAll(HealthSync.stepsPermissions); HealthSync.setStepsEnabled(context, ok); on = ok; refused = !ok
     }
     // If access was removed in Health Connect, show it as off.
-    LaunchedEffect(Unit) { if (on && HealthSync.readSteps(context) == null) { HealthSync.setStepsEnabled(context, false); on = false } }
+    LaunchedEffect(Unit) { if (on && !HealthSync.stepsGranted(context)) { HealthSync.setStepsEnabled(context, false); on = false } }
     SwitchRow(Icons.AutoMirrored.Filled.DirectionsWalk, tr("Show my steps"),
         if (refused) tr("Health Connect access wasn't allowed. You can try again any time.") else tr("On Home, only for you. They stay on this phone and don't count toward your crew goal."),
         on, enabled = HealthSync.available(context)) { want -> if (!want) { HealthSync.setStepsEnabled(context, false); on = false } else ask.launch(HealthSync.stepsPermissions) }

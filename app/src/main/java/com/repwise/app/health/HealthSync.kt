@@ -90,6 +90,10 @@ object HealthSync {
     fun stepsEnabled(ctx: Context = app): Boolean = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("steps", false)
     fun setStepsEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("steps", on).apply()
 
+    suspend fun stepsGranted(ctx: Context): Boolean = runCatching {
+        HealthConnectClient.getOrCreate(ctx).permissionController.getGrantedPermissions().containsAll(stepsPermissions)
+    }.getOrDefault(true)
+
     /** Steps for each of the last 7 days, today last. Null when off, not allowed, or not available. */
     suspend fun readSteps(ctx: Context): List<Long>? {
         if (!stepsEnabled(ctx) || !available(ctx)) return null

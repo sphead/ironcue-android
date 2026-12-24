@@ -637,14 +637,11 @@ private fun QuietRow(text: String, onClick: () -> Unit) = Row(
     verticalAlignment = Alignment.CenterVertically,
 ) { Text(text, color = Focus.Text, style = MaterialTheme.typography.labelLarge) }
 
-/** Barbell presses and squats: a small reminder, tap to read it in full. */
+/** Barbell presses and squats: a small reminder. */
 @Composable
-private fun SpotterLine() {
-    var open by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open = !open }.heightIn(min = 32.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(Icons.Filled.Warning, contentDescription = null, tint = Focus.Warn, modifier = Modifier.size(16.dp))
-        Text(if (open) LegalText.SPOTTER else tr("Going heavy? Use a spotter or safety bars"), color = Focus.Warn, fontSize = 13.sp, lineHeight = 18.sp)
-    }
+private fun SpotterLine() = Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Icon(Icons.Filled.Warning, contentDescription = null, tint = Focus.Warn, modifier = Modifier.size(16.dp))
+    Text(LegalText.SPOTTER, color = Focus.Warn, fontSize = 13.sp, lineHeight = 18.sp)
 }
 
 @Composable

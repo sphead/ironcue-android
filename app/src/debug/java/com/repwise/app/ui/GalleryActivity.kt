@@ -88,12 +88,11 @@ class GalleryActivity : ComponentActivity() {
             withTimeoutOrNull(12_000) {
                 if (vm.activeWorkout.value == null) { vm.plan.first { it != null }; vm.startPlannedWorkout {}; delay(1_500) }
                 val sets = vm.activeSets.first { it.isNotEmpty() }
-                WorkoutViewPrefs.setFocus(this@GalleryActivity, true); startResting = page == "rest"
                 val n = if (page == "celebrate") sets.size else sets.size / 2
                 sets.take(n).filter { !it.completed }.forEachIndexed { i, s -> vm.logSet(s.copy(weightKg = (s.targetWeightKg ?: 20.0) + if (i == 0) 2.5 else 0.0, reps = s.targetReps ?: 8, completed = true)); delay(150) }
                 if (page == "celebrate") { delay(500); vm.finishWorkout {}; vm.celebration.first { it != null } } else if (page == "one-set") vm.skipRest()
             }
-        } else WorkoutViewPrefs.setFocus(this, false)
+        }
         if (page == "workout" && vm.activeWorkout.value == null) { withTimeoutOrNull(6_000) { vm.plan.first { it != null } }; vm.startPlannedWorkout {}; delay(1_000) }
     }
 }

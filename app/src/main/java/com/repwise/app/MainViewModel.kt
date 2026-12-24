@@ -1795,6 +1795,24 @@ class MainViewModel(
     /** Bumped when a set beats your best on that exercise (before this workout): the record burst plays. */
     val recordBurst: StateFlow<RecordBreak> = _recordBurst.asStateFlow()
 
+    /** "How many more?" answered after the set was logged: kept with it, and the next sets are worked out again. */
+    fun rateSet(setId: Long, rir: Int) = viewModelScope.launch {
+        val s = activeSets.value.firstOrNull { it.id == setId && it.completed } ?: return@launch
+        val rated = s.copy(rir = rir.coerceIn(0, 3))
+        repo.updateSet(rated)
+        val planned = s.targetWeightKg ?: return@launch
+        val ex = exercises.value.firstOrNull { it.id == s.exerciseId } ?: return@launch
+        val same = activeSets.value.filter { it.exerciseOrder == s.exerciseOrder && it.id != s.id }
+        val finding = same.none { it.completed } && isFindingWeight(s.exerciseId, s.workoutId)
+        fun next(r: Int?): Double? = com.repwise.app.engine.InSession.nextWeight(s.weightKg, s.reps, r, s.targetReps ?: return null, s.targetRir ?: 2, planned, ProgressionEngine.stepOf(ex.toInfo()), finding)
+        val before = next(s.rir)
+        if (before != null && next(rated.rir) == null) {
+            // It went as planned after all: back to the coach's weight.
+            same.filter { !it.completed && it.weightKg == before && it.targetWeightKg == before }.forEach { repo.updateSet(it.copy(weightKg = planned, targetWeightKg = planned)) }
+            _adjustNote.value = null
+        } else adjustRemaining(rated)
+    }
+
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value
         if (checked && set.weightKg > 0 && set.reps > 0) {

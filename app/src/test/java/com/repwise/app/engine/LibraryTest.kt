@@ -39,7 +39,7 @@ class LibraryTest {
 
     @Test fun timedExercisesCarryNoWeight() {
         val timed = library.filter { it.timed }.map { it.name }.toSet()
-        assertEquals(setOf("Plank", "Side Plank", "Dumbbell Farmer's Walk"), timed)
+        assertEquals(setOf("Plank", "Side Plank", "Dumbbell Farmer's Walk", "Wall Sit", "Dead Hang", "Hollow Hold"), timed)
         assertTrue(library.filter { it.timed }.all { it.loadFactor == null })
     }
 

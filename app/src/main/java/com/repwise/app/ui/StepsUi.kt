@@ -50,8 +50,8 @@ import kotlinx.coroutines.launch
 /** Pictures for checking the look. Never set in the app. */
 internal var sampleSteps: List<Long>? = null
 
-private fun plain(n: Long) = "%,d".format(loc(), n)
-private fun stepsOf(n: Long) = if (n == 1L) tr("1 step today") else tr("{0} steps today", plain(n))
+private fun stepCount(n: Long) = "%,d".format(loc(), n)
+private fun stepsOf(n: Long) = if (n == 1L) tr("1 step today") else tr("{0} steps today", stepCount(n))
 
 /** One line in "This week": today's steps. Only when "Show my steps" is on. Same as iOS StepsViews.swift. */
 @Composable
@@ -82,14 +82,14 @@ internal fun StepsPage(days: List<Long>, onBack: () -> Unit, onOff: () -> Unit) 
     fun day(i: Int) = today.minusDays((days.lastIndex - i).toLong()).dayOfWeek
     val top = maxOf(1L, days.max())
     Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(plain(days[at]), style = numberStyle(76))
+        Text(stepCount(days[at]), style = numberStyle(76))
         Text(if (at == days.lastIndex) tr("steps today") else tr("steps on {0}", day(at).getDisplayName(TextStyle.FULL, loc())), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted)
     }
     RedCard {
-        Row { Text(tr("Last 7 days"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Small(tr("{0} a day", plain(days.sum() / days.size))) }
+        Row { Text(tr("Last 7 days"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Small(tr("{0} a day", stepCount(days.sum() / days.size))) }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             days.forEachIndexed { i, n ->
-                val on = i == at; val label = day(i).getDisplayName(TextStyle.FULL, loc()) + ", " + tr("{0} steps", plain(n))
+                val on = i == at; val label = day(i).getDisplayName(TextStyle.FULL, loc()) + ", " + tr("{0} steps", stepCount(n))
                 Column(
                     Modifier.weight(1f).height(204.dp).clip(RoundedCornerShape(12.dp)).clickable { at = i }.clearAndSetSemantics { contentDescription = label; selected = on; onClick { at = i; true } },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),

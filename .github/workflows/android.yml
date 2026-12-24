@@ -64,9 +64,6 @@ jobs:
         if: env.HAS_KEY == 'true'
         with:
           gradle-version: "8.14.3"
-      - name: Exercise pictures (RepDB, downloaded at build time)
-        if: env.HAS_KEY == 'true'
-        run: python3 shared/fetch_exercise_images.py shared/exercise-images.json app/src/main/assets/exercise_images
       - name: Build signed bundle
         if: env.HAS_KEY == 'true'
         env:

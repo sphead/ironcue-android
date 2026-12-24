@@ -189,6 +189,10 @@ private fun Gallery(vm: MainViewModel, page: String) {
         "one-set", "rest" -> WorkoutScreen(vm, nil, nil)
         "celebrate" -> vm.celebration.collectAsStateWithLifecycle().value?.let { CelebrationDialog(it, nil, vm, nil) }
         "signin" -> WelcomeScreen(null, nil, nil)
+        "consent" -> ConsentScreen(nil, onBack = nil)
+        "ask-goal" -> OnboardingDetails("Alex", {}, firstPage = 1)
+        "ask-days" -> OnboardingDetails("Alex", {}, firstPage = 3)
+        "yours" -> ThisIsYours(com.repwise.app.engine.IronPiece.DUMBBELL, Modifier, nil)
         "composer" -> { var sum by remember { mutableStateOf<org.json.JSONObject?>(null) }; LaunchedEffect(history) { history.firstOrNull()?.let { sum = vm.postSummaryFor(it.workout.id) } }; sum?.let { PostComposer(vm, it, null, nil) } }
         "splash-1" -> SplashOverlay(.3f) {}
         "splash-2" -> SplashOverlay(.98f) {}

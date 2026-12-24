@@ -293,7 +293,7 @@ fun FriendsScreen(vm: MainViewModel, onDismiss: () -> Unit, onGoToWorkout: () ->
                         Small(listOfNotNull(if (f.close) tr("Close friend") else null, if (f.crew) tr("Crew") else f.username?.let { "@$it" }).joinToString(" · "))
                     }
                     IconButton(onClick = { vm.setCloseFriend(f.id, !f.close) }) {
-                        Icon(if (f.close) Icons.Filled.Star else Icons.Outlined.StarOutline, if (f.close) tr("Remove {0} from close friends", f.name) else tr("Make {0} a close friend", f.name), tint = if (f.close) Brand.Gold else Brand.Muted)
+                        Icon(if (f.close) Icons.Filled.Star else Icons.Outlined.StarOutline, if (f.close) tr("Remove {0} from close friends", f.name) else tr("Make {0} a close friend", f.name), tint = if (f.close) Brand.HotInk else Brand.Muted)
                     }
                 }
                 f.username?.let { u ->

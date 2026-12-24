@@ -50,9 +50,9 @@ import kotlin.math.roundToInt
  * "Training settings" later uses the single-page [ProfileScreen].
  */
 @Composable
-fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, modifier: Modifier = Modifier) {
+fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, modifier: Modifier = Modifier, firstPage: Int = 0) {
     val pages = 5
-    var page by rememberSaveable { mutableIntStateOf(0) }
+    var page by rememberSaveable { mutableIntStateOf(firstPage) }
     var name by rememberSaveable { mutableStateOf(suggestedName?.trim().orEmpty()) }
     var goal by rememberSaveable { mutableStateOf(Goal.HYPERTROPHY) }
     var experience by rememberSaveable { mutableStateOf(Experience.BEGINNER) }
@@ -64,14 +64,15 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
     var bodyweight by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = page > 0) { page--; error = null }
+    BackHandler(enabled = page > 0) { if (ready) ready = false else page--; error = null }
 
-    fun finish() {
-        val ageValue = age.toIntOrNull()
-        if (age.isNotBlank() && (ageValue == null || ageValue !in 18..99)) {
-            error = tr("Ironcue is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
-            return
-        }
+    // The last page: what twelve weeks of this makes. The answers are checked before it shows.
+    var ready by rememberSaveable { mutableStateOf(false) }
+    var hits by rememberSaveable { mutableIntStateOf(0) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    fun hit() { hits++; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }
+
+    fun save(ageValue: Int?) {
         onSave(
             ProfileEntity(
                 goal = goal,
@@ -89,6 +90,15 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
         )
     }
 
+    fun finish() {
+        val ageValue = age.toIntOrNull()
+        if (age.isNotBlank() && (ageValue == null || ageValue !in 18..99)) {
+            error = tr("Ironcue is for adults 18 and over. Enter an age from 18 to 99, or leave it blank.")
+            return
+        }
+        ready = true
+    }
+
     fun next() {
         error = null
         when {
@@ -98,6 +108,10 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
         }
     }
 
+    if (ready) {
+        ThisIsYours(com.repwise.app.engine.IronPiece.of(goal), modifier) { save(age.toIntOrNull()) }
+        return
+    }
     Column(modifier.fillMaxSize().background(Brand.Page)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page > 0) {
@@ -109,6 +123,10 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            IronShow(
+                when (page) { 0 -> IronAct.Rock; 1, 2 -> IronAct.Shape(com.repwise.app.engine.IronPiece.of(goal)); else -> IronAct.Bar(days) },
+                172.dp, Modifier.fillMaxWidth().height(150.dp), strikes = hits,
+            )
             Text(tr("Question {0} of {1}", page + 1, pages), style = MaterialTheme.typography.labelMedium, color = Brand.Muted)
             when (page) {
                 0 -> {
@@ -124,7 +142,7 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
                 }
                 1 -> {
                     Title(tr("What's your main goal?"))
-                    Goal.entries.forEach { g -> OptionCard(goal == g, g.label, g.blurb) { goal = g } }
+                    Goal.entries.forEach { g -> OptionCard(goal == g, g.label, g.blurb) { if (goal != g) { goal = g; hit() } } }
                 }
                 2 -> {
                     Title(tr("How long have you been lifting?"))
@@ -143,6 +161,7 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
                         style = MaterialTheme.typography.bodySmall,
                         color = Brand.Muted,
                     )
+                    Text(tr("One plate on each side for every training day."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Text(tr("Equipment"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                     Equipment.entries.forEach { e -> OptionCard(equipment == e, e.label, e.blurb) { equipment = e } }
                 }
@@ -196,6 +215,21 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
             if (page == pages - 1) {
                 TextButton(onClick = { sex = null; age = ""; bodyweight = ""; finish() }) { Text(tr("Skip this step")) }
             }
+        }
+    }
+}
+
+/** "In 12 weeks, this is yours": the piece your goal makes, with one last hit, glowing red hot. */
+@Composable
+internal fun ThisIsYours(piece: com.repwise.app.engine.IronPiece, modifier: Modifier, onStart: () -> Unit) {
+    var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
+    Column(modifier.fillMaxSize().background(Brand.Page).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        IronShow(IronAct.Hot(piece), 330.dp, Modifier.fillMaxWidth().padding(vertical = 24.dp).height(360.dp))
+        Text(tr("In 12 weeks, this is yours"), style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = Brand.Ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(tr("Every workout shapes your iron. Finish your plan and it goes on your shelf."), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, bottom = 22.dp))
+        Button(onClick = { if (!busy) { busy = true; onStart() } }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().height(56.dp)) {
+            Text(tr("Start shaping it"), style = MaterialTheme.typography.titleMedium)
         }
     }
 }

@@ -18,12 +18,22 @@ enum class IronPiece(val key: String) {
             "first_steps", "strength_foundations", "glute_focus" -> PLATE
             else -> entries[(programId.codePoints().toArray().fold(0L) { a, c -> (a * 31 + c) % 100_003 } % entries.size).toInt()]
         }
+        /** Without a program, your goal picks it: the same piece the starting pages promised. */
+        fun of(programId: String?, goal: com.repwise.app.model.Goal?): IronPiece = if (programId != null || goal == null) of(programId) else of(goal)
+        fun of(goal: com.repwise.app.model.Goal): IronPiece = when (goal) {
+            com.repwise.app.model.Goal.STRENGTH -> PLATE
+            com.repwise.app.model.Goal.HYPERTROPHY -> DUMBBELL
+            com.repwise.app.model.Goal.ENDURANCE -> KETTLEBELL
+        }
         fun byKey(k: String?): IronPiece? = entries.firstOrNull { it.key == k }
     }
 }
 
 object Forge {
     const val STAGES = 12
+
+    /** The turning pictures come in five half-made shapes: 0 is raw iron, then 2, 4, 6, 8, 10. */
+    fun turning(stage: Int): Int = if (stage <= 0) 0 else minOf(10, (stage + 1) / 2 * 2)
 
     /** Which of the 13 pictures: 0 is raw iron, 12 is finished. It only looks finished when it is. */
     fun stage(part: Double): Int = when {
@@ -113,6 +123,16 @@ enum class RealThing(val kg: Double, val emoji: String) {
             }
         }
     }
+}
+
+/** "Today you lift about 9,800 lb": every planned set with a weight, in kg. Null when the plan has no weights yet. */
+object TodayLift {
+    fun kg(plan: WorkoutPlan?): Double? {
+        val v = plan?.items.orEmpty().filter { !it.exercise.timed }.sumOf { e -> e.sets.sumOf { s -> (s.weightKg ?: 0.0).takeIf { it.isFinite() && it > 0 && s.reps > 0 }?.times(s.reps) ?: 0.0 } }
+        return v.takeIf { it >= 100 }
+    }
+    /** Rounded, because it's a guess: to 100 above a thousand, else to 10. */
+    fun round(shown: Double): Long { val by = if (shown >= 1000) 100 else 10; return Math.round(shown / by) * by }
 }
 
 object GoalCracks {

@@ -624,7 +624,7 @@ internal fun PostCover(w: IroncueApi.FeedItem, vm: MainViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IronImage(IronArt.forge(piece.kind, 0), Modifier.size(84.dp), bright = true)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = white)
-            IronImage(IronArt.forge(piece.kind, com.repwise.app.engine.Forge.STAGES), Modifier.size(160.dp))
+            FinishedPiece(piece.kind, Modifier.size(160.dp), hot = true)
         }
         Text(tr("{0} weeks, {1} workouts", piece.weeks, piece.workouts), color = white, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         programName(piece.program)?.let { Text(it, color = white, style = MaterialTheme.typography.bodySmall) }
@@ -777,11 +777,11 @@ internal fun StoryPostCard(
     )
 }
 
-/** A record as a gold tag (kept apart from badges so the two never look alike). */
+/** A record as a hot metal tag (kept apart from badges so the two never look alike). */
 @Composable
 internal fun GoldTag(text: String) {
-    Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF2A2312), border = BorderStroke(1.dp, Color(0xFF5A4718))) {
-        Text("★ $text", Modifier.padding(horizontal = 9.dp, vertical = 4.dp), color = Color(0xFFF5B83D), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+    Surface(shape = RoundedCornerShape(8.dp), color = Brand.Hot) {
+        Text("★ $text", Modifier.padding(horizontal = 9.dp, vertical = 4.dp), color = Brand.HotOn, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

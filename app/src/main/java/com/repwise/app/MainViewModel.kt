@@ -1960,7 +1960,7 @@ class MainViewModel(
 
     /** The piece on Home as a picture name, for the widget. */
     fun forgeName(): String {
-        val (p, stage) = com.repwise.app.ui.forgeOf(programView.value, history.value.size, currentProfile?.daysPerWeek ?: 3)
+        val (p, stage) = com.repwise.app.ui.forgeOf(programView.value, history.value.size, currentProfile?.daysPerWeek ?: 3, currentProfile?.goal)
         return com.repwise.app.ui.IronArt.forge(p, stage)
     }
     /** The last workout's plate, for the widget. */

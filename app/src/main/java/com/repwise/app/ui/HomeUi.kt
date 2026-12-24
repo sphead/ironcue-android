@@ -154,7 +154,7 @@ fun HomeScreen(
         }
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // The Forge: your iron, shaped a little by every workout of the program.
-            item(key = "forge") { Forge(vm, history.size, profile?.daysPerWeek ?: 3) }
+            item(key = "forge") { Forge(vm, history.size, profile?.daysPerWeek ?: 3, profile?.goal) }
             item(key = "paused") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     ProRenewalCard(vm)
@@ -213,17 +213,37 @@ fun HomeScreen(
 }
 
 /** The piece on Home: which one, and how far (0 to 12). */
-internal fun forgeOf(pv: com.repwise.app.ProgramView?, workouts: Int, days: Int): Pair<com.repwise.app.engine.IronPiece, Int> {
+internal fun forgeOf(pv: com.repwise.app.ProgramView?, workouts: Int, days: Int, goal: com.repwise.app.model.Goal? = null): Pair<com.repwise.app.engine.IronPiece, Int> {
     val part = if (pv != null) com.repwise.app.engine.Forge.part(pv.active.completed, pv.progress.daysPerWeek, pv.progress.weeks) else com.repwise.app.engine.Forge.part(workouts, days, null)
-    return com.repwise.app.engine.IronPiece.of(pv?.program?.id) to com.repwise.app.engine.Forge.stage(part)
+    return com.repwise.app.engine.IronPiece.of(pv?.program?.id, goal) to com.repwise.app.engine.Forge.stage(part)
 }
 
 @Composable
-private fun Forge(vm: MainViewModel, workouts: Int, days: Int) {
+private fun Forge(vm: MainViewModel, workouts: Int, days: Int, goal: com.repwise.app.model.Goal?) {
     val pv by vm.programView.collectAsStateWithLifecycle()
-    val (piece, stage) = forgeOf(pv, workouts, days)
+    val (piece, stage) = forgeOf(pv, workouts, days, goal)
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val active by vm.activeWorkout.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+    // When a workout changed the shape, the old one gives way to the new one, once.
+    val from = remember(piece, stage) {
+        val p = ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE)
+        val seen = p.getString("forgeSeen", null)?.split(":")
+        p.edit().putString("forgeSeen", "${piece.key}:$stage").apply()
+        seen?.takeIf { it.size == 2 && it[0] == piece.key }?.get(1)?.toIntOrNull()?.let { com.repwise.app.engine.Forge.turning(it) }?.takeIf { it < com.repwise.app.engine.Forge.turning(stage) }
+    }
+    val today = if (active == null) com.repwise.app.engine.TodayLift.kg(plan) else null
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        ForgeView(piece, stage, Modifier.fillMaxWidth().height(230.dp))
+        IronShow(IronAct.Yours(piece, stage), 250.dp, Modifier.fillMaxWidth().height(236.dp), spin = true, from = from)
+        if (today != null && stage < com.repwise.app.engine.Forge.STAGES) {
+            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Small(tr("Today you lift about"))
+                Text(java.text.NumberFormat.getIntegerInstance(Locale(com.repwise.app.engine.I18n.lang)).format(com.repwise.app.engine.TodayLift.round(Units.toDisplay(today))) + " " + Units.label,
+                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold, color = Brand.HotInk)
+                com.repwise.app.engine.RealThing.text(today)?.let { Small(it) }
+            }
+            return@Column
+        }
         val weeks = pv?.progress?.weeks
         Small(
             if (stage == 0) tr("Raw iron. Your first workout starts to shape it.") else if (stage >= com.repwise.app.engine.Forge.STAGES) tr("Finished. It's on your shelf.")

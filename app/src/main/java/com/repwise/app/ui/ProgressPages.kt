@@ -338,11 +338,11 @@ fun ProgressRecordsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenWorkout: 
         val roof = remember(best, exs) { best.sortedWith(compareBy<BestLift>({ if (it.exerciseId in vm.stats.value.tracked.map { t -> t.id }) 0 else 1 }, { if (it.bodyweightOnly) 1 else 0 }, { -it.bestMaxKg })).take(3) }
         RecordBanners(roof.map { r -> BannerInfo(r.name, if (r.bodyweightOnly) "${r.reps}" else Units.num(r.weightKg), if (r.bodyweightOnly) tr("reps") else Units.label + " × ${r.reps}", Instant.ofEpochMilli(r.at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("d MMM", loc()))) })
         newest?.let { r ->
-            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Gold.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.HotInk.copy(alpha = 0.55f)), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Box(contentAlignment = Alignment.Center) { HexMedal("", 4, true, 100.dp); Icon(Icons.Filled.EmojiEvents, null, tint = Color.White, modifier = Modifier.size(28.dp)) }
-                        Column(Modifier.weight(1f)) { Label(tr("New this week"), Brand.Gold); Text(r.name, style = MaterialTheme.typography.titleLarge); Text(value(r), style = numberStyle(40)) }
+                        Column(Modifier.weight(1f)) { Label(tr("New this week"), Brand.HotInk); Text(r.name, style = MaterialTheme.typography.titleLarge); Text(value(r), style = numberStyle(40)) }
                     }
                     BigButton(tr("Share record"), quiet = true) { ShareCards.shareRecord(context, r) }
                 }
@@ -418,7 +418,7 @@ fun ProgressBadgesScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
         if (shelf.isNotEmpty()) RedCard {
             Text(tr("Pieces you finished"), style = MaterialTheme.typography.titleLarge)
-            ShelfRow { shelf.takeLast(4).forEach { s -> IronImage(IronArt.forge(s.piece, com.repwise.app.engine.Forge.STAGES), Modifier.weight(1f, fill = false).size(84.dp)) } }
+            ShelfRow { shelf.takeLast(4).forEach { s -> FinishedPiece(s.piece, Modifier.weight(1f, fill = false).size(84.dp)) } }
         }
         if (t.next.isNotEmpty()) {
             Label(tr("Up next"))
@@ -926,7 +926,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (id in won) Box(contentAlignment = Alignment.Center) { HexMedal("", 4, true, 48.dp); Icon(Icons.Filled.EmojiEvents, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
                     else ExerciseThumb(byId[id]?.name ?: "", 44.dp)
-                    Column { Text(byId[id]?.name ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall); if (id in won) Small(tr("New record"), color = Brand.Gold) }
+                    Column { Text(byId[id]?.name ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall); if (id in won) Small(tr("New record"), color = Brand.HotInk) }
                 }
                 Chips(block.map { s -> s to ((if (id in timedIds) tr("{0} s", s.reps) else if (s.weightKg > 0) "${Units.num(s.weightKg)} × ${s.reps}" else tr("{0} reps", s.reps)) + (s.rir?.let { tr("  ·  {0} left", it) } ?: "")) }, { false }) { editing = it }
             }

@@ -73,7 +73,7 @@ fun WelcomeScreen(
 private fun SignInPanel(message: String?, onGoogle: () -> Unit, onSkip: () -> Unit, signingIn: Boolean, modifier: Modifier) {
     var legalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
     Box(Modifier.fillMaxSize().brandPage()) {
-        ForgeView(com.repwise.app.engine.IronPiece.KETTLEBELL, 0, Modifier.fillMaxWidth().padding(top = 54.dp).height(300.dp), keepsMoving = true)
+        IronShow(IronAct.Cycle, 320.dp, Modifier.fillMaxWidth().padding(top = 44.dp).height(320.dp))
         Box(
             Modifier.fillMaxSize().background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(0.28f to Brand.Page.copy(alpha = 0f), 0.52f to Brand.Page, 1f to Brand.Page),

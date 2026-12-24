@@ -80,7 +80,7 @@ fun InviteDialog(vm: MainViewModel, onDismiss: () -> Unit) {
                 f.number != null -> tr("You're founding member #{0}", f.number)
                 f.left > 0 -> tr("{0} of {1} founder spots left", f.left, f.total)
                 else -> tr("All {0} founder spots are taken", f.total)
-            }, color = Brand.Gold)
+            }, color = Brand.HotInk)
         }
         Surface(shape = RoundedCornerShape(20.dp), color = Brand.BlueSoft, border = BorderStroke(1.dp, Brand.BlueBorder), modifier = Modifier.fillMaxWidth()) {
             Column {
@@ -180,6 +180,6 @@ fun InviteDialog(vm: MainViewModel, onDismiss: () -> Unit) {
 /** You're one of the first 100: a gold plate with your number. */
 @Composable
 fun FounderCelebrationDialog(number: Int, onOpenRewards: () -> Unit, onDismiss: () -> Unit) = Moment(
-    plate = { SpinPlate(4, "#$number", 210.dp) }, label = tr("Founding member #{0}", number), labelColor = Brand.Gold, title = tr("You're one of the first 100"),
+    plate = { SpinPlate(4, "#$number", 210.dp) }, label = tr("Founding member #{0}", number), labelColor = Brand.HotInk, title = tr("You're one of the first 100"),
     sub = tr("3 months of Pro are yours, and a gold plate on your profile."), onDismiss = onDismiss,
 ) { BigButton(tr("Get my Pro code"), onClick = onOpenRewards); LineButton(tr("Later"), onClick = onDismiss) }

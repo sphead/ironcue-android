@@ -168,9 +168,9 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         val shelf = vm?.shelf?.collectAsStateWithLifecycle()?.value.orEmpty()
                         RedCard {
                             Text(tr("{0} is finished", com.repwise.app.engine.ProgramCatalog.byId(done.program)?.name ?: tr("Program")), style = MaterialTheme.typography.titleLarge)
-                            ForgeView(done.piece, com.repwise.app.engine.Forge.STAGES, Modifier.fillMaxWidth().height(210.dp))
+                            IronShow(IronAct.Hot(done.piece), 230.dp, Modifier.fillMaxWidth().height(240.dp))
                             Small(tr("{0} workouts shaped it. It goes on your shelf.", done.workouts), Modifier.fillMaxWidth(), center = true)
-                            ShelfRow { shelf.takeLast(4).forEach { s -> IronImage(IronArt.forge(s.piece, com.repwise.app.engine.Forge.STAGES), Modifier.size(76.dp)) } }
+                            ShelfRow { shelf.takeLast(4).forEach { s -> FinishedPiece(s.piece, Modifier.size(76.dp)) } }
                         }
                     }
                     if (plate != null) {
@@ -182,7 +182,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         BreakNumber(com.repwise.app.engine.Units.num(r.previous), com.repwise.app.engine.Units.num(r.value), size = 130.dp)
                         Small(tr("{0} more than your best", com.repwise.app.engine.Units.w(r.value - r.previous)), Modifier.fillMaxWidth(), center = true)
                     } }
-                    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold)
+                    Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Brand.HotInk, fontWeight = FontWeight.Bold)
                     Column {
                         Text(c.share.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
                         Text(c.share.subtitle, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
@@ -195,7 +195,7 @@ fun CelebrationDialog(c: Celebration, onPost: (() -> Unit)? = null, vm: com.repw
                         }
                     }
                     c.records.forEach {
-                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Color(0xFF8A6A1E)), modifier = Modifier.fillMaxWidth().dropIn()) {
+                        Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Hot), modifier = Modifier.fillMaxWidth().dropIn()) {
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 IconTile(Icons.Filled.EmojiEvents)
                                 Column(Modifier.weight(1f)) {

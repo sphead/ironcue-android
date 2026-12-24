@@ -272,8 +272,8 @@ private fun TodayCard(vm: MainViewModel, brandNew: Boolean, onGoToWorkout: () ->
                     ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                     Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         p.items.take(3).forEach { item ->
-                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).semantics { contentDescription = item.exercise.name + ", " + setsLine(item) }, contentAlignment = Alignment.Center) {
-                                ExerciseThumb(item.exercise.name, 50.dp)
+                            Box(Modifier.size(56.dp).semantics { contentDescription = item.exercise.name + ", " + setsLine(item) }, contentAlignment = Alignment.Center) {
+                                ExerciseThumb(item.exercise.name, 56.dp)
                             }
                         }
                         if (p.items.size > 3) Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Brand.BlueSoft), contentAlignment = Alignment.Center) {
@@ -395,7 +395,7 @@ fun TrainScreen(
                         val mins = remember(p) { p.items.map { minutesOf(it) } }
                         WorkoutStrip(mins, at, p.items.map { it.exercise.name }) { part = it }
                         Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White), contentAlignment = Alignment.Center) { ExerciseThumb(it0.exercise.name, 50.dp) }
+                            ExerciseThumb(it0.exercise.name, 56.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(it0.exercise.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Small(setsLine(it0) + " · " + tr("about {0} min", mins[at]))
@@ -449,7 +449,7 @@ fun TrainScreen(
                         Surface(onClick = { onOpenWorkout(h.workout.id) }, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line),
                             modifier = Modifier.semantics(mergeDescendants = true) {}) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(h.exercises.firstOrNull() ?: h.workout.title, 40.dp) }
+                                ExerciseThumb(h.exercises.firstOrNull() ?: h.workout.title, 40.dp)
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                                     Text(h.workout.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(java.time.Instant.ofEpochMilli(h.workout.startedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()

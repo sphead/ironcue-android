@@ -6,10 +6,9 @@ French and Spanish. Single source of truth for both apps.
       - Android  engine/ExerciseCatalogMore.kt
       - iOS      Sources/RepWiseCore/ExerciseCatalogMore.swift
       - adds the names / how-to texts to shared/i18n/fr.json and es.json (existing translations are kept)
-      - adds the RepDB picture ids to shared/exercise-images.json (and the iOS copy)
 
 Entry format:
-  E(name, muscle, equipType, gear, compound, pattern, loadFactor, stress, fr, es, repdbId, setup, [3 cues], mistake)
+  E(name, muscle, equipType, gear, compound, pattern, loadFactor, stress, fr, es, oldPictureId (not used), setup, [3 cues], mistake)
   - loadFactor: relative to the pattern's reference lift (see ExerciseCatalog.kt); None = bodyweight.
   - stress: joint letters S shoulder, E elbow, W wrist, L lower back, H hip, K knee.
   - text fields are "English|French|Spanish".
@@ -177,16 +176,6 @@ def update_translations(rows):
         print(f"{lang}: {added} new phrases")
 
 
-def update_images(rows):
-    for path in [os.path.join(ROOT, "shared/exercise-images.json"), os.path.join(IOS, "scripts/exercise-images.json")]:
-        m = json.load(open(path, encoding="utf-8"))
-        for r in rows:
-            m["images"][r["name"]] = r["rid"]
-        m["single"] = sorted(SINGLE_PICTURE)
-        json.dump(m, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1, sort_keys=False)
-        open(path, "a", encoding="utf-8").write("\n")
-
-
 def howtos():
     """English how-tos for shared/howto.py: name -> (setup, [cues], mistake)."""
     return {r["name"]: (r["setup"][0], [c[0] for c in r["cues"]], r["mistake"][0]) for r in MORE}
@@ -197,5 +186,4 @@ if __name__ == "__main__":
     gen_kotlin(MORE)
     gen_swift(MORE)
     update_translations(MORE)
-    update_images(MORE)
     print(f"{len(MORE)} extra exercises")

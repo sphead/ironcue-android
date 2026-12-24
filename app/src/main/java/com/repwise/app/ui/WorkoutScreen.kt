@@ -827,9 +827,9 @@ private fun FocusCard(
                 // The exercise's picture: tap for the full how-to.
                 if (exercise != null) {
                     Surface(
-                        onClick = onHowTo, shape = RoundedCornerShape(14.dp), color = Color.White,
+                        onClick = onHowTo, shape = RoundedCornerShape(15.dp), color = Color.Transparent,
                         modifier = Modifier.padding(end = 12.dp).semantics { contentDescription = tr("How to do {0}", exercise.name) },
-                    ) { ExerciseThumb(exercise.name, 60.dp) }
+                    ) { ExerciseThumb(exercise.name, 60.dp, Focus.isDark) }
                 }
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1130,7 +1130,7 @@ private fun OverviewBlock(
             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The exercise's picture, with a green tick once it's done.
                 Box(Modifier.padding(end = 10.dp)) {
-                    Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 40.dp) }
+                    ExerciseThumb(name, 40.dp, Focus.isDark)
                     if (state == BlockState.DONE) {
                         Box(
                             Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(18.dp).clip(CircleShape).background(Focus.Done),
@@ -1166,7 +1166,7 @@ private fun OverviewBlock(
     Surface(shape = RoundedCornerShape(16.dp), color = Focus.Card, border = BorderStroke(1.dp, Focus.Fill)) {
         Column(Modifier.padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.padding(end = 10.dp).clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 40.dp) }
+                Box(Modifier.padding(end = 10.dp)) { ExerciseThumb(name, 40.dp, Focus.isDark) }
                 Column(Modifier.weight(1f)) {
                     Text(
                         sets.first().supersetGroup?.let { tr("NOW · BACK TO BACK · PAIR {0}", 'A' + (it - 1)) } ?: tr("NOW · {0} OF {1} SETS", done, sets.size),

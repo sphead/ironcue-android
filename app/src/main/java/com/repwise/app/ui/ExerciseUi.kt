@@ -1,6 +1,5 @@
 package com.repwise.app.ui
 
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.material.icons.filled.Lock
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.ui.theme.Focus
@@ -16,8 +15,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +51,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
@@ -72,77 +68,17 @@ import com.repwise.app.engine.Units
 import com.repwise.app.engine.tr
 import com.repwise.app.ui.theme.Brand
 
-// ---------------------------------------------------------------- pictures
-
-/** Decoded exercise pictures, kept small (thumbnails are decoded at 1/4 size). */
-internal object PoseCache {
-    private val cache = LruCache<String, ImageBitmap>(120)
-    fun get(context: android.content.Context, base: String, pose: String, small: Boolean): ImageBitmap? {
-        val key = "$base/$pose/$small"
-        cache.get(key)?.let { return it }
-        val bmp = runCatching {
-            context.assets.open("exercise_images/${base}_$pose.webp").use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = if (small) 4 else 1 })
-            }
-        }.getOrNull()?.asImageBitmap() ?: return null
-        cache.put(key, bmp)
-        return bmp
-    }
-}
-
-/** Small start-position picture; your own exercises get their first letter instead. */
-@Composable
-fun ExerciseThumb(name: String, size: Dp = 44.dp) {
-    val context = LocalContext.current
-    val base = remember(name) { exerciseClipName(I18n.english(name)) }
-    val img = remember(base) { PoseCache.get(context, base, "start", small = true) }
-    Box(
-        Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(Brand.Page),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (img != null) Image(img, contentDescription = null, modifier = Modifier.fillMaxSize())
-        else Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = Brand.Muted)
-    }
-}
-
-/** Start and end position side by side. */
-@Composable
-fun ExercisePoses(name: String) {
-    val context = LocalContext.current
-    val base = remember(name) { exerciseClipName(I18n.english(name)) }
-    val start = remember(base) { PoseCache.get(context, base, "start", small = false) }
-    val end = remember(base) { PoseCache.get(context, base, "peak", small = false) }
-    if (start == null && end == null) return
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Holds (plank, carries) have a single picture: shown smaller and without a Start/End label.
-        val single = start == null || end == null
-        Row(Modifier.fillMaxWidth(if (single) 0.6f else 1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(tr("Start") to start, tr("End") to end).forEach { (label, img) ->
-                if (img != null) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(
-                        img, contentDescription = if (single) tr("Demonstration of {0}", name) else tr("{0}: {1} position", name, label),
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)),
-                    )
-                    if (!single) Text(label, style = MaterialTheme.typography.labelMedium, color = Brand.Muted, modifier = Modifier.padding(top = 4.dp))
-                }
-            }
-        }
-        Text(tr("Illustration: RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-    }
-}
+// ---------------------------------------------------------------- how-to strip
 
 /**
- * On the workout card for beginners and first-timers: start and end pictures, the key tip, "Full steps" and Hide.
+ * On the workout card for beginners and first-timers: the video, the key tip, "Full steps" and Hide.
  * Shown by the HowToCard rule; hidden for everyone with Hide (turn it back on in Look and units).
  */
 @Composable
 fun HowToStrip(name: String, onFull: () -> Unit, onHide: () -> Unit) {
-    val context = LocalContext.current
-    val base = remember(name) { exerciseClipName(I18n.english(name)) }
-    val start = remember(base) { PoseCache.get(context, base, "start", small = false) }
-    val end = remember(base) { PoseCache.get(context, base, "peak", small = false) }
     val tip = remember(name) { com.repwise.app.engine.ExerciseHowTo.forName(name)?.let { it.cues.firstOrNull() ?: it.setup } }
-    if (start == null && end == null && tip == null) return
+    val video = hasExerciseVideo(name)
+    if (!video && tip == null) return
     Surface(shape = RoundedCornerShape(16.dp), color = Focus.Control) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,20 +88,9 @@ fun HowToStrip(name: String, onFull: () -> Unit, onHide: () -> Unit) {
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableMin(onFull).padding(horizontal = 6.dp, vertical = 10.dp),
                 )
             }
-            if (start != null || end != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(tr("Start") to start, tr("End") to end).forEach { (label, img) ->
-                    if (img != null) Image(
-                        img, contentDescription = tr("{0}: {1} position", name, label),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        // The sides take the picture's own background, so it never spills over the text below.
-                        modifier = Modifier.weight(1f).height(130.dp).clip(RoundedCornerShape(12.dp))
-                            .background(remember(img) { runCatching { Color(img.asAndroidBitmap().getPixel(2, 2)) }.getOrDefault(Color.White) }),
-                    )
-                }
-            }
-            if (tip != null) Text(tip, color = Focus.Text, style = MaterialTheme.typography.bodyMedium)
+            if (video) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ExerciseVideo(name, Modifier.size(210.dp), Focus.isDark) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(tr("Illustration: RepDB (repdb.co)"), color = Focus.Muted, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+                Text(tip ?: "", color = Focus.Text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(
                     tr("Hide"), color = Focus.Muted, style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickableMin(onHide).padding(horizontal = 10.dp, vertical = 12.dp)

@@ -207,7 +207,7 @@ private fun planLoad(item: PlannedExercise): String = if (item.exercise.timed ||
 
 @Composable
 private fun PlanLine(item: PlannedExercise, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 66.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(item.exercise.name, 46.dp) }
+    ExerciseThumb(item.exercise.name, 46.dp)
     Column(Modifier.weight(1f)) {
         item.supersetGroup?.let { Label(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), Brand.Link) }
         Text(item.exercise.name, style = MaterialTheme.typography.titleSmall)
@@ -310,7 +310,7 @@ fun SwapDialog(title: String, options: List<SwapChoice>, onPick: (SwapChoice) ->
     val best = options.filter { it.best }; val rest = options.filterNot { it.best }
     @Composable fun rows(l: List<SwapChoice>) = Rows(*l.map { o -> @Composable {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onPick(o) }.heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(o.exercise.name, 44.dp) }
+            ExerciseThumb(o.exercise.name, 44.dp)
             Column(Modifier.weight(1f)) { Text(o.exercise.name, style = MaterialTheme.typography.titleSmall); Small(o.preview) }
             Text(tr("Use"), style = MaterialTheme.typography.titleSmall)
         }
@@ -511,7 +511,7 @@ internal fun RoutineEditorDialog(initial: Routine, exercises: List<ExerciseEntit
                         IconButton(onClick = { val x = items.removeAt(i); items.add(i - 1, x) }, enabled = i > 0, modifier = Modifier.size(width = 40.dp, height = 28.dp)) { Icon(Icons.Filled.KeyboardArrowUp, tr("Move {0} up", ex), tint = if (i > 0) Brand.Muted else Brand.Track) }
                         IconButton(onClick = { val x = items.removeAt(i); items.add(i + 1, x) }, enabled = i < items.lastIndex, modifier = Modifier.size(width = 40.dp, height = 28.dp)) { Icon(Icons.Filled.KeyboardArrowDown, tr("Move {0} down", ex), tint = if (i < items.lastIndex) Brand.Muted else Brand.Track) }
                     }
-                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(ex, 44.dp) }
+                    ExerciseThumb(ex, 44.dp)
                     Text(ex, Modifier.weight(1f).padding(start = 4.dp), style = MaterialTheme.typography.titleSmall)
                     IconButton(onClick = { items.removeAt(i) }) { Icon(Icons.Filled.Close, tr("Remove {0}", ex), tint = Brand.Muted) }
                 }
@@ -566,21 +566,10 @@ fun ProgramCard(status: BlockStatus?, onStart: (Int) -> Unit, onEnd: () -> Unit)
 
 // ---------------------------------------------------------------- How to do it, your own exercise
 
-/** Start and end pictures with a switch between them. Nothing for your own exercises. */
+/** The exercise's video. Nothing for your own exercises. */
 @Composable
 fun PoseCard(name: String) {
-    val context = LocalContext.current
-    val base = remember(name) { exerciseClipName(I18n.english(name)) }
-    val pics = remember(base) { listOf("start", "peak").mapNotNull { PoseCache.get(context, base, it, small = false) } }
-    var at by remember(base) { mutableIntStateOf(0) }
-    if (pics.isEmpty()) return
-    RedCard {
-        androidx.compose.animation.Crossfade(at.coerceAtMost(pics.lastIndex), label = "pose") { k ->
-            Image(pics[k], tr("Demonstration of {0}", name), Modifier.fillMaxWidth().aspectRatio(1.15f).clip(RoundedCornerShape(16.dp)).background(Color.White), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-        }
-        if (pics.size > 1) Segments(listOf(0 to tr("Start"), 1 to tr("End")), at) { at = it }
-        Small(tr("Illustration: RepDB (repdb.co)"))
-    }
+    if (hasExerciseVideo(name)) ExerciseVideo(name, Modifier.fillMaxWidth())
 }
 
 /** Set up, key points and what to avoid, in three cards. */

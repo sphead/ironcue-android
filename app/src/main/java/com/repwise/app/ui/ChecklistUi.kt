@@ -176,7 +176,7 @@ fun ChecklistBody(
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp).heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                     // The exercise's picture, with a green tick once it's done.
                     Box(Modifier.padding(end = 12.dp)) {
-                        Box(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)) { ExerciseThumb(name, 44.dp) }
+                        ExerciseThumb(name, 44.dp, Focus.isDark)
                         if (allDone) Box(
                             Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(18.dp).clip(CircleShape).background(Focus.Done),
                             contentAlignment = Alignment.Center,
@@ -218,9 +218,9 @@ fun ChecklistBody(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // Tap the picture for the full how-to.
                     Surface(
-                        onClick = { onHowTo(name) }, shape = RoundedCornerShape(12.dp), color = Color.White,
+                        onClick = { onHowTo(name) }, shape = RoundedCornerShape(13.dp), color = Color.Transparent,
                         modifier = Modifier.padding(end = 12.dp).semantics { contentDescription = tr("How to do {0}", name) },
-                    ) { ExerciseThumb(name, 52.dp) }
+                    ) { ExerciseThumb(name, 52.dp, Focus.isDark) }
                     Column(Modifier.weight(1f)) {
                         Text(if (isCurrent) tr("NOW") else tr("EDITING"), color = if (isCurrent) Focus.Accent else Focus.Muted, style = MaterialTheme.typography.labelSmall)
                         Text(name, color = Focus.Text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

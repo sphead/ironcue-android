@@ -286,8 +286,6 @@ fun AccountScreen(
                     { CardRow(Icons.Filled.Lock, tr("Privacy Policy"), null, { legal = tr("Privacy Policy") to LegalText.privacy }) },
                 )
                 Small(tr("Ironcue {0} · Not medical advice", version), Modifier.fillMaxWidth(), center = true)
-                // Required by the RepDB Free Tier License: a visible link in the app's credits.
-                TextButton(onClick = { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://repdb.co"))) }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(tr("Exercise data by RepDB (repdb.co)"), style = MaterialTheme.typography.bodySmall) }
             }
             AccountSection.ACCOUNT -> {
                 val name = profile.displayName?.takeIf { it.isNotBlank() } ?: account?.name ?: tr("Lifter")

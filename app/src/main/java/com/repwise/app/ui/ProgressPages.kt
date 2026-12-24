@@ -180,7 +180,7 @@ internal fun LiftsTab(vm: MainViewModel, onOpen: (String) -> Unit, onLift: (Long
                 val bestText = if (l.bodyweightOnly) tr("Best {0} reps", l.reps) else tr("Best {0}", Units.num(l.weightKg) + " × ${l.reps}")
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onLift(l.exerciseId) }.heightIn(min = 64.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(l.name, 44.dp) }
+                    ExerciseThumb(l.name, 44.dp)
                     Column(Modifier.weight(1f)) {
                         Text(l.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Small(bestText + if (s.size >= 2) " · " + (if (up) tr("going up") else tr("steady")) else "")
@@ -641,7 +641,7 @@ fun MusclesExplorerScreen(vm: MainViewModel, start: String?, onBack: () -> Unit)
                 val queued = e.id in upNext || activeSets.any { it.exerciseId == e.id }
                 HorizontalDivider(color = Brand.BlueBorder)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(e.name, 44.dp) }
+                    ExerciseThumb(e.name, 44.dp)
                     Column(Modifier.weight(1f)) { Text(e.name, style = MaterialTheme.typography.titleSmall); Small(e.equipType.label) }
                     IconButton(onClick = { if (e.id in upNext) vm.unqueueNext(e.id) else vm.queueNext(e.id) }) {
                         Icon(if (queued) Icons.Filled.Check else Icons.Filled.Add, if (queued) tr("Added") else if (active != null) tr("Add to this workout") else tr("Add to next workout"), tint = if (queued) Brand.Up else Brand.Link)
@@ -925,7 +925,7 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
             RedCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (id in won) Box(contentAlignment = Alignment.Center) { HexMedal("", 4, true, 48.dp); Icon(Icons.Filled.EmojiEvents, null, tint = Color.White, modifier = Modifier.size(15.dp)) }
-                    else Box(Modifier.clip(RoundedCornerShape(13.dp)).background(Color.White)) { ExerciseThumb(byId[id]?.name ?: "", 44.dp) }
+                    else ExerciseThumb(byId[id]?.name ?: "", 44.dp)
                     Column { Text(byId[id]?.name ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall); if (id in won) Small(tr("New record"), color = Brand.Gold) }
                 }
                 Chips(block.map { s -> s to ((if (id in timedIds) tr("{0} s", s.reps) else if (s.weightKg > 0) "${Units.num(s.weightKg)} × ${s.reps}" else tr("{0} reps", s.reps)) + (s.rir?.let { tr("  ·  {0} left", it) } ?: "")) }, { false }) { editing = it }

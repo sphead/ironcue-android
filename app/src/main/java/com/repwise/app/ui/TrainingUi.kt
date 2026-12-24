@@ -135,41 +135,9 @@ fun WarmupToggle(warmups: List<WarmupSet>, key: Long) {
 
 // ---------------------------------------------------------------- how-to
 
-/** File name for an exercise's pictures: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
+/** File name for an exercise's picture and video: "Barbell Bench Press" → ex_barbell_bench_press (same rule as iOS). */
 fun exerciseClipName(englishName: String): String =
     "ex_" + englishName.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-
-/**
- * The exercise's start and peak positions, switching every second so you see the movement.
- * Pictures are RepDB's (downloaded at build time into assets/exercise_images; credit shown under them).
- * Nothing is shown for exercises without pictures (your own exercises).
- */
-@Composable
-fun ExerciseClip(name: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val base = remember(name) { exerciseClipName(com.repwise.app.engine.I18n.english(name)) }
-    val frames = remember(base) {
-        listOf("start", "peak").mapNotNull { pose ->
-            runCatching {
-                context.assets.open("exercise_images/${base}_$pose.webp").use { android.graphics.BitmapFactory.decodeStream(it) }
-            }.getOrNull()?.asImageBitmap()
-        }
-    }
-    if (frames.isEmpty()) return
-    var i by remember(base) { mutableStateOf(0) }
-    LaunchedEffect(base, frames.size) {
-        while (frames.size > 1) { kotlinx.coroutines.delay(1000); i = (i + 1) % frames.size }
-    }
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.animation.Crossfade(targetState = i, animationSpec = androidx.compose.animation.core.tween(350), label = "pose") { k ->
-            androidx.compose.foundation.Image(
-                frames[k], contentDescription = tr("Demonstration of {0}", name),
-                modifier = Modifier.size(240.dp).clip(RoundedCornerShape(14.dp)),
-            )
-        }
-        Text(tr("Illustration: RepDB (repdb.co)"), style = MaterialTheme.typography.labelSmall, color = Brand.Muted)
-    }
-}
 
 // ---------------------------------------------------------------- plate calculator
 

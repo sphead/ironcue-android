@@ -169,7 +169,8 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     private fun get(set: String, i: Int) = IronFrames.get(ctx, name(set, i))
     private fun turnOf(n: Int): Pair<Int, Float> { val p = angle / 360 * n; val i = floor(p).toInt(); return i % n to p - i }
 
-    fun draw(s: DrawScope, px: Float) = with(s) {
+    fun draw(s: DrawScope, px: Float): Unit = with(s) {
+        if (this@IronStage.size <= 0f) return@with
         val h = if (still) 0f else exp(-hit * 1.4f)
         val kick = if (still) 0f else exp(-hit * 9)
         val side = this@IronStage.size * (1 - .05f * kick)
@@ -192,8 +193,9 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     }
 
     private fun DrawScope.halo(o: Float, at: Offset, side: Float, px: Float) {
-        if (o < .01f) return
         val c = Offset(at.x * px, at.y * px); val r = side * .62f * px
+        // Before the first step the iron has no size yet, and a glow of no size isn't allowed.
+        if (o < .01f || r < 1f) return
         drawCircle(Brush.radialGradient(listOf(Color(0xFFE2452C).copy(alpha = cl(o)), Color(0x00E2452C)), c, r), r, c)
     }
 

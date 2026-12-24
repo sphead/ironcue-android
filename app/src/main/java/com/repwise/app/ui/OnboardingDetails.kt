@@ -2,7 +2,6 @@ package com.repwise.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -112,7 +111,7 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
         ThisIsYours(com.repwise.app.engine.IronPiece.of(goal), modifier) { save(age.toIntOrNull()) }
         return
     }
-    Column(modifier.fillMaxSize().background(Brand.Page)) {
+    Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (page > 0) {
                 IconButton(onClick = { page--; error = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) }
@@ -223,7 +222,7 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
 @Composable
 internal fun ThisIsYours(piece: com.repwise.app.engine.IronPiece, modifier: Modifier, onStart: () -> Unit) {
     var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
-    Column(modifier.fillMaxSize().background(Brand.Page).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         IronShow(IronAct.Hot(piece), 330.dp, Modifier.fillMaxWidth().padding(vertical = 24.dp).height(360.dp))
         Text(tr("In 12 weeks, this is yours"), style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, color = Brand.Ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(tr("Every workout shapes your iron. Finish your plan and it goes on your shelf."), style = MaterialTheme.typography.bodyLarge, color = Brand.Muted,

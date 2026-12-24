@@ -67,9 +67,13 @@ private object IronFrames {
     private val cache = LruCache<String, ImageBitmap>(18)
     private val wanted = ArrayDeque<String>()
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "iron").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
-    val arrived = mutableIntStateOf(0)
 
     fun get(ctx: Context, name: String): ImageBitmap? = cache.get(name) ?: run { want(ctx.applicationContext, name); null }
+
+    private fun load(ctx: Context, n: String) = runCatching { ctx.assets.open("iron/turn/$n.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+
+    /** Read at once, for a still picture: there's nothing to wait for and it must never be missing. */
+    fun now(ctx: Context, name: String): ImageBitmap? = cache.get(name) ?: load(ctx, name)?.also { cache.put(name, it) }
 
     fun want(ctx: Context, name: String) {
         if (cache.get(name) != null) return
@@ -80,11 +84,10 @@ private object IronFrames {
         }
         worker.execute {
             val n = synchronized(wanted) { wanted.lastOrNull() } ?: return@execute
-            val b = runCatching { ctx.assets.open("iron/turn/$n.webp").use { BitmapFactory.decodeStream(it) }?.asImageBitmap() }.getOrNull()
+            val b = load(ctx, n)
             b?.prepareToDraw()
             if (b != null) cache.put(n, b)
             synchronized(wanted) { wanted.remove(n) }
-            if (b != null) android.os.Handler(android.os.Looper.getMainLooper()).post { arrived.intValue++ }
         }
     }
 }
@@ -168,7 +171,9 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     }
 
     private fun name(set: String, i: Int) = set + "%02d".format(java.util.Locale.ROOT, i)
-    private fun get(set: String, i: Int) = IronFrames.get(ctx, name(set, i))
+    private fun get(set: String, i: Int) = read(name(set, i))
+    private fun read(n: String) = if (still) IronFrames.now(ctx, n) else IronFrames.get(ctx, n)
+    private fun want(n: String) { if (!still) IronFrames.want(ctx, n) }
     private fun turnOf(n: Int): Pair<Int, Float> { val p = angle / 360 * n; val i = floor(p).toInt(); return i % n to p - i }
 
     fun draw(s: DrawScope, px: Float): Unit = with(s) {
@@ -212,14 +217,14 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     private fun DrawScope.turn(set: String, n: Int, al: Float, side: Float, at: Offset, px: Float) {
         val (i, part) = turnOf(n)
         val back = speed < 0
-        IronFrames.want(ctx, name(set, (i + (if (back) n - 1 else 2)) % n))
+        want(name(set, (i + (if (back) n - 1 else 2)) % n))
         pair(set, i, (i + 1) % n, part, al, side, at, px)
     }
 
     private fun DrawScope.morph(p: IronPiece, u: Float, al: Float, side: Float, at: Offset, px: Float) {
         val f = cl(u) * 23; val i = f.toInt()
         halo(sin(PI.toFloat() * cl(u)) * .4f * al, at, side, px)
-        for (k in 2..4) IronFrames.want(ctx, name("m" + p.key, min(23, i + k)))
+        for (k in 2..4) want(name("m" + p.key, min(23, i + k)))
         pair("m" + p.key, i, min(23, i + 1), f - i, al, side, at, px)
     }
 
@@ -227,7 +232,7 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     private fun swayOf(i: Int): Int { val n = i % 24; return if (n in 7..11) 12 - n else if (n > 18) 36 - n else n }
     private fun DrawScope.sway(set: String, t: Float, al: Float, side: Float, at: Offset, px: Float) {
         val f = (t * 5.2f) % 24; val i = f.toInt()
-        IronFrames.want(ctx, name(set, swayOf(i + 2)))
+        want(name(set, swayOf(i + 2)))
         pair(set, swayOf(i), swayOf(i + 1), f - i, al, side, at, px)
     }
 
@@ -237,19 +242,19 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
             IronAct.Rock -> { turn("t", 96, al, side, at, px); if (h > .02f) turn("h", 48, h * .95f * al, side, at, px) }
             IronAct.Cycle -> {
                 val c = t - 1.6f
-                if (still || c < 0) { turn("t", 96, al, side, at, px); if (c > -.6f) for (k in 0..2) IronFrames.want(ctx, name("mkb", k)) }
+                if (still || c < 0) { turn("t", 96, al, side, at, px); if (c > -.6f) for (k in 0..2) want(name("mkb", k)) }
                 else {
                     val n = floor(c / 3.9f).toInt(); val u = c - n * 3.9f; val k = cycle[n % 3]
                     when {
                         u < 1.2f -> morph(k, sm(u / 1.2f), al, side, at, px)
                         u < 2.8f -> sway("s" + k.key, u - 1.2f, al, side, at, px)
-                        u < 3.4f -> { val v = 1 - sm((u - 2.8f) / .6f); val i = (v * 23).toInt(); for (b in 1..3) IronFrames.want(ctx, name("m" + k.key, maxOf(0, i - b))); morph(k, v, al, side, at, px) }
-                        else -> { one(get("m" + k.key, 0) ?: last["m" + k.key], al, side, at, px); for (b in 0..2) IronFrames.want(ctx, name("m" + cycle[(n + 1) % 3].key, b)) }
+                        u < 3.4f -> { val v = 1 - sm((u - 2.8f) / .6f); val i = (v * 23).toInt(); for (b in 1..3) want(name("m" + k.key, maxOf(0, i - b))); morph(k, v, al, side, at, px) }
+                        else -> { one(get("m" + k.key, 0) ?: last["m" + k.key], al, side, at, px); for (b in 0..2) want(name("m" + cycle[(n + 1) % 3].key, b)) }
                     }
                 }
             }
             is IronAct.Shape -> if (t <= 0) turn("t", 96, al, side, at, px) else if (t < 1) morph(a.piece, sm(t), al, side, at, px) else sway("s" + a.piece.key, if (still) 0f else t - 1, al, side, at, px)
-            is IronAct.Bar -> { val i = (plates * 6).roundToInt().coerceIn(0, 36); IronFrames.want(ctx, name("br", min(36, i + 2))); pair("br", i, i, 0f, al, min(size2(px), side * 1.9f), at, px) }
+            is IronAct.Bar -> { val i = (plates * 6).roundToInt().coerceIn(0, 36); want(name("br", min(36, i + 2))); pair("br", i, i, 0f, al, min(size2(px), side * 1.9f), at, px) }
             is IronAct.Hot -> {
                 val g = if (still) 1f else sm(cl((t - 1.1f) / .9f)); val breath = .5f - .5f * cos((t - 1.1f) * 1.7f); val q = if (still) 0f else t; val k = a.piece.key
                 if (g < 1) halo(.28f * (1 - g) * al, at, side * 1.08f, px)
@@ -277,7 +282,7 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
             }
         }
     }
-    private fun get(set: String, key: String) = IronFrames.get(ctx, set + key)
+    private fun get(set: String, key: String) = read(set + key)
     private fun DrawScope.iron(k: String, shape: Int, al: Float, s: Float, at: Offset, px: Float) =
         if (shape == 0) turn("t", 96, al, s, at, px) else turn(name("v$k", shape), 48, al, s, at, px)
     private fun DrawScope.size2(px: Float) = this.size.width / px
@@ -325,7 +330,7 @@ fun IronShow(act: IronAct, iron: Dp, modifier: Modifier = Modifier, strikes: Int
         ) { ch, dx -> ch.consume(); val g = dx / density * .9f; IronStage.angle -= g; s.speed = s.speed * .6f - g * 24 }
     }
     Canvas(modifier.then(drag).clearAndSetSemantics { contentDescription = label }) {
-        tick.intValue; if (still) IronFrames.arrived.intValue
+        tick.intValue
         s.draw(this, density)
     }
 }

@@ -64,10 +64,10 @@ fun OnboardingDetails(suggestedName: String?, onSave: (ProfileEntity) -> Unit, m
     var bodyweight by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = page > 0) { if (ready) ready = false else page--; error = null }
-
     // The last page: what twelve weeks of this makes. The answers are checked before it shows.
     var ready by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = page > 0) { if (ready) ready = false else page--; error = null }
+
     var hits by rememberSaveable { mutableIntStateOf(0) }
     val view = androidx.compose.ui.platform.LocalView.current
     fun hit() { hits++; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) }

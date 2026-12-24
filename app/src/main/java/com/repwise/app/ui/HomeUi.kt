@@ -224,7 +224,7 @@ private fun Forge(vm: MainViewModel, workouts: Int, days: Int, goal: com.repwise
     val (piece, stage) = forgeOf(pv, workouts, days, goal)
     val plan by vm.plan.collectAsStateWithLifecycle()
     val active by vm.activeWorkout.collectAsStateWithLifecycle()
-    val ctx = LocalContext.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     // When a workout changed the shape, the old one gives way to the new one, once.
     val from = remember(piece, stage) {
         val p = ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE)

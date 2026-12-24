@@ -172,7 +172,7 @@ private class IronStage(val ctx: Context, var still: Boolean, first: IronAct) {
     fun draw(s: DrawScope, px: Float) = with(s) {
         val h = if (still) 0f else exp(-hit * 1.4f)
         val kick = if (still) 0f else exp(-hit * 9)
-        val side = size * (1 - .05f * kick)
+        val side = this@IronStage.size * (1 - .05f * kick)
         val at = Offset(this.size.width / 2 / px, this.size.height / 2 / px + 4 * kick)
         if (h > .02f) halo(h * .42f, at, side, px)
         val al = if (was != null) cl(now.t / .35f) else 1f

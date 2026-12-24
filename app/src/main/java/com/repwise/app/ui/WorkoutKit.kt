@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.repwise.app.data.ExerciseEntity
 import com.repwise.app.data.SetEntity
 import com.repwise.app.engine.ExerciseCatalog
@@ -243,4 +244,26 @@ internal fun HeatRestBar(endsAt: Long, totalMs: Long, onTime: (() -> Unit)?, onS
             }
         }
     }
+}
+
+/** The workout you minimized, above the tabs. While you rest, it empties like the big one. */
+@Composable
+internal fun MiniWorkoutBar(vm: com.repwise.app.MainViewModel, onOpen: () -> Unit) {
+    val end by vm.restEndsAt.collectAsStateWithLifecycle()
+    val total by vm.restTotalMs.collectAsStateWithLifecycle()
+    val at = end
+    if (at != null && isResting(at)) {
+        val left = restLeft(at)
+        val fill by animateFloatAsState(((left - 1000).coerceAtLeast(0L).toFloat() / max(1L, total)).coerceIn(0f, 1f), if (motionOff()) snap() else tween(1000, easing = LinearEasing), label = "rest")
+        Box(Modifier.fillMaxWidth().background(Wk.restWell).clickable(onClick = onOpen)) {
+            Box(Modifier.matchParentSize()) { Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(Wk.heat)) }
+            MiniLine(tr("Rest, {0} left", fmtDuration(left)))
+        }
+    } else Box(Modifier.fillMaxWidth().background(Focus.Fill).clickable(onClick = onOpen)) { MiniLine(tr("Workout in progress")) }
+}
+
+@Composable
+private fun MiniLine(text: String) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
+    Text(tr("Resume"), color = Color.White, fontWeight = FontWeight.ExtraBold)
 }

@@ -644,6 +644,7 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
             { SwitchRow(Icons.Filled.Person, tr("Public profile"), tr("Off hides your posts, likes and follows."), s.public, !busy) { asking = true } },
             { SwitchRow(Icons.Filled.Search, tr("Show up in search"), tr("People can find you by name, program or gym."), s.discoverable, !busy && s.public) { save(s.copy(discoverable = it)) } },
             { SwitchRow(Icons.Filled.EmojiEvents, tr("Show me on boards"), tr("Your rank appears on leaderboards."), s.onBoards, !busy && s.public) { save(s.copy(onBoards = it)) } },
+            { SwitchRow(Icons.Filled.CalendarMonth, tr("Show my program"), tr("Lets people see and start the program you follow."), s.showProgram, !busy && s.public) { save(s.copy(showProgram = it)) } },
             { SwitchRow(Icons.Filled.ContentCopy, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), s.allowCopy, !busy && s.public) { save(s.copy(allowCopy = it)) } },
         )
         if (s.public) {

@@ -232,7 +232,12 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     val labels = remember(sets) { com.repwise.app.engine.RestRules.labels(blocks.map { it.first().exerciseOrder to it.first().supersetGroup }) }
 
     fun open(o: Int) { openOrder = o; pickedId = null; fixingId = null; askFor = null }
-    fun draftOf(s: SetEntity, kind: SetKind) = drafts["${s.id}:${s.targetWeightKg}"] ?: SetDraft(kind.startWeight(s), kind.startReps(s))
+    fun draftOf(s: SetEntity, kind: SetKind) = drafts["${s.id}:${s.targetWeightKg}"] ?: SetDraft(
+        // No number from the coach yet (first time): the weight you just used.
+        kind.startWeight(s).takeIf { it > 0 || s.completed || kind.timed || kind.repsOnly }
+            ?: sets.lastOrNull { it.exerciseOrder == s.exerciseOrder && it.completed && !it.dropSet && it.setIndex < s.setIndex }?.weightKg ?: 0.0,
+        kind.startReps(s),
+    )
 
     val density = androidx.compose.ui.platform.LocalDensity.current
     val glow = with(density) { listOf(120.dp.toPx(), 230.dp.toPx()) }
@@ -573,7 +578,8 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
         LaunchedEffect(Unit) { confirmFinish = false; saveAsRoutine = true }
     }
     if (confirmFinish) {
-        FinishSheet(sets.count { it.completed }, sets.size, onFinish = { confirmFinish = false; WorkoutViewPrefs.workoutDone(context); vm.finishWorkout(onFinished) }, onKeep = { confirmFinish = false }, onDiscard = { confirmFinish = false; confirmDiscard = true })
+        FinishSheet(sets.count { it.completed }, sets.size, onFinish = { confirmFinish = false; WorkoutViewPrefs.workoutDone(context); vm.finishWorkout(onFinished) }, onKeep = { confirmFinish = false }, onDiscard = { confirmFinish = false; confirmDiscard = true },
+            left = blocks.mapNotNull { b -> b.count { !it.completed }.takeIf { it > 0 }?.let { (byId[b.first().exerciseId]?.name ?: tr("Exercise")) to it } })
     }
     if (confirmDiscard) {
         AlertDialog(

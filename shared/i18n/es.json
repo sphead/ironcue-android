@@ -4578,5 +4578,8 @@
  "Drop set done": "Descendente hecha",
  "Set {0} done": "Serie {0} hecha",
  "Finish workout": "Terminar el entreno",
- "Remembered for this exercise": "Se recuerda para este ejercicio"
+ "Remembered for this exercise": "Se recuerda para este ejercicio",
+ "STILL OPEN": "QUEDAN POR HACER",
+ "+ {0} more": "+ {0} más",
+ "Who can see you: Settings, Privacy and safety.": "Quién puede verte: Ajustes, Privacidad y seguridad."
 }

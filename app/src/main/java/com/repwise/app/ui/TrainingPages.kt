@@ -79,9 +79,10 @@ fun OptionsSheet(title: String, options: List<SheetOption>, onDismiss: () -> Uni
 
 /** How much you did, then finish, keep going or throw it away. */
 @Composable
-fun FinishSheet(done: Int, total: Int, onFinish: () -> Unit, onKeep: () -> Unit, onDiscard: () -> Unit) = AlertDialog(
+fun FinishSheet(done: Int, total: Int, onFinish: () -> Unit, onKeep: () -> Unit, onDiscard: () -> Unit, /** Exercise and how many of its sets are open. */ left: List<Pair<String, Int>> = emptyList()) = AlertDialog(
     onDismissRequest = onKeep, title = { Text(tr("Finish workout?"), style = MaterialTheme.typography.headlineMedium) },
     text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Ring(if (total > 0) done.toFloat() / total else 0f, 92.dp) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("$done", style = numberStyle(34)); Small(tr("of {0}", total)) } }
             Column(Modifier.weight(1f)) {
@@ -89,6 +90,12 @@ fun FinishSheet(done: Int, total: Int, onFinish: () -> Unit, onKeep: () -> Unit,
                 Text(if (open <= 0) tr("Every set is done") else if (open == 1) tr("1 set is still open") else tr("{0} sets are still open", open), style = MaterialTheme.typography.titleSmall)
                 Small(tr("Only the sets you logged are saved. Your coach plans the next session from them."))
             }
+        }
+        if (left.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label(tr("STILL OPEN"))
+            left.take(5).forEach { (name, n) -> Row { Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall); Small(if (n == 1) tr("1 set") else tr("{0} sets", n)) } }
+            if (left.size > 5) Small(tr("+ {0} more", left.size - 5))
+        }
         }
     },
     confirmButton = { Button(onClick = onFinish) { Text(tr("Finish and save")) } },
@@ -150,14 +157,6 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
             val pain = tr("Pain that is sharp, sudden, spreading or doesn't go away should be checked by a health professional.")
             if (clearanceAdvised) NoteCard(Icons.Filled.Warning, tr("Reminder: your health check suggested talking to a doctor before training hard. ") + tr("Until you have, keep the effort light and stop if you feel unwell."))
             p.notes.filter { it.contains(pain) }.forEach { NoteCard(Icons.Filled.Warning, it) }
-            weekPlan?.takeIf { editable }?.let { wp ->
-                RedCard {
-                    Label(tr("YOUR WEEK"), Brand.Link)
-                    wp.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    Small(tr("A suggestion based on your history. Train within your own capacity."))
-                    BigButton(tr("Got it"), quiet = true, onClick = vm::dismissWeekPlan)
-                }
-            }
             // Today's muscles are still tired and a fresher day is later this week.
             suggestion?.let { (sug, day) ->
                 val today = program?.progress?.day?.title ?: p.title
@@ -169,17 +168,21 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                 }
             }
             if (p.items.isNotEmpty()) {
-                RedCard {
-                    Label(tr("COACH'S NOTE"), Brand.Link)
-                    Text(greeting(p, minutes).trim(), style = MaterialTheme.typography.bodyMedium)
-                    p.notes.drop(1).filter { !it.contains(pain) }.take(2).forEach { Small(it) }
-                }
+                Rows(*p.items.map { item -> @Composable { PlanLine(item) { openId = item.exercise.id } } }.toTypedArray())
                 if (editable) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconChip(Icons.Filled.Schedule, tr("{0} min", p.estimatedMinutes), false) { adjusting = true }
                     IconChip(Icons.Filled.Edit, tr("Adjust today") + adjustSummary(minutes, choices.feelingOff, choices.avoid.size), minutes != null || choices.feelingOff || choices.avoid.isNotEmpty()) { adjusting = true }
                 }
-                Rows(*p.items.map { item -> @Composable { PlanLine(item) { openId = item.exercise.id } } }.toTypedArray())
+                CoachNote(greeting(p, minutes).trim(), p.notes.drop(1).filter { !it.contains(pain) }.take(2))
             } else EmptyState(tr("Rest day"), p.notes.firstOrNull() ?: tr("Everything is still recovering. A rest day or light cardio is a good choice."))
+            weekPlan?.takeIf { editable }?.let { wp ->
+                RedCard {
+                    Label(tr("YOUR WEEK"), Brand.Link)
+                    wp.lines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    Small(tr("A suggestion based on your history. Train within your own capacity."))
+                    BigButton(tr("Got it"), quiet = true, onClick = vm::dismissWeekPlan)
+                }
+            }
         }
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)) {
             BigButton(if (active != null) tr("Continue workout") else if (p?.items.isNullOrEmpty()) tr("Rest day") else tr("Start workout"), enabled = active != null || !p?.items.isNullOrEmpty()) {
@@ -196,6 +199,22 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
     if (adjusting) AdjustTodaySheet(vm, minutes, choices.feelingOff, choices.avoid.size, onAvoid = { adjusting = false; avoiding = true }) { adjusting = false }
     if (avoiding) AvoidAreaDialog(vm, choices.avoid, onSave = { vm.setAvoid(it); avoiding = false }) { avoiding = false }
     swapFor?.let { item -> SwapDialog(tr("Swap {0}", item.exercise.name), remember(item) { vm.swapOptionsForPlan(item) }, onPick = { vm.swapPlanned(item.exercise.id, it.exercise.id); swapFor = null }) { swapFor = null } }
+}
+
+/** One line from the coach; tap to read the rest. */
+@Composable
+private fun CoachNote(first: String, more: List<String>) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = if (open) tr("Less") else tr("More")) { open = !open }.heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(first, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, maxLines = if (open) Int.MAX_VALUE else 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (open) more.forEach { Small(it) }
+        }
+        Icon(if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = Brand.Muted)
+    }
 }
 
 @Composable

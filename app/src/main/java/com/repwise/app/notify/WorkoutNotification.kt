@@ -75,7 +75,7 @@ object WorkoutNotification {
         }
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setColor(0xFFB82A43.toInt())
+            .setColor(if (resting) 0xFFD0522A.toInt() else 0xFFB82A43.toInt())
             .setLargeIcon(plate(ctx))
             .setContentTitle(title)
             .setContentText(text)
@@ -93,7 +93,7 @@ object WorkoutNotification {
         } else {
             b.setShowWhen(false)
         }
-        if (n.total > 0) b.setProgress(n.total, n.done.coerceIn(0, n.total), false)
+        if (n.total > 0 && !resting) b.setProgress(n.total, n.done.coerceIn(0, n.total), false)
         if (n.canLog) b.addAction(0, tr("Log set"), action(Action.DONE))
         runCatching { NotificationManagerCompat.from(ctx).notify(ID, b.build()) }
     }

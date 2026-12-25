@@ -214,7 +214,7 @@ object SessionPlanner {
             (if (o.pattern == ex.pattern) 8 else 0) + (if (o.muscle == ex.muscle) 4 else 0) +
                 (if ((timesDone[o.id] ?: 0) > 0) 2 else 0) + (if (o.gear != ex.gear) 1 else 0) + (if (!o.extra) 1 else 0)
         // sortedByDescending is stable, so equal scores keep the library order.
-        return options.filter { it.muscle == ex.muscle || it.pattern == ex.pattern }
+        return options.filter { (it.muscle == ex.muscle || it.pattern == ex.pattern) && ((timesDone[it.id] ?: 0) > 0 || I18n.english(it.name) !in ExerciseCatalog.hard) }
             .sortedByDescending { score(it) * 1000 + minOf(999, timesDone[it.id] ?: 0) }
             .take(n)
     }

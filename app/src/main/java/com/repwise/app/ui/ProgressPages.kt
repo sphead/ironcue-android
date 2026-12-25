@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.repwise.app.GoalView
 import com.repwise.app.HistoryItem
+import com.repwise.app.data.ExerciseEntity
 import com.repwise.app.data.SetEntity
 import com.repwise.app.engine.*
 import com.repwise.app.model.Muscle
@@ -880,7 +881,6 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
     val context = LocalContext.current
     var moving by remember { mutableStateOf<SetEntity?>(null) }
     var movingToNew by remember { mutableStateOf<SetEntity?>(null) }
-    var editing by remember { mutableStateOf<SetEntity?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -928,16 +928,13 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
                     else ExerciseThumb(byId[id]?.name ?: "", 44.dp)
                     Column { Text(byId[id]?.name ?: tr("Exercise"), style = MaterialTheme.typography.titleSmall); if (id in won) Small(tr("New record"), color = Brand.HotInk) }
                 }
-                Chips(block.map { s -> s to ((if (id in timedIds) tr("{0} s", s.reps) else if (s.weightKg > 0) "${Units.num(s.weightKg)} × ${s.reps}" else tr("{0} reps", s.reps)) + (s.rir?.let { tr("  ·  {0} left", it) } ?: "")) }, { false }) { editing = it }
+PastSets(block, byId[id], canDelete = sets.size > 1, onSave = { vm.editSet(it) }, onDelete = { vm.deleteSet(it) }, onMove = { moving = it })
             }
         }
         val first = item?.exercises.orEmpty()
         if (first.isNotEmpty()) BigButton(tr("Do it again")) { vm.repeatWorkout(workoutId, onStart) }
         if (account != null && w.finishedAt != null) BigButton(tr("Post to feed"), quiet = true) { post() }
         Small(tr("Changes update your stats and your coach's next plan."))
-    }
-    editing?.let { s ->
-        EditSetDialog(set = s, timed = s.exerciseId in timedIds, canDelete = sets.size > 1, onSave = { vm.editSet(it); editing = null }, onDelete = { vm.deleteSet(s); editing = null }, onDismiss = { editing = null }, onMove = { moving = s; editing = null }, name = byId[s.exerciseId]?.name, number = sets.filter { it.exerciseOrder == s.exerciseOrder }.indexOf(s) + 1)
     }
     moving?.let { s ->
         MoveSetDialog(current = s, blocks = sets.groupBy { it.exerciseOrder }.toSortedMap().values.toList(), names = byId.mapValues { it.value.name }, onPick = { order -> vm.moveSet(s, order); moving = null }, onOther = { movingToNew = s; moving = null }, onDismiss = { moving = null })
@@ -955,39 +952,40 @@ fun WorkoutDetailScreen(vm: MainViewModel, workoutId: Long, onStart: () -> Unit,
 /** "145" or "62.5". */
 internal fun trimNum(v: Double): String = (Math.round(v * 10) / 10.0).let { if (it % 1.0 == 0.0) "${it.toLong()}" else String.format(loc(), "%.1f", it) }
 
-/** Fix one set of a past workout: − and + (tap a number to type it), how hard it was, move it or delete it. */
+/** The sets of a past exercise, as on the workout screen: tap one to fix it right there. */
 @Composable
-internal fun EditSetDialog(set: SetEntity, timed: Boolean = false, canDelete: Boolean, onSave: (SetEntity) -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit, onMove: (() -> Unit)? = null, name: String? = null, number: Int = 0) {
-    val step = if (Units.lbs) 5.0 else 2.5
-    var weight by remember(set.id) { mutableStateOf(Units.toDisplay(set.weightKg.coerceAtLeast(0.0))) }
-    var reps by remember(set.id) { mutableStateOf(set.reps) }
-    var left by remember(set.id) { mutableStateOf(set.rir) }
-    var typing by remember { mutableStateOf<String?>(null) }
-    val most = if (timed) 3600 else 200
-    val shown = Units.toDisplay(set.weightKg.coerceAtLeast(0.0))
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (number > 0) tr("Edit set {0}", number) else tr("Edit set")) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                name?.let { Small(it) }
-                if (!timed) BigStepper(Units.label, trimNum(weight), less = tr("Less weight"), more = tr("More weight"), onLess = { weight = (weight - step).coerceAtLeast(0.0) }, onMore = { weight = (weight + step).coerceAtMost(2000.0) }, size = 54, onTap = { typing = "kg" })
-                BigStepper(if (timed) tr("seconds") else tr("reps"), "$reps", less = if (timed) tr("Less") else tr("Fewer reps"), more = if (timed) tr("More") else tr("More reps"), onLess = { reps = (reps - if (timed) 5 else 1).coerceAtLeast(1) }, onMore = { reps = (reps + if (timed) 5 else 1).coerceAtMost(most) }, size = 54, onTap = { typing = "reps" })
-                if (!timed) { Label(tr("Reps left")); Segments(listOf(0 to "0", 1 to "1", 2 to "2", 3 to "3", 4 to "4+"), left?.coerceIn(0, 4) ?: -1) { left = if (left == it) null else it } }
-                Rows(
-                    onMove?.let { m -> { CardRow(Icons.Filled.SwapHoriz, tr("Move to another exercise"), null, m) } },
-                    if (canDelete) ({ CardRow(Icons.Filled.Delete, tr("Delete this set"), null, onDelete) }) else null,
-                )
+private fun PastSets(block: List<SetEntity>, ex: ExerciseEntity?, canDelete: Boolean, onSave: (SetEntity) -> Unit, onDelete: (SetEntity) -> Unit, onMove: (SetEntity) -> Unit) {
+    val kind = remember(ex?.id, ex?.name) { SetKind(ex) }
+    var openId by remember { mutableStateOf<Long?>(null) }
+    var draft by remember { mutableStateOf<SetDraft?>(null) }
+    var left by remember { mutableStateOf<Int?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    val s = block.firstOrNull { it.id == openId }
+    fun startOf(x: SetEntity) = SetDraft(x.weightKg.coerceAtLeast(0.0), x.reps)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SetBoxes(block, kind, s?.id, { if (it.id == s?.id) draft ?: startOf(it) else startOf(it) }) { x ->
+            if (openId == x.id) openId = null else { openId = x.id; draft = startOf(x); left = x.rir }
+        }
+        val v = draft
+        if (s != null && v != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Fix set {0}", block.indexOf(s) + 1), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreHoriz, tr("More")) }
             }
-        },
-        // An unchanged weight is saved exactly as it was (no rounding from switching units).
-        confirmButton = { Button(onClick = { onSave(if (timed) set.copy(weightKg = 0.0, reps = reps, rir = null) else set.copy(weightKg = if (weight == shown) set.weightKg else Units.fromDisplay(weight), reps = reps, rir = left)) }) { Text(tr("Save changes")) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Cancel")) } },
-    )
-    typing?.let { f ->
-        NumberDialog(title = if (f == "kg") tr("Weight ({0})", Units.label) else if (timed) tr("Seconds") else tr("Reps"), initial = if (f == "kg") trimNum(weight) else "$reps", decimal = f == "kg", onDone = { t ->
-            if (f == "kg") t.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..2000.0 }?.let { weight = it } else t.toIntOrNull()?.takeIf { it in 1..most }?.let { reps = it }
-            typing = null
-        }, onDismiss = { typing = null })
+            SetNumbers(kind, v) { draft = it }
+            if (!kind.timed) { Small(tr("How many more?")); Segments(listOf(0 to "0", 1 to "1", 2 to "2", 3 to "3+"), left?.coerceIn(0, 3) ?: -1) { left = if (left == it) null else it } }
+            val bad = if (kind.timed) null else com.repwise.app.engine.TypoCheck.check(if (kind.repsOnly) 0.0 else v.kg, v.reps, null, null, Units.lbs) as? com.repwise.app.engine.TypoCheck.Result.Blocked
+            bad?.let { Small(it.reason, color = Brand.Warn) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton(tr("Cancel"), Modifier.weight(1f), quiet = true) { openId = null }
+                BigButton(tr("Save"), Modifier.weight(1f), enabled = bad == null && v.reps >= 1) {
+                    onSave(if (kind.timed) s.copy(weightKg = 0.0, reps = v.reps, rir = null) else s.copy(weightKg = v.kg, reps = v.reps, rir = left)); openId = null
+                }
+            }
+        }
     }
+    if (menu && s != null) OptionsSheet(tr("Set {0}", block.indexOf(s) + 1), listOfNotNull(
+        SheetOption(Icons.Filled.SwapHoriz, tr("Move to another exercise"), null) { openId = null; onMove(s) },
+        if (canDelete) SheetOption(Icons.Filled.Delete, tr("Delete this set"), null) { openId = null; onDelete(s) } else null,
+    )) { menu = false }
 }

@@ -1274,28 +1274,23 @@ fun ProfileEditor(vm: MainViewModel, asPage: Boolean = false, onDismiss: () -> U
                 OutlinedTextField(name, { name = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Display name")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(gym, { gym = it.filter { c -> !c.isISOControl() }.take(40) }, label = { Text(tr("Gym (optional)")) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text(tr("Just a name you type. Ironcue never uses your location.")) })
-                Rows(
+                // Setting up: all choices here. Later they're in Privacy and safety only.
+                if (current == null) Rows(
                     { SwitchRow(null, tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), public) { public = it } },
                     { SwitchRow(null, tr("Show up in search and suggestions"), tr("People can find you by name, program or gym."), discoverable && public, public) { discoverable = it } },
                     { SwitchRow(null, tr("Show me on boards"), tr("Most consistent and Biggest improvers. Shares your streak and 30-day change only."), onBoards && public, public) { onBoards = it } },
                     { SwitchRow(null, tr("Show my program"), tr("Lets people see and start the program you follow."), showProgram && public, public) { showProgram = it } },
                     { SwitchRow(null, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts. Off: people see your posts but can't copy them."), allowCopy && public, public) { allowCopy = it } },
                 )
-                if (current?.public == true) DuelSettingRows(vm)
+                else if (current?.public == false) Rows(
+                    { SwitchRow(null, tr("Public profile"), tr("Anyone on Ironcue can see your profile and the workouts you post."), public) { public = it } },
+                )
+                else Small(tr("Who can see you: Settings, Privacy and safety."))
                 if (current == null) Row(verticalAlignment = Alignment.Top, modifier = Modifier.clickable { agreed = !agreed }) {
                     Checkbox(agreed, { agreed = it })
                     Text(tr("I agree to the community rules: no offensive, hateful, sexual or dangerous content, no harassment, no ads or links. Breaking them gets posts removed or accounts banned."), style = MaterialTheme.typography.bodySmall)
                 }
                 error?.let { Text(it, color = Brand.Down, style = MaterialTheme.typography.bodySmall) }
-                if (blocked.isNotEmpty()) {
-                    Text(tr("Blocked"), style = MaterialTheme.typography.labelLarge)
-                    blocked.forEach { u ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("@$u", Modifier.weight(1f))
-                            TextButton(onClick = { scope.launch { vm.withAccount { IroncueApi.block(it, u, false) }; vm.loadSocial() } }) { Text(tr("Unblock")) }
-                        }
-                    }
-                }
                 if (current != null) TextButton(onClick = { confirmDelete = true }) { Text(tr("Delete my profile and posts"), color = Brand.Down) }
             }
     }

@@ -131,6 +131,18 @@ object ExerciseCatalog {
     /** Equipment kind of a built-in exercise (English name); your own exercises follow their equipment type. */
     fun gear(name: String, type: EquipType): Gear = moreByName[name]?.gear ?: Gear.of(type)
 
+    /** Hard to learn: never offered as a swap until you've done them. You can always pick them yourself. */
+    val hard: Set<String> = setOf("Pistol Squat", "Sissy Squat", "Overhead Squat", "Zercher Squat", "Toes to Bar", "Barbell Thruster", "Renegade Row", "Kettlebell Turkish Get Ups", "Dragon Flag")
+
+    /** Dumbbell exercises where the number is per hand. The ones done with a single weight just show it. */
+    fun perHand(name: String, type: EquipType): Boolean {
+        if (type != EquipType.DUMBBELL) return false
+        val n = I18n.english(name).lowercase()
+        return oneWeight.none { it in n }
+    }
+    private val oneWeight = listOf("goblet", "hip thrust", "sumo", "pullover", "concentration", "one arm", "one-arm", "single arm", "single-arm", "kettlebell",
+        "side bend", "decline crunch", "russian twist", "plate", "swing", "overhead tricep", "glute bridge", "preacher")
+
     /** Logged in seconds with no weight (plank, side plank, carries). */
     fun isTimed(name: String): Boolean = name in ExerciseCatalogMore.timed
 

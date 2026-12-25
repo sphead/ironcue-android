@@ -258,14 +258,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
         bottomBar = {
             if (showTabs) Column {
                 // A workout is running but minimized: one tap brings it back.
-                if (active != null) {
-                    Surface(onClick = goToWorkout, color = Brand.Blue, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("Workout in progress"), color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text(tr("Resume"), color = androidx.compose.ui.graphics.Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
-                        }
-                    }
-                }
+                if (active != null) MiniWorkoutBar(vm, goToWorkout)
                 FloatingTabBar(
                     tabs = Tab.entries.map { tab ->
                         BarTab(
@@ -480,6 +473,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     cardio = { CardioRows(vm) },
                     onExportCsv = { onReady -> vm.exportCsv(onReady) },
                     onImportCsv = rememberCsvImport(vm),
+                    joinExercises = joinExercisesRow(vm),
                     section = AccountSection.of(e.arguments?.getString("s")),
                 )
             }

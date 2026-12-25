@@ -1,6 +1,7 @@
 package com.repwise.app.engine
 
 import com.repwise.app.model.EquipType
+import com.repwise.app.model.Gear
 import com.repwise.app.model.Muscle
 import java.time.Instant
 import java.time.LocalDate
@@ -182,21 +183,47 @@ object CsvImport {
         s.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("\\s+"), " ")
 
     private val ours: Map<String, String> by lazy { ExerciseCatalog.byName.keys.associateBy { norm(it) } }
+    private val oursByKey: Map<String, String> by lazy { ExerciseCatalog.byName.keys.associateBy { key(it) } }
+
+    /** The words of a name in any order, without plurals: "Bench Press (Barbell)" and "Barbell Bench Press" are the same. */
+    internal fun key(s: String): String {
+        var n = " " + norm(s.replace("'", "").replace("’", "")) + " "
+        for ((a, b) in ExerciseAliases.join) n = n.replace(" $a ", " $b ")
+        return n.trim().split(' ').map { if (it.length > 3 && it.endsWith("s") && !it.endsWith("ss")) it.dropLast(1) else it }
+            .toSet().minus(ExerciseAliases.drop).sorted().joinToString(" ")
+    }
 
     /** Our English exercise name for a name from another app, or null (keep it as your own exercise). */
     fun match(name: String): String? {
-        val n = norm(I18n.english(name))
-        ours[n]?.let { return it }
-        // "Bench Press (Barbell)" → "barbell bench press", then "bench press".
-        val paren = Regex("^(.*?)\\s*\\(([^)]*)\\)\\s*$").find(name.trim())
-        if (paren != null) {
-            val base = norm(paren.groupValues[1])
-            val equip = norm(paren.groupValues[2]).split(' ').firstOrNull().orEmpty()
-            ours["$equip $base"]?.let { return it }
-            rules(n)?.let { return it }
-            return ours[base]
+        val english = I18n.english(name)
+        ours[norm(english)]?.let { return it }
+        val k = key(english)
+        oursByKey[k]?.let { return it }
+        ExerciseAliases.byKey[k]?.let { return it.ifEmpty { null } }
+        rules(norm(english))?.takeIf { fits(english, it) }?.let { return it }
+        // "Something (Barbell)": the name without the equipment, when the equipment agrees.
+        val paren = Regex("^(.*?)\\s*\\(([^)]*)\\)\\s*$").find(name.trim()) ?: return null
+        val base = key(paren.groupValues[1])
+        return (oursByKey[base] ?: ExerciseAliases.byKey[base]?.ifEmpty { null })?.takeIf { fits(name, it) }
+    }
+
+    /** Words that make it a different exercise: a guess must have them too. */
+    private val differs = setOf("assisted", "band", "belt", "box", "close", "concentration", "decline", "drag", "ez", "front", "hack", "hex", "high", "incline", "iso", "jump", "kettlebell", "landmine", "low", "meadow", "neutral", "overhead", "pause", "paused", "pendlay", "pendulum", "pistol", "preacher", "rear", "renegade", "reverse", "seated", "single", "sissy", "smith", "spider", "stiff", "straight", "sumo", "trap", "underhand", "weighted", "wide", "wrist", "zercher", "zottman")
+    private val equipWords = listOf("smith", "kettlebell", "dumbbell", "barbell", "cable", "machine", "band")
+
+    /** Whether a guess has the same grip, angle and equipment as the name asked for. */
+    private fun fits(name: String, guess: String): Boolean {
+        val a = key(name).split(' ').toSet()
+        val b = key(guess).split(' ').toSet()
+        if ((a intersect differs).any { it !in b }) return false
+        val wanted = equipWords.firstOrNull { it in a } ?: return true
+        val has = equipWords.firstOrNull { it in b } ?: when (ExerciseCatalogMore.all.firstOrNull { it.name == guess }?.gear) {
+            Gear.BARBELL, Gear.EZ_BAR -> "barbell"; Gear.DUMBBELL -> "dumbbell"; Gear.KETTLEBELL -> "kettlebell"
+            Gear.MACHINE -> "machine"; Gear.SMITH -> "smith"; Gear.CABLE -> "cable"; Gear.BAND -> "band"
+            else -> null
         }
-        return rules(n)
+        if (has == null) return wanted != "smith" && wanted != "kettlebell" && wanted != "band"
+        return wanted == has || (wanted in setOf("machine", "cable") && has in setOf("machine", "cable"))
     }
 
     private fun rules(n: String): String? {

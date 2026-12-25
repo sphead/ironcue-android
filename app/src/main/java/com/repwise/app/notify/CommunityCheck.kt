@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit
 
 /** Which community notifications you want (Account → Notifications). Stored on the phone only. */
 data class CommunityNotify(val follows: Boolean = true, val likes: Boolean = true, val challenges: Boolean = true, val posts: Boolean = false) {
-    val any: Boolean get() = follows || likes || challenges || posts
+    val any: Boolean get() = challenges || posts
 }
 
 /**
@@ -119,8 +119,8 @@ object CommunityCheck {
             val fresh = r.value.filter { it.at > last }
             val wanted = fresh.filter {
                 when (it.kind) {
-                    "follow" -> s.follows
-                    "likes" -> s.likes
+                    // Sent straight away by the server (Notifications, From people), not twice.
+                    "follow", "likes" -> false
                     "badge" -> s.challenges
                     else -> s.posts
                 }

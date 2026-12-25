@@ -95,6 +95,51 @@ class TrainingStore(context: Context) {
         _routines.value = list
     }
 
+    // ---- your own exercises joined with ours (and how to undo it)
+
+    private val _joined = MutableStateFlow(readJoined())
+    val joined: StateFlow<List<JoinedExercise>> = _joined.asStateFlow()
+
+    /** Your name → our name, for every joined exercise. */
+    fun joinedNames(): Map<String, String> = _joined.value.associate { it.mine.name to it.oursName }
+
+    private fun readJoined(): List<JoinedExercise> = runCatching {
+        val a = JSONArray(prefs.getString("joined", "[]"))
+        (0 until a.length()).map { JoinedExercise.fromJson(a.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
+    private fun writeJoined(list: List<JoinedExercise>) {
+        // commit: on disk before the sets move.
+        prefs.edit().putString("joined", JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()).commit()
+        _joined.value = list
+    }
+
+    fun joinRoutinesAndGoals(list: List<JoinedExercise>) {
+        val full = list.map { j ->
+            j.copy(
+                routineSpots = _routines.value.flatMap { r -> r.items.mapIndexedNotNull { i, it -> if (it.exerciseId == j.mine.id) "${r.id}:$i" else null } },
+                goal = _goals.value.firstOrNull { it.exerciseId == j.mine.id },
+            )
+        }
+        writeJoined(_joined.value + full)
+        val to = full.associate { it.mine.id to it.ours }
+        writeRoutines(_routines.value.map { r -> r.copy(items = r.items.map { it.copy(exerciseId = to[it.exerciseId] ?: it.exerciseId) }) })
+        val taken = _goals.value.map { it.exerciseId }.toSet()
+        writeGoals(_goals.value.filterNot { g -> to[g.exerciseId]?.let { it in taken } == true }.map { it.copy(exerciseId = to[it.exerciseId] ?: it.exerciseId) }.distinctBy { it.exerciseId })
+        upNext = upNext.map { to[it] ?: it }.distinct()
+    }
+
+    fun undoJoin() {
+        for (j in _joined.value.asReversed()) {
+            val spots = j.routineSpots.toSet()
+            writeRoutines(_routines.value.map { r ->
+                r.copy(items = r.items.mapIndexed { i, it -> if (it.exerciseId == j.ours && "${r.id}:$i" in spots) it.copy(exerciseId = j.mine.id) else it })
+            })
+            j.goal?.let { g -> writeGoals(_goals.value.filterNot { it.exerciseId == j.ours && it.createdAt == g.createdAt } + g) }
+        }
+        writeJoined(emptyList())
+    }
+
     private val _program = MutableStateFlow(readProgram())
     /** The Ironcue program you follow (null = the coach picks each day). */
     val program: StateFlow<com.repwise.app.engine.ActiveProgram?> = _program.asStateFlow()

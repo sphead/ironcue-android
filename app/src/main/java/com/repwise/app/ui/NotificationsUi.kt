@@ -198,8 +198,6 @@ fun NotificationSettingsContent() {
         style = MaterialTheme.typography.bodySmall, color = Brand.Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
     )
     NotifyCard {
-    ToggleRow(tr("New followers"), tr("When someone follows you"), c.follows, androidx.compose.material.icons.Icons.Filled.PersonAdd) { setC(c.copy(follows = it), it) }
-    ToggleRow(tr("Likes"), tr("Grouped: \"Maya and 4 others liked your Push day\""), c.likes, androidx.compose.material.icons.Icons.Filled.ThumbUp) { setC(c.copy(likes = it), it) }
     ToggleRow(tr("Challenges"), tr("Badges you earn and a nudge near the end of the month"), c.challenges, androidx.compose.material.icons.Icons.Filled.EmojiEvents) { setC(c.copy(challenges = it), it) }
     ToggleRow(tr("Posts from people you follow"), tr("Off by default: it can get busy"), c.posts, androidx.compose.material.icons.Icons.Filled.ChatBubble) { setC(c.copy(posts = it), it) }
     }

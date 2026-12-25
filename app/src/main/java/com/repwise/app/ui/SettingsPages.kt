@@ -220,6 +220,8 @@ fun AccountScreen(
     /** Runs and rides from Health Connect (needs the view model). */
     cardio: (@Composable () -> Unit)? = null,
     onImportCsv: () -> Unit = {},
+    /** Your own exercises that Ironcue now has too (hidden when there are none). */
+    joinExercises: (@Composable () -> Unit)? = null,
     /** "Restore workouts from my posts" (signed in only). */
     postRestore: (@Composable () -> Unit)? = null,
     // Testing tools: only passed in test builds (BuildConfig.TEST_TOOLS).
@@ -245,7 +247,7 @@ fun AccountScreen(
             AccountSection.LOOK -> LookSection(useLbs, onToggleUnits)
             AccountSection.HEALTH -> {
                 RingIcon(Icons.Filled.FavoriteBorder)
-                Rows({ HealthConnectRows() }, cardio)
+                Rows({ HealthConnectRows() }, cardio, { StepsRow() })
                 Rows({ CardRow(Icons.Filled.HealthAndSafety, tr("Retake health check"), tr("Update your answers if your health has changed"), onRetakeHealthCheck) })
                 Small(tr("Ironcue only saves and reads what you turn on here."), Modifier.fillMaxWidth(), center = true)
             }
@@ -270,6 +272,7 @@ fun AccountScreen(
                     if (account != null) ({ SwitchRow(Icons.Filled.CloudQueue, tr("Back up automatically"), null, backup?.enabled == true, onChange = onBackupEnabled) }) else null,
                     { CardRow(Icons.Filled.IosShare, tr("Export my workouts (CSV)"), exportMessage ?: tr("Every set you've logged, for Sheets or Excel"), export) },
                     { CardRow(Icons.Filled.Add, tr("Import workouts (CSV)"), tr("From another app's export, or an Ironcue export"), onImportCsv) },
+                    joinExercises,
                     if (account != null) postRestore else null,
                 )
                 Rows({ val choice by com.repwise.app.telemetry.Telemetry.choice.collectAsState()
@@ -445,6 +448,22 @@ fun HealthConnectRows() {
         else if (status == HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED || !HealthSync.available(context)) runCatching { context.startActivity(HealthSync.installIntent(context)) }
         else scope.launch { if (HealthSync.granted(context)) { HealthSync.setEnabled(context, true); on = true } else ask.launch(HealthSync.permissions) }
     }
+}
+
+/** "Show my steps": off by default. */
+@Composable
+private fun StepsRow() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(HealthSync.stepsEnabled(context)) }
+    var refused by remember { mutableStateOf(false) }
+    val ask = rememberLauncherForActivityResult(HealthSync.permissionContract()) { granted ->
+        val ok = granted.containsAll(HealthSync.stepsPermissions); HealthSync.setStepsEnabled(context, ok); on = ok; refused = !ok
+    }
+    // If access was removed in Health Connect, show it as off.
+    LaunchedEffect(Unit) { if (on && !HealthSync.stepsGranted(context)) { HealthSync.setStepsEnabled(context, false); on = false } }
+    SwitchRow(Icons.AutoMirrored.Filled.DirectionsWalk, tr("Show my steps"),
+        if (refused) tr("Health Connect access wasn't allowed. You can try again any time.") else tr("On Home, only for you. They stay on this phone and don't count toward your crew goal."),
+        on, enabled = HealthSync.available(context)) { want -> if (!want) { HealthSync.setStepsEnabled(context, false); on = false } else ask.launch(HealthSync.stepsPermissions) }
 }
 
 /** "Count runs and rides", and this week's from Health Connect (time and distance only). */
@@ -641,6 +660,7 @@ fun PrivacyScreen(vm: MainViewModel, onBack: () -> Unit, onSetUpProfile: () -> U
             { SwitchRow(Icons.Filled.Person, tr("Public profile"), tr("Off hides your posts, likes and follows."), s.public, !busy) { asking = true } },
             { SwitchRow(Icons.Filled.Search, tr("Show up in search"), tr("People can find you by name, program or gym."), s.discoverable, !busy && s.public) { save(s.copy(discoverable = it)) } },
             { SwitchRow(Icons.Filled.EmojiEvents, tr("Show me on boards"), tr("Your rank appears on leaderboards."), s.onBoards, !busy && s.public) { save(s.copy(onBoards = it)) } },
+            { SwitchRow(Icons.Filled.CalendarMonth, tr("Show my program"), tr("Lets people see and start the program you follow."), s.showProgram, !busy && s.public) { save(s.copy(showProgram = it)) } },
             { SwitchRow(Icons.Filled.ContentCopy, tr("Let people copy my workouts"), tr("Shows Copy workout on your posts."), s.allowCopy, !busy && s.public) { save(s.copy(allowCopy = it)) } },
         )
         if (s.public) {

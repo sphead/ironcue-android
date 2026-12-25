@@ -128,7 +128,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     var range by rememberSaveable { mutableStateOf(1) }   // 0 = 1M, 1 = 3M, 2 = 1Y, 3 = All
     val records = remember(st) { ExerciseProgress.recordWorkouts(st.sessions) }
     val list = rememberLazyListState()
-    val perHand = exercise.equipType == com.repwise.app.model.EquipType.DUMBBELL
+    val perHand = com.repwise.app.engine.ExerciseCatalog.perHand(exercise.name, exercise.equipType)
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Page {

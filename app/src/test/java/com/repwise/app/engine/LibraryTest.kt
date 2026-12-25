@@ -23,8 +23,8 @@ class LibraryTest {
     private val library: List<ExerciseInfo> = SeedExercises.all.mapIndexed { i, e -> e.copy(id = i + 1L).toInfo() }
 
     @Test fun libraryIsComplete() {
-        assertEquals(203, SeedExercises.all.size)
-        assertEquals(203, SeedExercises.all.map { it.name.lowercase() }.toSet().size)
+        assertEquals(229, SeedExercises.all.size)
+        assertEquals(229, SeedExercises.all.map { it.name.lowercase() }.toSet().size)
         // The original 49 come first, unchanged, so existing installs keep their ids.
         assertEquals("Barbell Bench Press", SeedExercises.all.first().name)
         assertEquals("Dead Bug", SeedExercises.all[48].name)
@@ -39,7 +39,7 @@ class LibraryTest {
 
     @Test fun timedExercisesCarryNoWeight() {
         val timed = library.filter { it.timed }.map { it.name }.toSet()
-        assertEquals(setOf("Plank", "Side Plank", "Dumbbell Farmer's Walk"), timed)
+        assertEquals(setOf("Plank", "Side Plank", "Dumbbell Farmer's Walk", "Wall Sit", "Dead Hang", "Hollow Hold"), timed)
         assertTrue(library.filter { it.timed }.all { it.loadFactor == null })
     }
 

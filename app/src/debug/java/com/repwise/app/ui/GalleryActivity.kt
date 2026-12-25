@@ -88,12 +88,12 @@ class GalleryActivity : ComponentActivity() {
             withTimeoutOrNull(12_000) {
                 if (vm.activeWorkout.value == null) { vm.plan.first { it != null }; vm.startPlannedWorkout {}; delay(1_500) }
                 val sets = vm.activeSets.first { it.isNotEmpty() }
-                WorkoutViewPrefs.setFocus(this@GalleryActivity, true); startResting = page == "rest"
                 val n = if (page == "celebrate") sets.size else sets.size / 2
                 sets.take(n).filter { !it.completed }.forEachIndexed { i, s -> vm.logSet(s.copy(weightKg = (s.targetWeightKg ?: 20.0) + if (i == 0) 2.5 else 0.0, reps = s.targetReps ?: 8, completed = true)); delay(150) }
                 if (page == "celebrate") { delay(500); vm.finishWorkout {}; vm.celebration.first { it != null } } else if (page == "one-set") vm.skipRest()
+                else { delay(300); vm.activeSets.value.firstOrNull { !it.completed }?.let { vm.logSet(it.copy(weightKg = it.targetWeightKg ?: 20.0, reps = it.targetReps ?: 8, completed = true)) }; delay(300) }
             }
-        } else WorkoutViewPrefs.setFocus(this, false)
+        }
         if (page == "workout" && vm.activeWorkout.value == null) { withTimeoutOrNull(6_000) { vm.plan.first { it != null } }; vm.startPlannedWorkout {}; delay(1_000) }
     }
 }
@@ -112,7 +112,9 @@ private fun Gallery(vm: MainViewModel, page: String) {
     val acct by vm.account.collectAsStateWithLifecycle()
     val nil: () -> Unit = {}
     when (page) {
-        "home" -> HomeScreen(vm, nil, nil, nil, nil)
+        "home" -> { sampleSteps = listOf(2100, 6600, 2500, 2050, 2650, 1900, 936); HomeScreen(vm, nil, nil, nil, nil) }
+        "steps" -> StepsPage(listOf(2100, 6600, 2500, 2050, 2650, 1900, 936), nil, nil)
+        "own" -> JoinExercisesPage(vm, nil)
         "train" -> TrainScreen(vm, nil, nil, nil, nil)
         "progress" -> ProgressHome(vm, {}, nil, {}, nil)
         "history" -> ProgressHistoryScreen(vm, nil) {}
@@ -122,7 +124,7 @@ private fun Gallery(vm: MainViewModel, page: String) {
         "adjust" -> AdjustTodaySheet(vm, null, false, 0, nil, nil)
         "avoid" -> AvoidAreaDialog(vm, setOf(Joint.KNEE), {}, nil)
         "workout" -> WorkoutScreen(vm, nil, nil)
-        "finish" -> FinishSheet(9, 16, nil, nil, nil)
+        "finish" -> FinishSheet(9, 16, nil, nil, nil, listOf("Overhead Press" to 3, "Dumbbell Curl" to 4))
         "programs" -> ProgramsScreen(vm, nil, nil, nil)
         "quiz" -> QuizPage(Experience.INTERMEDIATE, 4, Equipment.FULL_GYM, {}, nil)
         "routine" -> if (bench != null) RoutineEditorDialog(Routine(name = "Push", items = listOf(RoutineItem(bench.id, 4, 8))), exercises, { null }, nil, nil)

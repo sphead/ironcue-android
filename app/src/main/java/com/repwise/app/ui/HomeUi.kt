@@ -197,6 +197,7 @@ fun HomeScreen(
                             }
                             val strip = remember(history) { com.repwise.app.engine.WeekStrip.compute(history.map { it.workout.startedAt }, System.currentTimeMillis()) }
                             WeekStripRow(strip, null)
+                            StepsLine()
                         }
                     }
                 }

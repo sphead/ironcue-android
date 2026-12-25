@@ -8,6 +8,9 @@ import com.repwise.app.auth.Account
 import com.repwise.app.auth.AccountStore
 import com.repwise.app.auth.GoogleAuth
 import com.repwise.app.auth.SignInResult
+import com.repwise.app.data.join
+import com.repwise.app.data.joinOffers
+import com.repwise.app.data.undoJoin
 import com.repwise.app.data.ProfileEntity
 import com.repwise.app.legal.LegalStore
 import com.repwise.app.data.RepWiseRepository
@@ -1628,6 +1631,27 @@ class MainViewModel(
         repo.removeFeedback(r.feedbackId)
     }
 
+    // ---------------------------------------------------------------- your own exercises that are now ours
+
+    private val _joinOffers = MutableStateFlow<List<com.repwise.app.data.JoinOffer>>(emptyList())
+    val joinOffers: StateFlow<List<com.repwise.app.data.JoinOffer>> = _joinOffers.asStateFlow()
+    val joined: StateFlow<List<com.repwise.app.data.JoinedExercise>> = training?.joined ?: MutableStateFlow(emptyList())
+
+    fun refreshJoinOffers() = viewModelScope.launch { _joinOffers.value = repo.joinOffers() }
+
+    fun joinExercises(ids: Set<Long>, onDone: () -> Unit) = viewModelScope.launch {
+        training?.let { repo.join(ids, it); _upNext.value = it.upNext }
+        _joinOffers.value = repo.joinOffers()
+        com.repwise.app.sync.BackupManager.instance?.changed()
+        onDone()
+    }
+
+    fun undoJoin() = viewModelScope.launch {
+        training?.let { repo.undoJoin(it) }
+        _joinOffers.value = repo.joinOffers()
+        com.repwise.app.sync.BackupManager.instance?.changed()
+    }
+
     // ---------------------------------------------------------------- swaps
 
     private fun allInfos(): List<ExerciseInfo> = exercises.value.map { it.toInfo() }
@@ -1770,6 +1794,24 @@ class MainViewModel(
     private val _recordBurst = MutableStateFlow(RecordBreak())
     /** Bumped when a set beats your best on that exercise (before this workout): the record burst plays. */
     val recordBurst: StateFlow<RecordBreak> = _recordBurst.asStateFlow()
+
+    /** "How many more?" answered after the set was logged: kept with it, and the next sets are worked out again. */
+    fun rateSet(setId: Long, rir: Int) = viewModelScope.launch {
+        val s = activeSets.value.firstOrNull { it.id == setId && it.completed } ?: return@launch
+        val rated = s.copy(rir = rir.coerceIn(0, 3))
+        repo.updateSet(rated)
+        val planned = s.targetWeightKg ?: return@launch
+        val ex = exercises.value.firstOrNull { it.id == s.exerciseId } ?: return@launch
+        val same = activeSets.value.filter { it.exerciseOrder == s.exerciseOrder && it.id != s.id }
+        val finding = same.none { it.completed } && isFindingWeight(s.exerciseId, s.workoutId)
+        fun next(r: Int?): Double? { return com.repwise.app.engine.InSession.nextWeight(s.weightKg, s.reps, r, s.targetReps ?: return null, s.targetRir ?: 2, planned, ProgressionEngine.stepOf(ex.toInfo()), finding) }
+        val before = next(s.rir)
+        if (before != null && next(rated.rir) == null) {
+            // It went as planned after all: back to the coach's weight.
+            same.filter { !it.completed && it.weightKg == before && it.targetWeightKg == before }.forEach { repo.updateSet(it.copy(weightKg = planned, targetWeightKg = planned)) }
+            _adjustNote.value = null
+        } else adjustRemaining(rated)
+    }
 
     fun toggleSet(set: SetEntity, checked: Boolean) = viewModelScope.launch {
         val firstSet = checked && activeSets.value.none { it.completed } && !clockStarted.value

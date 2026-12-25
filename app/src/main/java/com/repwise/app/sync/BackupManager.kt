@@ -270,7 +270,7 @@ class BackupManager(
 
     private suspend fun merge(remote: Backup): Int {
         val dao = repo.backupDao
-        val plan = BackupMerge.plan(snapshot(forUpload = false), remote)
+        val plan = BackupMerge.plan(snapshot(forUpload = false), BackupMerge.renamed(remote, training.joinedNames()))
         if (!plan.isEmpty) {
             for (e in plan.addExercises) {
                 val muscle = runCatching { Muscle.valueOf(e.muscle) }.getOrNull() ?: continue

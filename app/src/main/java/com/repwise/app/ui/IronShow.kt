@@ -279,6 +279,10 @@ fun IronShow(act: IronAct, iron: Dp, modifier: Modifier = Modifier, strikes: Int
     fun paint() { view?.show(s.scene3D(Offset(room.width / 2, room.height / 2 + ROOM))) }
     LaunchedEffect(view, room) { if (room.width > 0) paint() }
     LaunchedEffect(s, act) { s.play(act); if (still) { s.step(0f, target); tick.intValue++; paint() } }
+    // The next pieces are read ahead of time, so the change from one to the next never waits.
+    LaunchedEffect(act is IronAct.Cycle, still) {
+        if (act is IronAct.Cycle && !still) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { IronGLView.preload(ctx, *IronStage.cycle.map { it.key }.toTypedArray()) }
+    }
     LaunchedEffect(s, strikes) { if (strikes > 0) s.strike() }
     LaunchedEffect(s) {
         if (still) { s.step(0f, target); tick.intValue++; paint(); return@LaunchedEffect }

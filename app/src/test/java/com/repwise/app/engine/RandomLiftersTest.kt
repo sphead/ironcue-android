@@ -19,7 +19,7 @@ class RandomLiftersTest {
     @After fun restore() { Units.lbs = before }
 
     private val library = ExerciseCatalogMore.all.mapIndexed { i, m ->
-        ExerciseInfo(i + 1L, m.name, m.muscle, m.equip, m.compound, m.incrementKg, m.entry.pattern, m.entry.loadFactor, m.entry.stress, m.gear, extra = i % 3 == 0, timed = i % 17 == 0, repsOnly = i % 23 == 0)
+        ExerciseInfo(i + 1L, m.name, m.muscle, m.equipType, m.compound, m.incrementKg, m.entry.pattern, m.entry.loadFactor, m.entry.stress, m.gear, extra = i % 3 == 0, timed = i % 17 == 0, repsOnly = i % 23 == 0)
     }
 
     private fun Random.history(wild: Boolean): Map<Long, List<ExerciseSession>> {

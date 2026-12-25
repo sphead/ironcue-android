@@ -31,7 +31,7 @@ object InSession {
         if (loggedKg <= 0 || plannedKg <= 0 || targetReps <= 0 || step <= 0) return null
         // Not answered: hitting the target counts as "as planned", missing reps as nothing left.
         val rir = loggedRir ?: if (loggedReps >= targetReps) targetRir else 0
-        if (loggedReps <= 0) return roundDown(plannedKg * (1 - MAX_DOWN), step)
+        if (loggedReps <= 0) return roundDown(minOf(loggedKg, plannedKg) * (1 - MAX_DOWN), step) // not one rep: lighter than whatever was tried
         val capable = ProgressionEngine.e1rm(loggedKg, loggedReps, rir.coerceAtMost(5))
         var next = capable / (1.0 + (targetReps + targetRir) / 30.0)
         // "3+ left" on a find-your-weight set: it was clearly light, but we don't know how light. Go up 20%.

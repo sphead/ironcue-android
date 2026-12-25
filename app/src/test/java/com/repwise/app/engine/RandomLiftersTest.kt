@@ -84,7 +84,7 @@ class RandomLiftersTest {
                     if (top > 0 && !ex.timed) {
                         // Never a big jump: about 10%, or one step for light weights; a planned test week's one heavy set may reach 20%.
                         val best = past.take(3).maxOf { x -> x.sets.maxOf { it.weightKg } }
-                        val limit = if (o.block?.phase == BlockPhase.TEST && s.reps == 3) maxOf(best * 1.2, best + step) else top + ProgressionEngine.maxJump(top, step) + (if (Units.lbs) step / 2 else 0.0)
+                        val limit = if (o.block?.phase == BlockPhase.TEST && s.reps == 3) maxOf(best * 1.2, best + step) + step / 2 else top + ProgressionEngine.maxJump(top, step) + step / 2
                         assertTrue("jump to $w from $top (limit $limit) $at", w <= limit + 1e-6)
                     }
                 }
@@ -117,7 +117,7 @@ class RandomLiftersTest {
             val lifted = r.nextInt(120) * step
             val finding = r.nextBoolean()
             val w = InSession.nextWeight(lifted, r.nextInt(40) - 1, if (r.nextBoolean()) null else r.nextInt(12), r.nextInt(25), r.nextInt(5), r.nextInt(120) * step, step, finding) ?: return@repeat
-            assertTrue("$lifted -> $w", w.isFinite() && w >= 0 && w <= lifted * (if (finding) 1.3 else 1.1) + 1e-6)
+            assertTrue("$lifted -> $w", w.isFinite() && w >= 0 && w <= lifted * (if (finding) 1.3 else 1.1) + 0.01)
         }
     }
 

@@ -140,9 +140,11 @@ object ProgressionEngine {
         }
 
         // ---- user swaps ("equipment taken" / preference)
+        val inPlan = picks.map { it.first.id }.toMutableSet()
         val chosen = picks.map { (ex, primary) ->
             val toId = options.swaps[ex.id]
-            val to = toId?.let { id -> available.firstOrNull { it.id == id } }
+            // Never the same exercise twice: a swap to one that's already in today's plan is left out.
+            val to = toId?.takeIf { it !in inPlan }?.let { id -> available.firstOrNull { it.id == id } }?.also { inPlan += it.id }
             if (to != null) slotFor[ex.id]?.let { slotFor[to.id] = it }
             Triple(to ?: ex, primary, if (to != null) ex else null)
         }
@@ -184,10 +186,12 @@ object ProgressionEngine {
             if (comeback != null) {
                 val ref = Comeback.referenceKg(sessions, comeback.lastBefore) ?: return@map p
                 val target = max(step, roundTo(ref * comeback.factor, step))
+                val lastTop = sessions.filter { it.sets.isNotEmpty() }.maxByOrNull { it.timestamp }?.sets?.maxOf { it.weightKg } ?: 0.0
                 p.copy(
                     sets = p.sets.map { s ->
-                        // Never above today's comeback weight; if the usual rule came out lower, rise at most 2 steps.
-                        s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) minOf(target, maxOf(w, minOf(target, w + 2 * step))) else w })
+                        // Never above today's comeback weight; if the usual rule came out lower, rise at most 2 steps, and
+                        // like every jump not more than about 10% above last time.
+                        s.copy(weightKg = s.weightKg?.let { w -> if (w > 0) minOf(target, maxOf(w, minOf(w + 2 * step, lastTop + maxJump(lastTop, step)))) else w })
                     },
                     reason = p.reason + tr(" Comeback: {0}% of your pre-break weight ({1}).", (comeback.factor * 100).roundToInt(), Units.w(ref)),
                 )
@@ -536,7 +540,7 @@ object ProgressionEngine {
         // ---- pure bodyweight: progress reps
         if (bodyweight && top == 0.0) {
             val tooHard = rirs.isNotEmpty() && avgRir < sch.targetRir - 1
-            val reps = if (tooHard) minReps else minReps + 1
+            val reps = (if (tooHard) minReps else minReps + 1).coerceAtLeast(1)
             var reason = if (tooHard) {
                 tr("Last time was a grind ({0} reps{1}). Match it today with better form.", minReps, rirTxt)
             } else {

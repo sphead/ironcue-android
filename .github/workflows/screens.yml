@@ -38,7 +38,7 @@ jobs:
       - name: Save the pictures on a ci-screens branch
         if: always()
         run: |
-          sudo apt-get install -y -qq imagemagick >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick >/dev/null
           mkdir -p /tmp/out && for f in screens/*.png; do convert "$f" -resize 360x -quality 80 "/tmp/out/$(basename "${f%.png}").jpg" || true; done
           cp screens/*.log /tmp/out/ || true
           cd /tmp/out && git init -q -b ci-screens-${{ matrix.theme }} && git add -A

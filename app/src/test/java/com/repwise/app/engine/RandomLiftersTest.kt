@@ -1,6 +1,8 @@
 package com.repwise.app.engine
 
 import com.repwise.app.model.Equipment
+import com.repwise.app.model.allows
+import com.repwise.app.model.allowsGear
 import com.repwise.app.model.Experience
 import com.repwise.app.model.Goal
 import com.repwise.app.model.Joint

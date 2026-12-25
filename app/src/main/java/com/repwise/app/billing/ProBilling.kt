@@ -62,12 +62,28 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
         if (purchases.isEmpty()) return
         io.launch {
             for (p in purchases) {
-                if (LIFETIME_ID in p.products) com.repwise.app.auth.IroncueApi.linkGoogleLifetime(token, p.purchaseToken, LIFETIME_ID)
+                val r = if (LIFETIME_ID in p.products) com.repwise.app.auth.IroncueApi.linkGoogleLifetime(token, p.purchaseToken, LIFETIME_ID)
                 else com.repwise.app.auth.IroncueApi.linkGooglePurchase(token, p.purchaseToken)
+                // Google doesn't know this purchase: made up on the phone. After two such answers it no longer unlocks Pro
+                // (two, in case Google is a moment behind right after buying). A yes clears it at once.
+                val key = refusedKey(p.purchaseToken)
+                when {
+                    r is com.repwise.app.auth.IroncueApi.Result.Ok -> prefs.edit().remove(key).apply()
+                    r is com.repwise.app.auth.IroncueApi.Result.Rejected && r.code == 400 -> prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+                }
             }
+            recount()
             refreshServerPro()
         }
     }
+
+    private fun refusedKey(purchaseToken: String) =
+        "refused_" + java.security.MessageDigest.getInstance("SHA-256").digest(purchaseToken.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    private fun genuine(p: Purchase) = prefs.getInt(refusedKey(p.purchaseToken), 0) < 2
+
+    @Volatile private var subs: List<Purchase> = emptyList()
+    @Volatile private var lifetimes: List<Purchase> = emptyList()
+    private fun recount() { _entitled.value = subs.any(::genuine) || lifetimes.any(::genuine) }
 
     /** Ties a purchase to the Ironcue account (Play's obfuscated account id): SHA-256 of "ironcue:<account id>". */
     private fun accountTag(): String? = accounts?.userId?.let { id ->
@@ -117,9 +133,6 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
     data class Lifetime(val price: String, internal val details: ProductDetails)
     private val _lifetime = MutableStateFlow<Lifetime?>(null)
     val lifetime: StateFlow<Lifetime?> = _lifetime.asStateFlow()
-    private var subActive = false
-    private var lifeActive = false
-
     private val _plans = MutableStateFlow<List<Plan>>(emptyList())
     val plans: StateFlow<List<Plan>> = _plans.asStateFlow()
     private val _entitled = MutableStateFlow(false)
@@ -267,8 +280,8 @@ class ProBilling(context: Context, private val accounts: com.repwise.app.auth.Ac
     private fun handle(purchases: List<Purchase>, lifetime: Boolean) {
         val id = if (lifetime) LIFETIME_ID else PRODUCT_ID
         val active = purchases.filter { id in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
-        if (lifetime) lifeActive = active.isNotEmpty() else subActive = active.isNotEmpty()
-        _entitled.value = subActive || lifeActive
+        if (lifetime) lifetimes = active else subs = active
+        recount()
         if (!lifetime) { current = active.maxByOrNull { it.purchaseTime }; updateRenewal() }
         sendToServer(active)
         active.filter { !it.isAcknowledged }.forEach { p ->

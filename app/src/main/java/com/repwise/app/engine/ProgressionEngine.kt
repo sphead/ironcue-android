@@ -258,6 +258,9 @@ object ProgressionEngine {
             if (b.phase == BlockPhase.TEST && !options.feelingOff) {
                 items = items.map { p ->
                     if (!p.primary || p.sets.isEmpty()) return@map p
+                    // No heavy test after a break, or on a lift you said was too heavy today: the lighter weight stands.
+                    val away = Comeback.daysSince(history[p.exercise.id].orEmpty(), now)?.let { Comeback.factor(it) < 1.0 } ?: true
+                    if (comeback != null || away || (options.loadAdjust[p.exercise.id] ?: 0) < 0) return@map p
                     val top = Programs.topSetKg(p.exercise, history[p.exercise.id].orEmpty()) ?: return@map p
                     p.copy(
                         sets = listOf(PlannedSet(top, 3, 1)) + p.sets.drop(1),

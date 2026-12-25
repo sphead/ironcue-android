@@ -128,6 +128,12 @@ class RandomLiftersTest {
         repeat(20_000) {
             val b = StringBuilder(if (r.nextInt(4) == 0) "" else good)
             repeat(r.nextInt(30)) { val at = if (b.isEmpty()) 0 else r.nextInt(b.length); if (r.nextBoolean() || b.isEmpty()) b.insert(at, r.of(bits)) else b.deleteCharAt(at) }
+            if (it % 2 == 0) {
+                // A well-formed file with one or two impossible values in it.
+                val cells = mutableListOf("Push", "\"1 Dec 2026, 10:00\"", "\"1 Dec 2026, 11:00\"", "Bench Press (Barbell)", "0", "80", "8", "8", "1h 5m")
+                repeat(1 + r.nextInt(2)) { cells[r.nextInt(cells.size)] = r.of(listOf("1e999", "-1e999", "NaN", "-5", "1e18", "9223372036854775807", "99999999999999999999h", "9223372036854775807m", "2147483648", "0x10", "", "٣", "1/1/0001 00:00")) }
+                b.setLength(0); b.append("title,start_time,end_time,exercise_title,set_index,weight_kg,reps,rpe,duration\n").append(cells.joinToString(",")).append("\n")
+            }
             try {
                 for (w in CsvImport.parse(b.toString(), ZoneOffset.UTC).workouts) for (s in w.sets) assertTrue(b.toString(), s.weight.isFinite() && s.weight >= 0 && s.reps >= 0)
             } catch (_: CsvImport.ImportError) { /* the app says the file isn't right */ }

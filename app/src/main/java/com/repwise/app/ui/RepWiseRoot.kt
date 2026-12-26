@@ -522,11 +522,13 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     }
     val celebration by vm.celebration.collectAsStateWithLifecycle()
     val socialProfile by vm.socialProfile.collectAsStateWithLifecycle()
-    // The rating prompt waits until the celebration is closed.
+    // What you earned, shown one by one after the summary (and after posting, if you post first).
+    var wins by remember { mutableStateOf<List<com.repwise.app.engine.Win>>(emptyList()) }
+    // The rating prompt waits until the summary and your wins are closed.
     val askReview by vm.askReview.collectAsStateWithLifecycle()
     val reviewContext = LocalContext.current
-    LaunchedEffect(askReview, celebration == null) {
-        if (askReview && celebration == null) {
+    LaunchedEffect(askReview, celebration == null && wins.isEmpty()) {
+        if (askReview && celebration == null && wins.isEmpty()) {
             vm.reviewAsked()
             generateSequence(reviewContext) { (it as? android.content.ContextWrapper)?.baseContext }
                 .filterIsInstance<Activity>().firstOrNull()?.let { ReviewPrompt.launch(it) }
@@ -543,24 +545,30 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     LaunchedEffect(acctNow != null) { if (acctNow != null) vm.warmProfile(appCtx) }
     LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { Body3DView.preload(appCtx) } } }
-    var wonBadge by remember { mutableStateOf<com.repwise.app.engine.EarnedBadge?>(null) }
+    var winPost by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var newLevel by remember { mutableStateOf<com.repwise.app.engine.Xp.Level?>(null) }
     celebration?.let { c ->
         CelebrationDialog(c, onPost = if (acctNow == null) null else ({
             lastShare = c.share
             if (socialProfile?.public == true) postSummary = c.post else setUpThenPost = c.post
+            wins = c.wins; winPost = c.post; newLevel = c.facts?.takeIf { it.leveledUp }?.levelAfter
             vm.dismissCelebration()
         }), vm = vm) {
-            // Your best new badge first, then the new level.
-            wonBadge = c.badges.maxByOrNull { it.def.tier }; newLevel = c.facts?.takeIf { it.leveledUp }?.levelAfter
+            // Your wins first, then the new level.
+            wins = c.wins; winPost = c.post; newLevel = c.facts?.takeIf { it.leveledUp }?.levelAfter
             vm.dismissCelebration()
         }
     }
-    val momentContext = androidx.compose.ui.platform.LocalContext.current
-    if (celebration == null) wonBadge?.let { b -> BadgeDialog(b, onShare = { ShareCards.shareBadge(momentContext, b) }) { wonBadge = null } }
-        ?: newLevel?.let { l -> LevelUpDialog(l.level, l.fraction, tr("{0} XP to level {1}", l.needed - l.into, l.level + 1), onShare = null) { newLevel = null } }
+    val posting = postSummary != null || setUpThenPost != null
+    val onWins = celebration == null && wins.isNotEmpty()
+    if (onWins) {
+        val t = vm.trophies.collectAsStateWithLifecycle().value
+        val badges = remember(t) { t?.earned.orEmpty().sortedWith(compareByDescending<com.repwise.app.engine.EarnedBadge> { it.def.tier }.thenByDescending { it.earnedAt }).take(6).map { it.def.tier to it.def.medal() } }
+        val records = remember { vm.winRecords() }
+        WinScreen(wins, badges, records, onFeed = winPost?.takeIf { acctNow != null }?.let { p -> { if (socialProfile?.public == true) postSummary = p else setUpThenPost = p } }) { wins = emptyList(); winPost = null }
+    } else if (celebration == null && !posting) newLevel?.let { l -> LevelUpDialog(l.level, l.fraction, tr("{0} XP to level {1}", l.needed - l.into, l.level + 1), onShare = null) { newLevel = null } }
     // The crew's week, once, from Sunday evening to Tuesday, when nothing else is on the screen.
-    if (celebration == null && wonBadge == null && newLevel == null) CrewRecapMoment(vm)
+    if (celebration == null && wins.isEmpty() && newLevel == null && !posting) CrewRecapMoment(vm)
     postSummary?.let { PostComposer(vm, it, share = lastShare) { postSummary = null } }
     setUpThenPost?.let { pending ->
         ProfileEditor(vm) {

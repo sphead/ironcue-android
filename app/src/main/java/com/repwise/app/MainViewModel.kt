@@ -115,6 +115,8 @@ data class Celebration(
     val together: List<String> = emptyList(),
     /** The program this workout finished: its piece goes on the shelf. */
     val finished: com.repwise.app.engine.ShelfPiece? = null,
+    /** What you earned, in the order it is shown after the summary: your week, strength goals, your best new badge. */
+    val wins: List<com.repwise.app.engine.Win> = emptyList(),
 )
 
 data class ProgramView(
@@ -2137,6 +2139,14 @@ class MainViewModel(
                     post = summaryJson,
                     together = togetherWith,
                     finished = finishedPiece,
+                    wins = buildList {
+                        com.repwise.app.engine.Wins.week(history, logged, goal)?.let { add(it) }
+                        // Strength goals are part of Pro.
+                        if (pro.value) training?.goals?.value?.forEach { g ->
+                            com.repwise.app.engine.Wins.strength(g, names[g.exerciseId] ?: tr("Exercise"), goalPoints(history, g.exerciseId), goalPoints(logged, g.exerciseId).firstOrNull(), System.currentTimeMillis())?.let { add(it) }
+                        }
+                        newBadges.maxByOrNull { it.def.tier }?.let { add(com.repwise.app.engine.Wins.badge(it)) }
+                    },
                 )
             }
         }
@@ -2224,6 +2234,14 @@ class MainViewModel(
 
     fun startBlock(weeks: Int) { training?.startBlock(weeks.coerceIn(4, 8)) }
     fun endBlock() { training?.endBlock() }
+
+    /** The best estimated max of each workout with this exercise. */
+    private fun goalPoints(sets: List<LoggedSet>, exerciseId: Long): List<E1rmPoint> = sets.filter { it.exerciseId == exerciseId }.groupBy { it.workoutId }.values
+        .map { r -> E1rmPoint(r.first().startedAt, r.maxOf { ProgressionEngine.e1rm(it.weightKg, it.reps, it.rir) }) }.filter { it.value > 0 }
+
+    /** Your three strongest lifts for the "My records" slab. */
+    fun winRecords(): List<com.repwise.app.engine.WinRecord> =
+        com.repwise.app.engine.Wins.records(RepWiseRepository.toLogged(completedRows.value), exercises.value.associate { it.id to it.name })
 
     val goals: StateFlow<List<GoalView>> = combine(
         training?.goals ?: MutableStateFlow(emptyList<StrengthGoal>()), repo.completedSets, localizedExercises, useLbs,

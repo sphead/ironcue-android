@@ -139,6 +139,12 @@ private fun Gallery(vm: MainViewModel, page: String) {
         "records" -> ProgressRecordsScreen(vm, nil, {}, nil)
         "badges" -> ProgressBadgesScreen(vm, nil)
         "badge" -> BadgeDialog(EarnedBadge(Achievements.all[4], System.currentTimeMillis()), nil, onDismiss = nil)
+        "win-week", "win-week-half", "win-week-done", "win-goal", "win-goal-half", "win-goal-done", "win-badge", "win-badge-half", "win-badge-done", "win-share" -> {
+            val won = com.repwise.app.engine.Win(com.repwise.app.engine.WinKind.STRENGTH, com.repwise.app.engine.Wins.split(bench?.name ?: "Back Squat") + "225", com.repwise.app.engine.tr("Goal reached"), com.repwise.app.engine.tr("{0} estimated max", "lb"))
+            val win = when { "week" in page -> com.repwise.app.engine.Win(com.repwise.app.engine.WinKind.WEEK, listOf(com.repwise.app.engine.tr("WEEK {0}", 8), com.repwise.app.engine.tr("DONE")), "Mon  Wed  Fri  Sat", com.repwise.app.engine.tr("{0} of {1} workouts", 4, 4))
+                "badge" in page -> com.repwise.app.engine.Wins.badge(EarnedBadge(Achievements.all[4], System.currentTimeMillis())); else -> won }
+            WinScreen(listOf(win), Achievements.all.take(6).map { it.tier to it.medal() }, vm.winRecords(), nil, when { "half" in page -> if ("week" in page) 1.3f else if ("goal" in page) 1.1f else .7f; "done" in page || "share" in page -> 9f; else -> null }, share = "share" in page, onDone = nil)
+        }
         "level" -> LevelUpDialog(7, 0.4f, "600 XP to level 8", null, nil)
         "founder" -> FounderCelebrationDialog(12, nil, nil)
         "goals" -> ProgressGoalsScreen(vm, nil, nil)

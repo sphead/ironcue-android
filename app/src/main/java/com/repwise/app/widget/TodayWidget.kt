@@ -62,7 +62,7 @@ object WidgetData {
             })
             e.putString("muscles", plan?.day?.muscles?.take(3)?.joinToString(" · ") { it.label } ?: "")
         }
-        if (plan != null) e.putString("minutes", plan.items.take(12).joinToString(",") { com.repwise.app.ui.minutesOf(it).toString() })
+        if (plan != null) e.putString("minutes", com.repwise.app.engine.SessionPlanner.minutesEach(plan.items).take(12).joinToString(",") { maxOf(1, Math.round(it).toInt()).toString() })
         piece?.let { e.putString("piece", it) }
         e.putString("grooves", grooves.joinToString(","))
         goal?.let { e.putInt("workouts", it.workouts).putInt("target", it.target) }

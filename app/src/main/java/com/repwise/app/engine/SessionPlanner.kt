@@ -34,6 +34,12 @@ object SessionPlanner {
         return WARMUP_MIN + sec / 60.0
     }
 
+    /** Minutes for each exercise, in order, without the warm-up: together with one warm-up they make [estimateMinutes]. */
+    fun minutesEach(items: List<PlannedExercise>): List<Double> = items.map { p ->
+        val group = if (p.supersetGroup == null) listOf(p) else items.filter { it.supersetGroup == p.supersetGroup }
+        (estimateMinutes(group) - WARMUP_MIN) / group.size
+    }
+
     /**
      * Fits a plan to [budgetMin] minutes, in both directions.
      *

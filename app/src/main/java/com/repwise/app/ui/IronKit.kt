@@ -375,31 +375,6 @@ fun BoxScope.HeatFill(part: Float) {
 
 // Workout and progress
 
-/** Today's workout as one bar: longer parts take more minutes. */
-@Composable
-fun WorkoutStrip(minutes: List<Int>, selected: Int, names: List<String>, onSelect: (Int) -> Unit) = Row(Modifier.fillMaxWidth().height(104.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-    // When the plan gets longer or shorter, parts squeeze in or out instead of jumping.
-    val still = ironStill()
-    var shown by remember { androidx.compose.runtime.mutableIntStateOf(minutes.size) }
-    LaunchedEffect(minutes.size) { if (minutes.size < shown && !still) kotlinx.coroutines.delay(300); shown = minutes.size }
-    val first = remember { booleanArrayOf(true) }
-    androidx.compose.runtime.SideEffect { first[0] = false }
-    for (i in 0 until max(shown, minutes.size)) {
-        val m = minutes.getOrNull(i) ?: 0
-        val on = i == selected
-        val to = if (i < minutes.size) max(m, 1) * (if (on) 1.25f else 1f) else .01f
-        val part = remember(i) { Animatable(if (first[0] || still) to else .01f) }
-        LaunchedEffect(to) { if (still) part.snapTo(to) else part.animateTo(to, tween(300, easing = FluidEase)) }
-        val w = max(part.value, .01f)
-        val label = names.getOrNull(i)?.let { "$it, " }.orEmpty() + tr("{0} min", m)
-        Box(
-            Modifier.weight(w).fillMaxHeight().clip(RoundedCornerShape(if (minutes.size > 9) 6.dp else 12.dp)).background(if (on) Brand.Blue else Brand.BlueBorder.copy(alpha = .75f))
-                .selectable(on) { onSelect(i) }.semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
-        ) { Text("$m", Modifier.clearAndSetSemantics { }, color = if (on) Color.White else Brand.BlueInk, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, maxLines = 1, softWrap = false) }
-    }
-}
-
 /** A lift a month ago and today, on the way to a goal. */
 @Composable
 fun RaceLane(name: String, then: Double, now: Double, goal: Double) {

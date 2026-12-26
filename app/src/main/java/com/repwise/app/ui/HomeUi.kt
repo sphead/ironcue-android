@@ -47,6 +47,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Download
@@ -254,8 +256,6 @@ private fun Forge(vm: MainViewModel, workouts: Int, days: Int, goal: com.repwise
     }
 }
 
-internal fun minutesOf(item: com.repwise.app.engine.PlannedExercise): Int = kotlin.math.max(1, Math.round(com.repwise.app.engine.SessionPlanner.estimateMinutes(listOf(item))).toInt())
-
 /** "4 × 7 · 50 kg" for a planned exercise. */
 private fun setsLine(item: com.repwise.app.engine.PlannedExercise): String {
     val s = item.sets.firstOrNull() ?: return ""
@@ -378,95 +378,64 @@ fun TrainScreen(
     val history by vm.history.collectAsStateWithLifecycle()
     val load by vm.profile.collectAsStateWithLifecycle()
     var browse by remember { mutableStateOf(false) }
-    var part by remember { mutableStateOf(0) }
+    var days by remember { mutableStateOf(false) }
+    var time by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf<com.repwise.app.data.ExerciseEntity?>(null) }
     Column(Modifier.fillMaxSize()) {
         Text(tr("Train"), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp))
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val week = programWeek
-            if (week.size > 1 && active == null) item(key = "days") {
-                // This week's days: today is lit; a later one can be done today instead (they swap places).
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    week.forEach { d ->
-                        val today = d.state == com.repwise.app.engine.WeekDayEntry.State.TODAY
-                        val done = d.state == com.repwise.app.engine.WeekDayEntry.State.DONE
-                        Surface(onClick = { if (!today && !done) vm.swapProgramDay(d.position) }, enabled = !done, shape = RoundedCornerShape(16.dp),
-                            color = if (today) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (today) Brand.BlueBorder else Brand.Line),
-                            modifier = Modifier.semantics(mergeDescendants = true) { selected = today }) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (done) tr("Done") + " ✓" else if (today) tr("Today") else tr("Later"), style = MaterialTheme.typography.labelMedium, color = if (done) Brand.Up else if (today) Brand.Link else Brand.Muted)
-                                Text(d.day.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (done) Brand.Muted else Brand.Ink)
-                            }
-                        }
-                    }
-                }
-            }
             item(key = "today") {
                 val p = plan
                 val pv = programView
                 val running = active != null
                 val rest = !running && (p?.items?.isEmpty() ?: true)
+                // Today's workout on one card: which program, its exercises as pictures, how long you have, and Start.
                 RedCard(hot = true) {
                     Column {
-                        Text(
-                            if (running) tr("IN PROGRESS") else pv?.takeIf { !it.locked && it.progress.weeks != null }?.let { tr("{0} · WEEK {1} OF {2}", it.program.name.uppercase(), it.progress.week, it.progress.weeks!!) } ?: tr("PICKED BY THE COACH"),
-                            style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                if (running) tr("IN PROGRESS") else pv?.takeIf { !it.locked && it.progress.weeks != null }?.let { tr("{0} · WEEK {1} OF {2}", it.program.name.uppercase(), it.progress.week, it.progress.weeks!!) } ?: tr("PICKED BY THE COACH"),
+                                style = MaterialTheme.typography.labelMedium, color = Brand.Link, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                            )
+                            if (!running && programWeek.any { it.state == com.repwise.app.engine.WeekDayEntry.State.LATER })
+                                TextButton(onClick = { days = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(tr("Change day"), fontWeight = FontWeight.Bold) }
+                        }
                         Text(if (rest) (if (p == null) tr("Updating today's plan…") else tr("Rest day")) else active?.title ?: p?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                        if (!rest && p != null && !running) Text((if (p.items.size == 1) tr("1 exercise") else tr("{0} exercises", p.items.size)) + " · " + tr("about {0} min", p.estimatedMinutes), color = Brand.Muted, style = MaterialTheme.typography.bodyMedium)
                     }
-                    // The workout as one bar: longer parts take more minutes. Tap one to see it.
                     if (!running && !rest && p != null) {
-                        val at = part.coerceIn(0, p.items.lastIndex); val it0 = p.items[at]
-                        val mins = remember(p) { p.items.map { minutesOf(it) } }
-                        WorkoutStrip(mins, at, p.items.map { it.exercise.name }) { part = it }
-                        Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            // The picture opens how to do it.
-                            Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = tr("How to do it")) { page = exercises.firstOrNull { it.id == it0.exercise.id } }) { ExerciseThumb(it0.exercise.name, 56.dp) }
-                            Column(Modifier.weight(1f)) {
-                                Text(it0.exercise.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Small(setsLine(it0) + " · " + tr("about {0} min", mins[at]))
+                        TrainPictures(p.items) { x -> page = exercises.firstOrNull { it.id == x.exercise.id } }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(if (p.items.size == 1) tr("1 exercise") else tr("{0} exercises", p.items.size), color = Brand.Muted, modifier = Modifier.weight(1f))
+                            val about = tr("about {0} min", p.estimatedMinutes)
+                            Surface(onClick = { time = true }, shape = RoundedCornerShape(50), color = Brand.Card, contentColor = Brand.Ink, border = BorderStroke(1.dp, Brand.Line),
+                                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = about + ". " + tr("How long do you have?") }) {
+                                Row(Modifier.heightIn(min = 46.dp).padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(tr("{0} min", p.estimatedMinutes), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = Brand.Muted)
+                                }
                             }
                         }
-                    }
-                    if (!running && !rest) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(tr("Minutes"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        val m = (load as? ProfileLoad.Ready)?.profile?.sessionMinutes
-                        Segments(listOf(30, 45, 60, 0).map { it to (if (it == 0) tr("Full") else "$it") }, m ?: 0, Modifier.weight(1f)) { vm.setSessionMinutes(it.takeIf { x -> x > 0 }) }
                     }
                     if (!rest) Button(onClick = { if (running) onGoToWorkout() else vm.startPlannedWorkout(onGoToWorkout) }, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
                         Text(if (running) tr("Resume workout") else tr("Start workout"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
-            item(key = "tiles") {
+            // Everything else you can start or look up, one line each.
+            item(key = "links") {
                 val pv = programView
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TrainTile(Icons.AutoMirrored.Filled.List, tr("Routines"), Modifier.weight(1f), onClick = onOpenRoutines)
-                    TrainTile(Icons.Filled.MenuBook, tr("Programs"), Modifier.weight(1f), onClick = if (pv?.locked == true) onOpenPro else onOpenPrograms)
-                    TrainTile(Icons.Filled.Add, tr("Empty"), Modifier.weight(1f), enabled = active == null, label = tr("Empty workout")) { vm.startEmptyWorkout(); onGoToWorkout() }
-                    TrainTile(Icons.Filled.Search, tr("Exercises"), Modifier.weight(1f)) { browse = true }
-                }
-            }
-            val beat = if (active != null) emptyList() else plan?.items.orEmpty().mapNotNull { i ->
-                val last = vm.lastSetOf(i.exercise.id) ?: return@mapNotNull null
-                val goal = i.sets.firstOrNull() ?: return@mapNotNull null
-                val kg = goal.weightKg ?: 0.0
-                if (last.first <= 0 || kg <= 0) null else Triple(i.exercise.name, last, kg to goal.reps)
-            }.take(3)
-            if (beat.isNotEmpty()) item(key = "beat") {
-                RedCard {
-                    Text(tr("Try to beat last time"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    beat.forEach { (n, last, goal) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(n, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Text(tr("Last time {0}", "${com.repwise.app.engine.Units.w(last.first)} × ${last.second}"), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
-                            }
-                            Text("${com.repwise.app.engine.Units.num(goal.first)} × ${goal.second}", style = com.repwise.app.ui.theme.numberStyle(28))
+                Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                    Column {
+                        TrainLink(Icons.AutoMirrored.Filled.List, tr("My routines"), onOpenRoutines)
+                        HorizontalDivider(color = Brand.Line, modifier = Modifier.padding(horizontal = 16.dp))
+                        TrainLink(Icons.Filled.MenuBook, tr("Programs"), if (pv?.locked == true) onOpenPro else onOpenPrograms)
+                        HorizontalDivider(color = Brand.Line, modifier = Modifier.padding(horizontal = 16.dp))
+                        TrainLink(Icons.Filled.Search, tr("All exercises")) { browse = true }
+                        if (active == null) {
+                            HorizontalDivider(color = Brand.Line, modifier = Modifier.padding(horizontal = 16.dp))
+                            TrainLink(Icons.Filled.Add, tr("Start an empty workout")) { vm.startEmptyWorkout(); onGoToWorkout() }
                         }
                     }
-                    Text(tr("Suggestions only. You decide what to lift."), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
                 }
             }
             if (history.isNotEmpty()) {
@@ -497,19 +466,64 @@ fun TrainScreen(
         equipment = (load as? ProfileLoad.Ready)?.profile?.equipment, vm = vm, title = tr("Exercises"),
     )
     page?.let { ExercisePage(vm, it) { page = null } }
-}
-
-@Composable
-private fun TrainTile(icon: ImageVector, title: String, modifier: Modifier, enabled: Boolean = true, label: String = title, onClick: () -> Unit) {
-    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), interactionSource = press,
-        modifier = modifier.squish(press).heightIn(min = 84.dp).semantics(mergeDescendants = true) { contentDescription = label }) {
-        Column(Modifier.padding(horizontal = 2.dp, vertical = 14.dp).alpha(if (enabled) 1f else 0.5f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, contentDescription = null, tint = Brand.Link, modifier = Modifier.size(26.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // This week's days: a later one can be done today instead (they swap places).
+    if (days) PickSheet(tr("Which day?"), { days = false }) {
+        programWeek.forEach { d ->
+            val today = d.state == com.repwise.app.engine.WeekDayEntry.State.TODAY
+            val done = d.state == com.repwise.app.engine.WeekDayEntry.State.DONE
+            PickRow(d.day.title, if (done) tr("Done") else if (today) tr("Today") else tr("Later"), today, !done) { if (!today) vm.swapProgramDay(d.position); days = false }
         }
     }
+    if (time) PickSheet(tr("How long do you have?"), { time = false }) {
+        val now = (load as? ProfileLoad.Ready)?.profile?.sessionMinutes ?: 0
+        listOf(30, 45, 60, 0).forEach { m -> PickRow(if (m == 0) tr("The full workout") else tr("{0} min", m), null, m == now) { vm.setSessionMinutes(m.takeIf { it > 0 }); time = false } }
+    }
 }
+
+/** Up to four pictures; with more exercises, three and "+2". A picture opens how to do it. */
+@Composable
+private fun TrainPictures(items: List<com.repwise.app.engine.PlannedExercise>, onOpen: (com.repwise.app.engine.PlannedExercise) -> Unit) =
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val side = (maxWidth - 24.dp) / 4
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.take(if (items.size > 4) 3 else 4).forEach { x ->
+                Box(Modifier.clip(RoundedCornerShape(side * 0.25f)).clickable(onClickLabel = tr("How to do it")) { onOpen(x) }.semantics { contentDescription = x.exercise.name }) { ExerciseThumb(x.exercise.name, side) }
+            }
+            if (items.size > 4) Surface(shape = RoundedCornerShape(side * 0.25f), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line)) {
+                Box(Modifier.size(side), contentAlignment = Alignment.Center) { Text("+${items.size - 3}", style = com.repwise.app.ui.theme.numberStyle(26), color = Brand.Link) }
+            }
+        }
+    }
+
+@Composable
+private fun TrainLink(icon: ImageVector, title: String, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(icon, null, tint = Brand.Link, modifier = Modifier.size(22.dp))
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.Muted)
+    }
+
+/** A short list to pick one thing from. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PickSheet(title: String, onDismiss: () -> Unit, rows: @Composable () -> Unit) =
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Brand.Page) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            rows()
+        }
+    }
+
+@Composable
+private fun PickRow(title: String, note: String?, on: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(16.dp), color = if (on) Brand.BlueSoft else Brand.Card, border = BorderStroke(1.dp, if (on) Brand.BlueBorder else Brand.Line),
+        modifier = Modifier.semantics(mergeDescendants = true) { selected = on }) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (enabled) Brand.Ink else Brand.Muted, modifier = Modifier.weight(1f))
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+            if (on) Icon(Icons.Filled.Check, null, tint = Brand.Link, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
 
 // ------------------------------------------------------------------ You
 

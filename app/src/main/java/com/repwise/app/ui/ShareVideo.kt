@@ -123,10 +123,20 @@ object ShareVideo {
         } else Parts(back, picture(870) { plateFace(plate.grooves, null) }, picture(870) { plateRim() }.also { centre(Canvas(it), ctx, plate, 435f, 435f, 870f) }, null, null)
         val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
         val f = File(dir, "ironcue.mp4")
-        runCatching { write(f, parts) }.fold({ f }, { f.delete(); null })
+        runCatching { write(f, FRAMES) { c, i -> c.drawBitmap(parts.back, 0f, 0f, null); draw(c, parts, i.toFloat() / FPS) } }.fold({ f }, { f.delete(); null })
     }
 
-    private fun write(f: File, parts: Parts) {
+    /** The slab of iron playing by itself: the metal runs in, the crust breaks, or the steel is polished. */
+    internal suspend fun slab(ctx: Context, content: SlabContent): File? = withContext(Dispatchers.Default) {
+        val f = File(File(ctx.cacheDir, "share").apply { mkdirs() }, "ironcue.mp4")
+        runCatching {
+            val art = Slab.build(ctx, content, 360f, 640f, 3f, 24f, 48f)
+            val fx = SlabFx(content.win.kind, false).apply { play(art) }
+            write(f, FRAMES) { c, _ -> fx.step(1f / FPS, art); fx.draw(c, art) }
+        }.fold({ f }, { f.delete(); null })
+    }
+
+    private fun write(f: File, frames: Int, paint: (Canvas, Int) -> Unit) {
         val format = MediaFormat.createVideoFormat("video/avc", W, H).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000); setInteger(MediaFormat.KEY_FRAME_RATE, FPS); setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
@@ -158,15 +168,15 @@ object ShareVideo {
                     codec.releaseOutputBuffer(i, false)
                 }
             }
-            for (i in 0 until FRAMES) {
+            for (i in 0 until frames) {
                 val c = surface.lockHardwareCanvas()
-                try { c.drawBitmap(parts.back, 0f, 0f, null); draw(c, parts, i.toFloat() / FPS) } finally { surface.unlockCanvasAndPost(c) }
+                try { paint(c, i) } finally { surface.unlockCanvasAndPost(c) }
                 drain(false)
             }
             codec.signalEndOfInputStream()
             drain(true)
             surface.release()
-            check(out > FRAMES / 2) { "no picture" }
+            check(out > frames / 2) { "no picture" }
             mux.stop()
         } finally {
             runCatching { codec.stop() }; codec.release(); runCatching { muxer?.release() }

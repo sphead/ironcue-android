@@ -421,7 +421,8 @@ fun TrainScreen(
                         val mins = remember(p) { p.items.map { minutesOf(it) } }
                         WorkoutStrip(mins, at, p.items.map { it.exercise.name }) { part = it }
                         Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ExerciseThumb(it0.exercise.name, 56.dp)
+                            // The picture opens how to do it.
+                            Box(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClickLabel = tr("How to do it")) { page = exercises.firstOrNull { it.id == it0.exercise.id } }) { ExerciseThumb(it0.exercise.name, 56.dp) }
                             Column(Modifier.weight(1f)) {
                                 Text(it0.exercise.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Small(setsLine(it0) + " · " + tr("about {0} min", mins[at]))

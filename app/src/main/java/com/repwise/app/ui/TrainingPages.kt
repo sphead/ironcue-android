@@ -168,7 +168,7 @@ fun CoachScreen(vm: MainViewModel, onGoToWorkout: () -> Unit, onOpenAccount: () 
                 }
             }
             if (p.items.isNotEmpty()) {
-                Rows(*p.items.map { item -> @Composable { PlanLine(item) { openId = item.exercise.id } } }.toTypedArray())
+                Rows(*p.items.map { item -> @Composable { PlanLine(item, { about = exercises.firstOrNull { it.id == item.exercise.id } }) { openId = item.exercise.id } } }.toTypedArray())
                 if (editable) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconChip(Icons.Filled.Schedule, tr("{0} min", p.estimatedMinutes), false) { adjusting = true }
                     IconChip(Icons.Filled.Edit, tr("Adjust today") + adjustSummary(minutes, choices.feelingOff, choices.avoid.size), minutes != null || choices.feelingOff || choices.avoid.isNotEmpty()) { adjusting = true }
@@ -225,8 +225,9 @@ private fun IconChip(icon: ImageVector, text: String, on: Boolean, onClick: () -
 private fun planLoad(item: PlannedExercise): String = if (item.exercise.timed || item.exercise.repsOnly) "" else item.sets.firstOrNull()?.weightKg?.takeIf { it > 0 }?.let { " · " + Units.w(it) } ?: ""
 
 @Composable
-private fun PlanLine(item: PlannedExercise, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 66.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    TurnsOver(item.exercise.name) { ExerciseThumb(it, 46.dp) }
+private fun PlanLine(item: PlannedExercise, onPicture: () -> Unit, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 66.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    // The picture opens how to do it; the rest of the row says why the coach picked it.
+    Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = tr("How to do it"), onClick = onPicture)) { TurnsOver(item.exercise.name) { ExerciseThumb(it, 46.dp) } }
     Column(Modifier.weight(1f)) {
         item.supersetGroup?.let { Label(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), Brand.Link) }
         Text(item.exercise.name, style = MaterialTheme.typography.titleSmall)

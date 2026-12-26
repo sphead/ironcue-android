@@ -34,7 +34,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -feature -Vulkan -memory 4096
           emulator-boot-timeout: 900
           disable-animations: false
-          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && THEME=${{ matrix.theme }} PAGES="${{ vars.PAGES }}" bash shared/ci/gallery.sh
+          script: adb install -r app/build/outputs/apk/debug/app-debug.apk && THEME=${{ matrix.theme }} PAGES="train win-week win-week-half win-week-done win-goal-half win-goal-done win-badge-half win-badge-done win-share" bash shared/ci/gallery.sh
       - name: Save the pictures on a ci-screens branch
         if: always()
         run: |

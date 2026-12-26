@@ -145,6 +145,7 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     val close: () -> Unit = { if (!going) { going = true; scope.launch { if (spot != null) grow.animateTo(0f, androidx.compose.animation.core.tween(280, easing = FluidEase)); onDismiss() } } }
     LaunchedEffect(place != null) { if (place != null) grow.animateTo(1f, androidx.compose.animation.core.tween(430, easing = FluidEase)) }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        NoDim()
         if (spot != null) PlainWindow()
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (spot == null) 1f else (grow.value * 2.2f).coerceIn(0f, 1f) }) { Page {
             Column {

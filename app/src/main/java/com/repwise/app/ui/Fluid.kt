@@ -172,6 +172,13 @@ internal fun PlainWindow() {
     LaunchedEffect(view) { (view.parent as? DialogWindowProvider)?.window?.let { it.setWindowAnimations(0); it.setDimAmount(0f) } }
 }
 
+/** Pages that fill the screen don't darken the strips behind the clock and the home line. */
+@Composable
+internal fun NoDim() {
+    val view = LocalView.current
+    LaunchedEffect(view) { (view.parent as? DialogWindowProvider)?.window?.setDimAmount(0f) }
+}
+
 /** A page that grows out of the spot you touched and goes back there. [close] plays it backwards, then [onDismiss]. */
 @Composable
 internal fun FromTouch(onDismiss: () -> Unit, content: @Composable (close: () -> Unit) -> Unit) {

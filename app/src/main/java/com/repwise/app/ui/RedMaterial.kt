@@ -420,6 +420,7 @@ fun FullPage(
 ) {
     val back = remember { arrayOfNulls<() -> Unit>(1) }
     Dialog(onDismissRequest = { (back[0] ?: onDismiss)() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        NoDim()
         val page = @Composable { close: () -> Unit ->
             Page {
                 Column(Modifier.fillMaxSize()) {

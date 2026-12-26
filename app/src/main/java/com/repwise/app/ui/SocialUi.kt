@@ -135,7 +135,7 @@ fun LevelCard(level: Xp.Level, gained: Int? = null) {
                     style = MaterialTheme.typography.labelLarge, color = Brand.Blue,
                 )
             }
-            LinearProgressIndicator(progress = run { val v = fills(level.fraction); { v } }, modifier = Modifier.fillMaxWidth())
+            Meter(level.fraction, modifier = Modifier.fillMaxWidth())
             Text(tr("{0} XP to level {1}", level.needed - level.into, level.level + 1), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         }
     }
@@ -1638,12 +1638,12 @@ internal fun ActivityInbox(vm: MainViewModel, onUser: (String) -> Unit, onChalle
             else -> i.username?.let(onUser)
         }
     }
-    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().brandPage()) {
+    FluidDialog(close) { back ->
+        Box(Modifier.fillMaxSize().noteTouches().brandPage()) {
             Column {
                 TopAppBar(
                     title = { Text(tr("Activity"), fontWeight = FontWeight.ExtraBold) },
-                    navigationIcon = { IconButton(onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
+                    navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Back")) } },
                     actions = { TextButton(enabled = unseen > 0, onClick = { vm.markActivitySeen(); seenAtOpen = vm.activitySeenNow() }) { Text(tr("Mark all read"), fontWeight = FontWeight.Bold) } },
                 )
                 LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

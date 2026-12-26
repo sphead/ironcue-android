@@ -84,13 +84,14 @@ class GalleryActivity : ComponentActivity() {
         }
         vm.refreshPartner(); vm.refreshFriends(); vm.loadSocial(); vm.loadChallenges(); vm.loadDuels(); vm.loadOwnChallenges()
         delay(2_500)
-        if (page in setOf("one-set", "rest", "celebrate")) {
+        if (page in setOf("one-set", "rest", "celebrate", "bubble", "bubble-rest", "bubble-gone")) {
             withTimeoutOrNull(12_000) {
                 if (vm.activeWorkout.value == null) { vm.plan.first { it != null }; vm.startPlannedWorkout {}; delay(1_500) }
                 val sets = vm.activeSets.first { it.isNotEmpty() }
                 val n = if (page == "celebrate") sets.size else sets.size / 2
                 sets.take(n).filter { !it.completed }.forEachIndexed { i, s -> vm.logSet(s.copy(weightKg = (s.targetWeightKg ?: 20.0) + if (i == 0) 2.5 else 0.0, reps = s.targetReps ?: 8, completed = true)); delay(150) }
-                if (page == "celebrate") { delay(500); vm.finishWorkout {}; vm.celebration.first { it != null } } else if (page == "one-set") vm.skipRest()
+                if (page == "celebrate") { delay(500); vm.finishWorkout {}; vm.celebration.first { it != null } } else if (page == "one-set" || page == "bubble") vm.skipRest()
+                else if (page == "bubble-gone") { vm.discardWorkout(); delay(800) }
                 else { delay(300); vm.activeSets.value.firstOrNull { !it.completed }?.let { vm.logSet(it.copy(weightKg = it.targetWeightKg ?: 20.0, reps = it.targetReps ?: 8, completed = true)) }; delay(300) }
             }
         }
@@ -160,6 +161,16 @@ private fun Gallery(vm: MainViewModel, page: String) {
         "invite" -> InviteDialog(vm, nil)
         "edit-profile" -> ProfileEditor(vm, true, nil)
         "crew" -> TogetherScreen(vm, nil, nil, nil, embedded = true)
+        "crew-pick", "crew-smaller", "crew-paused" -> ps.crew?.let { c0 ->
+            val c = c0.copy(members = (c0.members + listOf("Leo", "Nina", "Omar").mapIndexed { i, n -> IroncueApi.Member("x$i", n, c0.createdAt) }).take(6).mapIndexed { i, m -> m.copy(keep = i in 1..2 && page == "crew-pick", paused = page == "crew-paused" && i == 0) },
+                ownerId = if (page == "crew-pick") ps.myId.orEmpty() else "x1", shrinkAt = if (page == "crew-paused") null else System.currentTimeMillis() + 6 * 86_400_000L, shrunk = page == "crew-paused")
+            PageBody { CrewSizeCard(vm, ps.copy(crew = c), c, nil, nil); MembersCard(ps.copy(crew = c), c, false, nil, {}, nil) }
+        }
+        "bubble", "bubble-rest", "bubble-gone" -> androidx.compose.foundation.layout.Column {
+            Box(Modifier.weight(1f)) { HomeScreen(vm, nil, nil, nil, nil) }
+            WorkoutBubbles(vm, nil)
+        }
+        "delete" -> AlertDialog(nil, { BigButton("Keep it", onClick = nil) }, title = { Text(com.repwise.app.engine.tr("Delete this workout?")) }, dismissButton = { HoldButton(com.repwise.app.engine.tr("Hold to delete"), nil) })
         "welcome" -> ps.crew?.let { CrewWelcomeDialog(it, ps.myId, true, {}, nil, nil) }
         "recap" -> ps.crew?.let { c ->
             CrewRecapDialog(vm, c, ps.myId, CrewWeekRecap(java.time.LocalDate.now(), 12, 12, 3, crewOrder(c, ps.myId).mapIndexed { i, m -> RecapRow(m.id, 4, true, if (i == 1) "Barbell Bench Press" else null) }), nil)

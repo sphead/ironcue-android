@@ -159,7 +159,7 @@ private fun CrewRow(vm: MainViewModel, onOpen: () -> Unit, onTogether: () -> Uni
     val ps by vm.partnerState.collectAsStateWithLifecycle()
     val crew = ps.crew ?: return
     val p = remember(ps.feed, crew) {
-        com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
+        com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.active.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
     }
     SlimRow(tr("Your crew"), tr("{0} of {1} workouts together", p.total, p.weeklyGoal), tr("Train"), onOpen, onTogether) {
         CrewPlateView(crewParts(crew, ps.myId, p.perMember), Modifier.size(46.dp))
@@ -168,7 +168,7 @@ private fun CrewRow(vm: MainViewModel, onOpen: () -> Unit, onTogether: () -> Uni
 
 /** Each person's part of the crew plate, 0 to 1: their own weekly target when they show it, else an equal share of the goal. */
 internal fun crewParts(crew: IroncueApi.Crew, myId: String?, done: Map<String, Int>): List<Float> {
-    val share = maxOf(1, (crew.weeklyGoal + crew.members.size - 1) / maxOf(crew.members.size, 1))
+    val share = maxOf(1, (crew.weeklyGoal + crew.active.size - 1) / maxOf(crew.active.size, 1))
     return crewOrder(crew, myId).map { m -> minOf(1f, (done[m.id] ?: 0).toFloat() / maxOf(1, m.target ?: share)) }
 }
 
@@ -316,7 +316,7 @@ fun RequestsScreen(vm: MainViewModel, onDismiss: () -> Unit) {
     val fs by vm.friendsState.collectAsStateWithLifecycle()
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); tick = System.currentTimeMillis(); vm.refreshFriends() } }
-    FullPage(tr("Requests"), onDismiss) {
+    FullPage(tr("Requests"), onDismiss, fluid = true) {
         fs.message?.let { Small(it, color = Brand.Down) }
         if (fs.mine == null) EmptyState(tr("No requests right now"), tr("When you train and friends can see you, their requests to join show up here."))
         else if (fs.pendingRequests.isEmpty() && fs.declinedRequests.isEmpty()) EmptyState(tr("No requests yet"), tr("Friends who see you training can ask to join. You'll get them here."))
@@ -739,13 +739,14 @@ internal fun SubPageTitle(title: String, onBack: () -> Unit) = Row(Modifier.heig
 /** Who's in the crew, and Invite someone. */
 @Composable
 internal fun MembersCard(ps: com.repwise.app.partner.PartnerState, crew: IroncueApi.Crew, pro: Boolean, onPro: () -> Unit, onRemove: (IroncueApi.Member) -> Unit, onInvite: () -> Unit) {
-    Label(tr("Members · {0} of {1}", crew.members.size, crew.maxMembers))
-    Rows(*crewOrder(crew, ps.myId).mapIndexed { i, m -> @Composable {
+    val out = crew.members.filter { it.paused }
+    Label(if (out.isNotEmpty()) tr("Members · {0} active, {1} paused", crew.active.size, out.size) else if (crew.members.size > crew.maxMembers) tr("Members · {0}", crew.members.size) else tr("Members · {0} of {1}", crew.members.size, crew.maxMembers))
+    Rows(*(crewOrder(crew, ps.myId) + out).mapIndexed { i, m -> @Composable {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CrewAvatar(m.name, crewColor(i), 44)
             Column(Modifier.weight(1f)) {
                 Text(if (m.id == ps.myId) tr("{0} (you)", m.name) else m.name, style = MaterialTheme.typography.titleSmall)
-                Small(if (m.id == crew.ownerId) tr("Owner") else tr("Joined {0}", shortDate(m.since)))
+                Small(if (m.paused) tr("Paused") else if (m.id == crew.ownerId) tr("Owner") else tr("Joined {0}", shortDate(m.since)))
             }
             if (ps.isOwner && m.id != ps.myId) TextButton(onClick = { onRemove(m) }) { Text(tr("Remove")) }
         }

@@ -330,9 +330,9 @@ internal fun CrewHomeRow(vm: MainViewModel, onOpen: () -> Unit) {
     val crew = ps.crew?.takeIf { it.members.size > 1 } ?: return
     val now = System.currentTimeMillis()
     val p = remember(ps.feed, crew) {
-        com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, now, since = crew.createdAt)
+        com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, crew.active.map { it.id }, crew.weeklyGoal, now, since = crew.createdAt)
     }
-    val others = crew.members.filter { it.id != ps.myId }
+    val others = crew.active.filter { it.id != ps.myId }
     val latest = ps.feed.filter { it.userId != ps.myId && now - it.startedAt < 7 * 86_400_000L }.maxByOrNull { it.startedAt }
     val who = latest?.let { l -> crew.members.firstOrNull { it.id == l.userId }?.name?.substringBefore(' ') }
     val title = if (latest != null && who != null) {
@@ -350,7 +350,11 @@ internal fun CrewHomeRow(vm: MainViewModel, onOpen: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) { others.take(3).forEach { PersonAvatar(it.name, 34) } }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text(tr("{0} of {1} together this week", p.total, p.weeklyGoal), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
+                Text(when {
+                    crew.paused(ps.myId) -> tr("You're paused in this crew")
+                    crew.shrinkAt != null -> tr("Back to 3 people on {0}", shortDate(crew.shrinkAt))
+                    else -> tr("{0} of {1} together this week", p.total, p.weeklyGoal)
+                }, style = MaterialTheme.typography.bodySmall, color = if (crew.shrinkAt != null) Brand.Link else Brand.Muted)
             }
             Text("›", color = Brand.Muted, style = MaterialTheme.typography.titleMedium)
         }

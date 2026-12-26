@@ -352,6 +352,17 @@ class RepWiseRepository(
     // ---- past workouts (edit after the fact)
 
     fun workout(id: Long) = dao.workout(id)
+
+    /** Everything about an open workout, to keep for 24 hours after it's deleted. Null when nothing is in it. */
+    suspend fun copyForBin(id: Long, program: Boolean, now: Long): DeletedWorkout? {
+        val w = dao.workoutOnce(id) ?: return null
+        val sets = dao.setsOnce(id)
+        return if (sets.isEmpty()) null else DeletedWorkout(now, w, sets, dao.notesOnce(id), program)
+    }
+
+    /** Puts a deleted workout back as the open one (never over another open workout). Its new id, or null. */
+    suspend fun restore(d: DeletedWorkout, now: Long): Long? =
+        if (dao.openWorkouts() > 0) null else runCatching { dao.insertFullWorkout(d.restored(now), d.sets, d.notes) }.getOrNull()
     suspend fun deleteSet(set: SetEntity) = dao.deleteSet(set)
 
     /** Puts a deleted set back (Undo). */

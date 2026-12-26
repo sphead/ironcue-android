@@ -154,6 +154,11 @@ class TrainingStore(context: Context) {
         _program.value = p
     }
 
+    /** The last deleted workout, for 24 hours. */
+    var deletedWorkout: String?
+        get() = prefs.getString("deleted_workout", null)
+        set(v) { prefs.edit().apply { if (v == null) remove("deleted_workout") else putString("deleted_workout", v) }.apply() }
+
     /** The workout started from today's program day; finishing it moves the program on by one. */
     var programWorkoutId: Long
         get() = prefs.getLong("program_workout", -1)

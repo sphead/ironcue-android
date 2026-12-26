@@ -226,7 +226,7 @@ private fun planLoad(item: PlannedExercise): String = if (item.exercise.timed ||
 
 @Composable
 private fun PlanLine(item: PlannedExercise, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).heightIn(min = 66.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-    ExerciseThumb(item.exercise.name, 46.dp)
+    TurnsOver(item.exercise.name) { ExerciseThumb(it, 46.dp) }
     Column(Modifier.weight(1f)) {
         item.supersetGroup?.let { Label(tr("BACK TO BACK · PAIR {0}", 'A' + (it - 1)), Brand.Link) }
         Text(item.exercise.name, style = MaterialTheme.typography.titleSmall)
@@ -524,7 +524,8 @@ internal fun RoutineEditorDialog(initial: Routine, exercises: List<ExerciseEntit
         error?.let { Small(it, color = Brand.Down) }
         items.forEachIndexed { i, it ->
             val ex = names[it.exerciseId] ?: tr("Exercise")
-            RedCard {
+            // The same exercise can be in a routine twice: its second time gets its own key.
+            androidx.compose.runtime.key(it.exerciseId, items.take(i).count { x -> x.exerciseId == it.exerciseId }) { RedCard(Modifier.glides()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column {
                         IconButton(onClick = { val x = items.removeAt(i); items.add(i - 1, x) }, enabled = i > 0, modifier = Modifier.size(width = 40.dp, height = 28.dp)) { Icon(Icons.Filled.KeyboardArrowUp, tr("Move {0} up", ex), tint = if (i > 0) Brand.Muted else Brand.Track) }
@@ -541,7 +542,7 @@ internal fun RoutineEditorDialog(initial: Routine, exercises: List<ExerciseEntit
                         }
                     }
                 }
-            }
+            } }
         }
         if (items.size < Routines.MAX_ITEMS) BigButton("+ " + tr("Add exercise"), quiet = true) { picking = true }
         Small(tr("The coach fills in the weights from your history when you start."))
@@ -593,9 +594,9 @@ fun PoseCard(name: String) {
 
 /** Set up, key points and what to avoid, in three cards. */
 @Composable
-fun HowToCards(name: String) {
+fun HowToCards(name: String, video: Boolean = true) {
     val h = ExerciseHowTo.forName(name)
-    PoseCard(name)
+    if (video) PoseCard(name)
     if (h == null) RedCard { Text(tr("This is your own exercise, so there are no instructions. Move with control and stop if anything hurts."), style = MaterialTheme.typography.bodyMedium) }
     else {
         RedCard { Label(tr("Set up"), Brand.Link); Text(h.setup, style = MaterialTheme.typography.bodyLarge) }

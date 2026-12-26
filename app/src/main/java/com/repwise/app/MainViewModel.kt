@@ -159,6 +159,18 @@ class MainViewModel(
     fun dismissCrewWelcome() { partner?.dismissWelcome() }
     fun setShareSummaries(on: Boolean) { partner?.setShareSummaries(on) }
     fun leaveCrew() { partner?.leaveCrew() }
+    /** After Pro ends: who stays active in the crew (the owner's choice). */
+    fun keepInCrew(ids: List<String>) { partner?.keep(ids) }
+    /** Paused in someone's crew: leave it and start your own. */
+    fun startOwnCrew() { partner?.startOwn() }
+
+    /** Signs every other phone out of this account. The number of phones, or null when it didn't work. */
+    suspend fun signOutOthers(context: android.content.Context): Int? {
+        val t = accounts?.sessionToken ?: return null
+        val r = com.repwise.app.auth.IroncueApi.signOutOthers(t) as? com.repwise.app.auth.IroncueApi.Result.Ok ?: return null
+        accounts?.let { com.repwise.app.push.Push.register(context.applicationContext, it) }   // notifications stay on here
+        return r.value
+    }
     fun removeCrewMember(id: String) { partner?.removeMember(id) }
     fun setCrewGoal(goal: Int) { partner?.setWeeklyGoal(goal) }
     /** On: the crew sees your workouts left this week. It follows your own weekly goal. */
@@ -1009,6 +1021,7 @@ class MainViewModel(
     }
 
     private fun forgetMine(context: android.content.Context) {
+        keepDeleted(null)
         _myPage.value = null; _socialProfile.value = null; _blocked.value = emptyList(); _socialLoaded.value = false
         com.repwise.app.auth.MyPage.clear(context.applicationContext)
     }
@@ -2179,7 +2192,22 @@ class MainViewModel(
 
     fun deleteBody(id: Long) = viewModelScope.launch { repo.deleteBody(id) }
 
+    // ---- the last deleted workout, kept for 24 hours
+    private val _deleted = MutableStateFlow(com.repwise.app.data.DeletedWorkout.parse(training?.deletedWorkout)?.takeIf { it.open(System.currentTimeMillis()) })
+    val deletedWorkout: StateFlow<com.repwise.app.data.DeletedWorkout?> = _deleted.asStateFlow()
+    private fun keepDeleted(d: com.repwise.app.data.DeletedWorkout?) { _deleted.value = d; training?.deletedWorkout = d?.toJson() }
+    /** Home checks this when it opens: after 24 hours the copy is erased. */
+    fun checkDeleted() { if (_deleted.value?.open(System.currentTimeMillis()) == false) keepDeleted(null) }
+
+    fun restoreWorkout() = viewModelScope.launch {
+        val d = _deleted.value ?: return@launch
+        val id = repo.restore(d, System.currentTimeMillis()) ?: return@launch
+        if (d.program && activeProgram.value != null) training?.programWorkoutId = id
+        keepDeleted(null)
+    }
+
     fun discardWorkout() = viewModelScope.launch {
+        activeWorkout.value?.let { w -> repo.copyForBin(w.id, w.id == training?.programWorkoutId, System.currentTimeMillis())?.let(::keepDeleted) }
         // A discarded workout also leaves the train-together session (and closes it if you were the last one in it).
         if (liveState.value != null) partner?.leaveAfterWorkout()
         activeWorkout.value?.let { repo.deleteWorkout(it.id); if (it.id == training?.programWorkoutId) training.programWorkoutId = -1 }

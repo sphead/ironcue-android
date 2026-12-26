@@ -191,6 +191,23 @@ class PartnerManager(context: Context, private val accounts: AccountStore) {
         }
     }
 
+    fun keep(ids: List<String>) = action { t ->
+        when (val r = IroncueApi.keepInCrew(t, ids)) {
+            is Result.Ok -> { _state.update { it.copy(crew = r.value ?: it.crew) }; load() }
+            is Result.Rejected -> { if (r.code == 409) load() else fail() }
+            Result.Offline -> offline()
+        }
+    }
+
+    fun startOwn() = action { t ->
+        when (IroncueApi.leaveCrew(t)) {
+            is Result.Ok, is Result.Rejected -> { leave(end = false); _state.update { it.copy(crew = null, invite = null, feed = emptyList(), scores = emptyList(), liveAvailable = null) } }
+            Result.Offline -> { offline(); return@action }
+        }
+        (IroncueApi.createInvite(t, false) as? Result.Ok)?.let { r -> _state.update { it.copy(invite = r.value) } }
+        load()
+    }
+
     fun removeMember(memberId: String) = action { t ->
         when (IroncueApi.removeMember(t, memberId)) {
             is Result.Ok -> load()

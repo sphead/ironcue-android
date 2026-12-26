@@ -135,7 +135,7 @@ fun LevelCard(level: Xp.Level, gained: Int? = null) {
                     style = MaterialTheme.typography.labelLarge, color = Brand.Blue,
                 )
             }
-            LinearProgressIndicator(progress = { level.fraction }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = run { val v = fills(level.fraction); { v } }, modifier = Modifier.fillMaxWidth())
             Text(tr("{0} XP to level {1}", level.needed - level.into, level.level + 1), style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
         }
     }
@@ -392,7 +392,7 @@ private fun CommunityHome(
             val main = challenges?.list?.firstOrNull { it.kind == "workouts" } ?: challenges?.list?.firstOrNull()
             val local = remember(challenges) { vm.monthProgress() }
             val week = remember(ps.feed, crew) {
-                crew?.let { c -> com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, c.members.map { it.id }, c.weeklyGoal, System.currentTimeMillis(), since = c.createdAt) }
+                crew?.let { c -> com.repwise.app.engine.CrewGoals.compute(ps.feed.map { com.repwise.app.engine.PairSession(it.userId, it.startedAt) }, c.active.map { it.id }, c.weeklyGoal, System.currentTimeMillis(), since = c.createdAt) }
             }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -897,6 +897,7 @@ internal fun ReactionRow(p: IroncueApi.Post, vm: MainViewModel, doubleTaps: Int,
             ) {
                 Text("$emoji ${counts[k] ?: 0}", Modifier.padding(horizontal = 12.dp, vertical = 7.dp), fontWeight = FontWeight.Bold)
             }
+            if (fly.value < 1f) androidx.compose.foundation.Canvas(Modifier.matchParentSize()) { splash(fly.value, Brand.Blue) }
             if (fly.value < 1f) Text(emoji, Modifier.align(Alignment.TopCenter).graphicsLayer { translationY = -48.dp.toPx() * fly.value; alpha = 1 - fly.value })
             }
         }
@@ -2039,7 +2040,7 @@ internal fun ActivityThumb(muscles: List<String>) {
 @Composable
 private fun UserPageShell(embedded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     if (embedded) Column(Modifier.fillMaxSize(), content = content)
-    else Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    else FluidDialog(onDismiss) {
         Page { Column(content = content) }
     }
 }

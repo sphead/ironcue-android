@@ -328,7 +328,7 @@ fun ProBadge(modifier: Modifier = Modifier) {
 private fun SummaryStat(v: Double, label: String, modifier: Modifier) {
     val shown = countUp(v.toFloat())
     Column(modifier) {
-        Text(String.format(java.util.Locale.US, "%,d", Math.round(shown)), style = com.repwise.app.ui.theme.numberStyle(48))
+        Text(java.text.NumberFormat.getIntegerInstance(java.util.Locale(com.repwise.app.engine.I18n.lang)).format(Math.round(shown)), style = com.repwise.app.ui.theme.numberStyle(48))
         Text(label, style = MaterialTheme.typography.bodySmall, color = Brand.Muted)
     }
 }

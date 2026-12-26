@@ -502,7 +502,11 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     // New terms for someone who accepted before: ask here, not by restarting setup.
     // Hidden only while they're in settings to export or delete their data instead.
     val termsOk by vm.termsAccepted.collectAsStateWithLifecycle()
-    if (!termsOk && route?.startsWith(ROUTE_ACCOUNT) != true) {
+    // Not on top of the opening animation (a moment after Home is there), and never during a workout.
+    val splashUp = LocalSplashUp.current
+    var atHome by remember { mutableStateOf(false) }
+    LaunchedEffect(splashUp) { if (!splashUp) { kotlinx.coroutines.delay(700); atHome = true } }
+    if (!termsOk && atHome && !focusMode && route?.startsWith(ROUTE_ACCOUNT) != true) {
         TermsUpdateDialog(onAccept = { vm.acceptTerms() }, onManageData = { nav.navigate(ROUTE_ACCOUNT) })
     }
     val friendsOpen by vm.friendsOpen.collectAsStateWithLifecycle()

@@ -20,6 +20,9 @@ object I18n {
         }
     }
 
+    /** "reps" for tight places like the number box, where "répétitions" gets cut off. */
+    val shortReps: String get() = if (lang == "fr") "rép." else "reps"
+
     internal fun table(): Map<String, String>? = when (lang) {
         "fr" -> I18nTables.fr
         "es" -> I18nTables.es

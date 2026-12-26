@@ -108,7 +108,7 @@ private fun Gallery(vm: MainViewModel, page: String) {
     val load by vm.profile.collectAsStateWithLifecycle()
     var post by remember { mutableStateOf<IroncueApi.Post?>(null) }
     LaunchedEffect(Unit) { (vm.withAccount { IroncueApi.socialFeed(it, false, null) } as? IroncueApi.Result.Ok)?.let { r -> post = r.value.firstOrNull { it.workout.exercises.isNotEmpty() } } }
-    val bench = exercises.firstOrNull { it.name == "Barbell Bench Press" }
+    val bench = exercises.firstOrNull { com.repwise.app.engine.I18n.english(it.name) == "Barbell Bench Press" }
     val profile = (load as? ProfileLoad.Ready)?.profile
     val acct by vm.account.collectAsStateWithLifecycle()
     val nil: () -> Unit = {}

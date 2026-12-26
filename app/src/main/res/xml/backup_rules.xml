@@ -2,4 +2,5 @@
 <!-- Android 11 and older. The sign-in session is per phone: never copy it to a backup. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="account.xml" />
+    <exclude domain="sharedpref" path="pro.xml" />
 </full-backup-content>

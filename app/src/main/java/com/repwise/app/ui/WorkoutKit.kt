@@ -196,10 +196,10 @@ private fun NumberWell(value: String, unit: String, less: String, more: String, 
             }
             key("−", less, onLess)
             Box(Modifier.weight(1f).heightIn(min = 58.dp).clickable(onClickLabel = tr("Edit"), onClick = onType).semantics(mergeDescendants = true) { contentDescription = "$value $unit" }, contentAlignment = Alignment.Center) {
-                Text(buildAnnotatedString {
-                    append(value)
-                    if (unit.isNotEmpty()) withStyle(SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Wk.soft)) { append(" $unit") }
-                }, Modifier.clearAndSetSemantics { }, color = Focus.Text, style = numberStyle(size, FontWeight.Bold), maxLines = 1, softWrap = false)
+                Row(Modifier.clearAndSetSemantics { }) {
+                    Rolling(value, numberStyle(size, FontWeight.Bold), Focus.Text, Modifier.alignByBaseline())
+                    if (unit.isNotEmpty()) Text(" $unit", Modifier.alignByBaseline(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Wk.soft, maxLines = 1, softWrap = false)
+                }
             }
             key("+", more, onMore)
         }
@@ -244,26 +244,4 @@ internal fun HeatRestBar(endsAt: Long, totalMs: Long, onTime: (() -> Unit)?, onS
             }
         }
     }
-}
-
-/** The workout you minimized, above the tabs. While you rest, it empties like the big one. */
-@Composable
-internal fun MiniWorkoutBar(vm: com.repwise.app.MainViewModel, onOpen: () -> Unit) {
-    val end by vm.restEndsAt.collectAsStateWithLifecycle()
-    val total by vm.restTotalMs.collectAsStateWithLifecycle()
-    val at = end
-    if (at != null && isResting(at)) {
-        val left = restLeft(at)
-        val fill by animateFloatAsState(((left - 1000).coerceAtLeast(0L).toFloat() / max(1L, total)).coerceIn(0f, 1f), if (motionOff()) snap() else tween(1000, easing = LinearEasing), label = "rest")
-        Box(Modifier.fillMaxWidth().background(Wk.restWell).clickable(onClick = onOpen)) {
-            Box(Modifier.matchParentSize()) { Box(Modifier.fillMaxWidth(fill).fillMaxHeight().background(Wk.heat)) }
-            MiniLine(tr("Rest, {0} left", fmtDuration(left)))
-        }
-    } else Box(Modifier.fillMaxWidth().background(Focus.Fill).clickable(onClick = onOpen)) { MiniLine(tr("Workout in progress")) }
-}
-
-@Composable
-private fun MiniLine(text: String) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(text, Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
-    Text(tr("Resume"), color = Color.White, fontWeight = FontWeight.ExtraBold)
 }

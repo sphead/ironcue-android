@@ -119,14 +119,14 @@ object CsvImport {
         for (r in all.drop(1)) {
             fun at(i: Int?) = i?.let { r.getOrNull(it)?.trim() }.orEmpty()
             val name = at(exercise).removePrefix("'")
-            val repCount = at(reps).toDoubleOrNull()?.roundToInt() ?: 0
+            val repCount = num(at(reps))?.coerceAtMost(10_000.0)?.roundToInt() ?: 0
             val type = at(setType).lowercase()
             val order = at(setOrder).uppercase()
-            if (name.isBlank() || repCount <= 0 || type == "warmup" || order == "W") { skipped++; continue }
+            if (name.isBlank() || repCount !in 1..1000 || type == "warmup" || order == "W") { skipped++; continue }
             val startText = if (source == Source.IRONCUE) at(start).ifBlank { at(dateOnly) } else at(start)
             val startMs = time(startText, zone) ?: run { skipped++; null } ?: continue
             val weight = num(at(kg)) ?: num(at(lb)) ?: num(at(plain)) ?: 0.0
-            val rir = at(rirCol).toIntOrNull()
+            val rir = at(rirCol).toIntOrNull()?.coerceIn(0, 10)
                 ?: num(at(rpe))?.let { (10 - it).roundToInt().coerceIn(0, 5) }
             val endMs = time(at(end), zone) ?: durationMs(at(duration))?.let { startMs + it }
             val wTitle = at(title).removePrefix("'").ifBlank { tr("Workout") }
@@ -145,7 +145,7 @@ object CsvImport {
         return Parsed(source, workouts, names, lbs, skipped)
     }
 
-    private fun num(s: String): Double? = s.replace(',', '.').toDoubleOrNull()?.takeIf { !it.isNaN() && it >= 0 }
+    private fun num(s: String): Double? = s.replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 && it <= 1_000_000 }
 
     private val formats: List<DateTimeFormatter> = listOf(
         "d MMM yyyy, HH:mm", "d MMM yyyy HH:mm", "MMM d, yyyy, HH:mm", "MMM d, yyyy HH:mm",
@@ -168,12 +168,14 @@ object CsvImport {
     private fun durationMs(raw: String): Long? {
         val s = raw.trim().lowercase()
         if (s.isEmpty()) return null
-        s.toLongOrNull()?.let { return it * 1000 }
-        val h = Regex("(\\d+)\\s*h").find(s)?.groupValues?.get(1)?.toLong() ?: 0
-        val m = Regex("(\\d+)\\s*m(?!s)").find(s)?.groupValues?.get(1)?.toLong() ?: 0
-        val sec = Regex("(\\d+)\\s*s").find(s)?.groupValues?.get(1)?.toLong() ?: 0
-        val total = (h * 3600 + m * 60 + sec) * 1000
-        return total.takeIf { it > 0 }
+        // Longer than a day isn't a workout: a broken file, so no length.
+        fun ok(secs: Double) = if (secs > 0 && secs <= 86_400) (secs * 1000).toLong() else null
+        s.toDoubleOrNull()?.let { return ok(it) }
+        val h = Regex("(\\d+)\\s*h").find(s)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val m = Regex("(\\d+)\\s*m(?!s)").find(s)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val sec = Regex("(\\d+)\\s*s").find(s)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val total = ok(h * 3600 + m * 60 + sec)
+        return total
     }
 
     // ------------------------------------------------------------------ exercise matching

@@ -106,6 +106,9 @@ object Push {
             "follow" -> tr("{0} started following you", name) to tr("Tap to see their profile.")
             "live_invite" -> tr("{0} invited you to train", name) to tr("Tap to join their workout.")
             "crew_cheer" -> tr("{0} cheered your crew", name) to tr("See how your week went together.")
+            "crew_pick" -> tr("Your Pro has ended") to tr("In 7 days your crew goes back to 3 people. Pick who stays active with you.")
+            "crew_pick_soon" -> tr("2 days left for your crew") to tr("Pick who stays active with you, or keep everyone with Pro.")
+            "crew_smaller" -> tr("Your crew is getting smaller") to tr("In 7 days, 3 people can be active. The crew owner picks who.")
             "announce" -> tr("Ironcue") to tr("There is news. Tap to read it.")
             else -> return
         }

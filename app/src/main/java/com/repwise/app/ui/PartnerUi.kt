@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -362,7 +364,9 @@ fun TogetherScreen(vm: MainViewModel, onSignIn: () -> Unit, onGoToWorkout: () ->
                         SubPageTitle(tr("Plan together")) { page = "main" }
                         CrewProgramCard(vm, crew, ps.myId, ps.busy, onOpenPrograms)
                     } else {
-                        CrewTitleRow(crew, ps.myId) { page = "manage" }
+                        CrewTitleRow(crew, ps.myId, manage = !crew.paused(ps.myId)) { page = "manage" }
+                        CrewSizeCard(vm, ps, crew, onPro) { confirmLeave = true }
+                        if (crew.paused(ps.myId)) { CrewHeroCard(crew, ps.myId, ps.feed, null); return@Column }
                         // Only while someone in the crew is training (starting a session is on Home).
                         JoinLiveCard(vm, onJoined = onGoToWorkout)
                         if (live != null && active == null) {
@@ -645,7 +649,8 @@ private fun FairRow(m: IroncueApi.Member, score: FairScore?, color: Color, me: B
 private val CREW_COLORS = listOf(Color(0xFFEC4899), Color(0xFF14B8A6), Color(0xFFF59E0B), Color(0xFF8B5CF6), Color(0xFF22C55E))
 internal fun crewColor(i: Int) = if (i % 6 == 0) Brand.Blue else CREW_COLORS[(i % 6) - 1]
 /** Members with me first (the order used for colours everywhere on the page). */
-internal fun crewOrder(crew: IroncueApi.Crew, myId: String?) = crew.members.filter { it.id == myId } + crew.members.filter { it.id != myId }
+/** The active people, you first. */
+internal fun crewOrder(crew: IroncueApi.Crew, myId: String?) = crew.active.filter { it.id == myId } + crew.active.filter { it.id != myId }
 internal fun firstName(name: String) = name.trim().substringBefore(' ').ifBlank { name }
 
 @Composable
@@ -657,15 +662,15 @@ internal fun CrewAvatar(name: String, color: Color, size: Int = 40) {
 
 /** "You and Priya" with a gear for Manage crew. */
 @Composable
-private fun CrewTitleRow(crew: IroncueApi.Crew, myId: String?, onManage: () -> Unit) {
-    val others = crewOrder(crew, myId).drop(1).map { firstName(it.name) }
+private fun CrewTitleRow(crew: IroncueApi.Crew, myId: String?, manage: Boolean = true, onManage: () -> Unit) {
+    val others = crew.active.filter { it.id != myId }.map { firstName(it.name) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(if (others.size == 1) tr("You and {0}", others[0]) else tr("Your crew"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(tr("Crew of {0} · since {1}", crew.members.size, DateTimeFormatter.ofPattern(dayPattern(), Locale(com.repwise.app.engine.I18n.lang)).format(Instant.ofEpochMilli(crew.createdAt).atZone(ZoneId.systemDefault()))),
+            Text(tr("Crew of {0} · since {1}", crew.active.size, DateTimeFormatter.ofPattern(dayPattern(), Locale(com.repwise.app.engine.I18n.lang)).format(Instant.ofEpochMilli(crew.createdAt).atZone(ZoneId.systemDefault()))),
                 color = Brand.Muted, style = MaterialTheme.typography.bodySmall)
         }
-        Surface(onClick = onManage, shape = CircleShape, color = Brand.Card, modifier = Modifier.size(44.dp)) {
+        if (manage) Surface(onClick = onManage, shape = CircleShape, color = Brand.Card, modifier = Modifier.size(44.dp)) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(androidx.compose.material.icons.Icons.Outlined.Settings, contentDescription = tr("Manage crew"), tint = Brand.Muted)
             }
@@ -673,11 +678,55 @@ private fun CrewTitleRow(crew: IroncueApi.Crew, myId: String?, onManage: () -> U
     }
 }
 
+/** After the owner's Pro ended: the notice, the owner's choice, a free place, or "you're paused". Nothing otherwise. */
+@Composable
+internal fun CrewSizeCard(vm: MainViewModel, ps: com.repwise.app.partner.PartnerState, crew: IroncueApi.Crew, onPro: () -> Unit, onLeave: () -> Unit) {
+    val at = crew.shrinkAt
+    val free = 3 - crew.active.size
+    val others = crew.members.filter { it.id != crew.ownerId }
+    when {
+        crew.paused(ps.myId) -> RedCard(hot = true) {
+            Text(tr("You're paused in this crew"), style = MaterialTheme.typography.titleLarge)
+            Text(tr("You can still see the crew. Your workouts are saved for you, but don't count here for now."), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+            BigButton(tr("Start my own crew"), enabled = !ps.busy) { vm.startOwnCrew() }
+            BigButton(tr("Leave this crew"), quiet = true, onClick = onLeave)
+        }
+        at != null && ps.isOwner -> PickCard(tr("Your Pro has ended"), tr("On {0} your crew goes back to 3 people. Pick 2 to stay active with you.", shortDate(at)), crew, others, others.filter { it.keep }.map { it.id }.toSet(), 2, ps.busy, tr("Paused on {0}", shortDate(at)), onPro, vm::keepInCrew)
+        at != null -> RedCard(hot = true) {
+            Text(tr("Your crew is getting smaller"), style = MaterialTheme.typography.titleLarge)
+            Text(tr("From {0}, 3 people can be active. The crew owner picks who.", shortDate(at)), style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+        }
+        crew.shrunk && ps.isOwner && free > 0 && others.any { it.paused } -> PickCard(tr("There's a free place"), tr("Pick who becomes active again."), crew, others.filter { it.paused }, emptySet(), free, ps.busy, tr("Paused"), onPro) { ids -> vm.keepInCrew(others.filter { !it.paused }.map { it.id } + ids) }
+    }
+}
+
+@Composable
+private fun PickCard(title: String, text: String, crew: IroncueApi.Crew, people: List<IroncueApi.Member>, start: Set<String>, max: Int, busy: Boolean, off: String, onPro: () -> Unit, onSave: (List<String>) -> Unit) = RedCard(hot = true) {
+    var picked by remember(crew.id, start) { mutableStateOf(start) }
+    Text(title, style = MaterialTheme.typography.titleLarge)
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = Brand.Muted)
+    people.forEachIndexed { i, m ->
+        val on = m.id in picked
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).selectable(on, role = androidx.compose.ui.semantics.Role.Checkbox) { picked = if (on) picked - m.id else if (picked.size < max) picked + m.id else (picked.drop(1) + m.id).toSet() }.heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            CrewAvatar(m.name, crewColor(i + 1), 40)
+            Text(m.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (on) Icon(androidx.compose.material.icons.Icons.Filled.Check, null, tint = Brand.Link, modifier = Modifier.size(18.dp))
+            Text(if (on) tr("Stays active") else off, style = MaterialTheme.typography.bodySmall, color = if (on) Brand.Link else Brand.Muted)
+        }
+    }
+    BigButton(tr("Save my choice"), enabled = !busy && picked.isNotEmpty() && picked != start) { onSave(picked.toList()) }
+    BigButton(tr("Keep all {0} with Pro", crew.members.size), quiet = true, onClick = onPro)
+    Small(tr("If you don't pick, the people who have been here longest stay."))
+}
+
 /** This week together: one ring filling toward the goal (a colour per person), who trained each day, streak and challenge. */
 @Composable
 private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<IroncueApi.FeedItem>, next: String?, onStreak: (Int) -> Unit = {}) {
     val p = remember(feed, crew) {
-        CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
+        CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.active.map { it.id }, crew.weeklyGoal, System.currentTimeMillis(), since = crew.createdAt)
     }
     LaunchedEffect(p.streakWeeks) { onStreak(p.streakWeeks) }
     val order = crewOrder(crew, myId)
@@ -691,7 +740,7 @@ private fun CrewHeroCard(crew: IroncueApi.Crew, myId: String?, feed: List<Ironcu
             // The plates you finished together in the last weeks (only weeks someone trained).
             val past = remember(feed, crew) {
                 (4 downTo 1).mapNotNull { w ->
-                    val q = CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.members.map { it.id }, crew.weeklyGoal, System.currentTimeMillis() - w * 604_800_000L, since = crew.createdAt)
+                    val q = CrewGoals.compute(feed.map { PairSession(it.userId, it.startedAt) }, crew.active.map { it.id }, crew.weeklyGoal, System.currentTimeMillis() - w * 604_800_000L, since = crew.createdAt)
                     crewParts(crew, myId, q.perMember).takeIf { x -> x.any { it > 0 } }?.let { w to it }
                 }
             }

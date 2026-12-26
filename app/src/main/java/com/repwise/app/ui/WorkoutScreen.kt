@@ -222,6 +222,9 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(bar?.key) { if (bar != null) { delay(5000); bar = null } }
     val scroll = rememberScrollState()
+    val tops = remember(workout.id) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }   // where each card starts
+    var melting by remember { mutableStateOf(false) }          // "Set done" turning into a check mark
+    val still = motionOff()
 
     val byId = remember(exercises) { exercises.associateBy { it.id } }
     val blocks = remember(sets) { sets.groupBy { it.exerciseOrder }.toSortedMap().values.toList() }
@@ -299,6 +302,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 val ex = byId[first.exerciseId]
                 val name = ex?.name ?: tr("Exercise")
                 val done = block.count { it.completed }
+                androidx.compose.runtime.key(first.exerciseId, o) { Folding(Modifier.onPlaced { tops[o] = it.positionInParent().y.toInt() }) {
                 if (o != order) {
                     // ---- the others: one calm row each
                     Row(
@@ -312,7 +316,7 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                             color = if (done == block.size) Focus.Accent else Focus.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    return@forEach
+                    return@Folding
                 }
                 // ---- the one you're on
                 val kind = remember(ex?.id, ex?.name, useLbs) { SetKind(ex) }
@@ -326,13 +330,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                 val note = notes[first.exerciseId]
                 val target = (current ?: first).let { it.targetWeightKg ?: it.weightKg.takeIf { w -> w > 0 } }
                 // Keep the open card in view: with a long workout the finished ones above would push it down.
-                var top by remember { mutableIntStateOf(-1) }
-                LaunchedEffect(o, top >= 0) { if (top >= 0) scroll.animateScrollTo(max(0, top - with(density) { 66.dp.roundToPx() })) }
+                // Once the one above has folded.
+                LaunchedEffect(o) { delay(if (still) 60 else 420); tops[o]?.let { scroll.animateScrollTo(max(0, it - with(density) { 66.dp.roundToPx() })) } }
                 val v = current?.let { draftOf(it, kind) }
 
                 Surface(
                     shape = RoundedCornerShape(22.dp), color = Wk.card, border = BorderStroke(1.dp, Wk.cardLine),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).onPlaced { top = it.positionInParent().y.toInt() },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 ) {
                     Column(Modifier.padding(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -441,21 +445,25 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
                                 MainKey(tr("Save"), Modifier.weight(1f), ok) {
                                     vm.updateSet(fixing.copy(weightKg = v.kg, reps = v.reps)); drafts.remove("${fixing.id}:${fixing.targetWeightKg}"); fixingId = null
                                 }
-                            } else if (resting && rests != null) HeatRestBar(rests, restTotal, { restSheet = true }, { vm.skipRest(); askFor = null })
+                            } else if (melting) MeltKey(Focus.Fill, if (resting) Color(0xFFD0522A) else Focus.Fill) { melting = false }
+                            else if (resting && rests != null) HeatRestBar(rests, restTotal, { restSheet = true }, { vm.skipRest(); askFor = null })
                             else MainKey(if (current.dropSet) tr("Drop set done") else tr("Set {0} done", at + 1), Modifier.fillMaxWidth(), ok) {
                                 val after = nextSetAfter(sets, current)
                                 vm.logSet(current.copy(weightKg = v.kg, reps = v.reps, rir = null, completed = true))
                                 drafts.remove("${current.id}:${current.targetWeightKg}")
                                 view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                                melting = !still
                                 pickedId = null; openOrder = o
                                 askFor = if (kind.timed) null else current.id
                                 // Back to back: go straight to the partner. Otherwise you stay here until you tap Next.
                                 if (after != null && after.exerciseOrder != o && first.supersetGroup != null && after.supersetGroup == first.supersetGroup) open(after.exerciseOrder)
                             }
-                        } else if (next != null) MainKey(tr("Next: {0}", byId[next.first().exerciseId]?.name ?: tr("Next exercise")), Modifier.fillMaxWidth()) { open(next.first().exerciseOrder) }
+                        } else if (melting) MeltKey(Focus.Fill, Focus.Fill) { melting = false }
+                        else if (next != null) MainKey(tr("Next: {0}", byId[next.first().exerciseId]?.name ?: tr("Next exercise")), Modifier.fillMaxWidth()) { open(next.first().exerciseOrder) }
                         else MainKey(tr("Finish workout"), Modifier.fillMaxWidth()) { confirmFinish = true }
                     }
                 }
+                } }
             }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { showPicker = true }.heightIn(min = 60.dp).padding(horizontal = 10.dp),
@@ -584,15 +592,13 @@ private fun FocusWorkout(vm: MainViewModel, workout: WorkoutEntity, onFinished: 
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
-            title = { Text(tr("Discard this workout?")) },
-            text = { Text(tr("Everything logged in this session will be deleted.")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDiscard = false
-                    vm.discardWorkout()
-                }) { Text(tr("Discard")) }
+            title = { Text(tr("Delete this workout?")) },
+            text = {
+                val n = sets.count { it.completed }
+                Text((if (n == 0) "" else if (n == 1) tr("You logged 1 set.") + " " else tr("You logged {0} sets.", n) + " ") + tr("You can restore it for 24 hours."))
             },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(tr("Cancel")) } },
+            confirmButton = { BigButton(tr("Keep it")) { confirmDiscard = false } },
+            dismissButton = { HoldButton(tr("Hold to delete")) { confirmDiscard = false; vm.discardWorkout() } },
         )
     }
 }

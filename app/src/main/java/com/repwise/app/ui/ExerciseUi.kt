@@ -19,6 +19,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -114,8 +118,6 @@ private fun Modifier.clickableMin(onClick: () -> Unit) = this.clickable(onClick 
 @Composable
 fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit)? = null, added: Boolean = false, onDismiss: () -> Unit) {
     val st = remember(exercise.id) { vm.exerciseStats(exercise.id) }
-    var how by remember { mutableStateOf(false) }
-    if (how) HowToDialog(exercise.name) { how = false }
     val info = remember(exercise.id, exercise.name) { exercise.toInfo() }
     var next by remember { mutableStateOf<com.repwise.app.engine.PlannedExercise?>(null) }
     LaunchedEffect(exercise.id) { next = vm.coachNext(exercise.id) }
@@ -130,15 +132,37 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
     val list = rememberLazyListState()
     val perHand = com.repwise.app.engine.ExerciseCatalog.perHand(exercise.name, exercise.equipType)
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Page {
+    // The picture you tapped grows into the video at the top, and goes back there when you close the page.
+    val off = motionOff()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val video = hasExerciseVideo(exercise.name)
+    val guide = remember(exercise.name) { com.repwise.app.engine.ExerciseHowTo.forName(exercise.name) }
+    val spot = remember { if (off || !video) null else Fluid.spot(52 * view.resources.displayMetrics.density) }
+    val grow = remember { androidx.compose.animation.core.Animatable(if (spot == null) 1f else 0f) }
+    var place by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var going by remember { mutableStateOf(false) }
+    val close: () -> Unit = { if (!going) { going = true; scope.launch { if (spot != null) grow.animateTo(0f, androidx.compose.animation.core.tween(280, easing = FluidEase)); onDismiss() } } }
+    LaunchedEffect(place != null) { if (place != null) grow.animateTo(1f, androidx.compose.animation.core.tween(430, easing = FluidEase)) }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        NoDim()
+        if (spot != null) PlainWindow()
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (spot == null) 1f else (grow.value * 2.2f).coerceIn(0f, 1f) }) { Page {
             Column {
-                TopAppBar(title = { Text(exercise.displayName, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, navigationIcon = { BackKey(onDismiss) })
+                TopAppBar(title = { Text(exercise.displayName, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }, navigationIcon = { BackKey(close) })
                 LazyColumn(
                     Modifier.weight(1f), state = list,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // ---- how to do it, first
+                    if (video || guide != null) item(key = "how") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (video) Box(Modifier.fillMaxWidth().onGloballyPositioned { place = it.boundsInRoot() }.graphicsLayer { alpha = if (grow.value >= 1f) 1f else 0f }) { ExerciseVideo(exercise.name, Modifier.fillMaxWidth()) }
+                            HowToCards(exercise.name, video = false)
+                        }
+                    }
+
                     // ---- coach's next
                     item(key = "next") {
                         next?.let { n ->
@@ -185,7 +209,6 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                                     Label(tr("Works mostly"), Brand.Link)
                                     Text(exercise.muscle.label, style = MaterialTheme.typography.titleLarge)
                                     Small(info.gear.label + if (info.timed) " · " + tr("Logged in seconds") else "")
-                                    OutlinedButton(onClick = { how = true }) { Text(tr("How to")) }
                                 }
                             }
                             if (perHand) Small(tr("Log it: the weight of one dumbbell. Two 35s = 35."))
@@ -359,7 +382,9 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
                     ) { Text(if (added) tr("Remove from workout") else tr("Add to workout"), style = MaterialTheme.typography.titleSmall) }
                 }
             }
-        }
+        } }
+        // Only while the video's place is on screen (after scrolling down, closing simply fades).
+        if (list.firstVisibleItemIndex == 0) FlyingPicture(exercise.name, spot, place) { grow.value }
     }
 }
 
@@ -367,12 +392,21 @@ fun ExercisePage(vm: MainViewModel, exercise: ExerciseEntity, onAdd: (() -> Unit
 @Composable
 private fun AreaChart(values: List<Double>, modifier: Modifier = Modifier, ahead: Double? = null) {
     val line = Brand.Blue
+    // Bends from the last line to this one when the period or the measure changes.
+    val still = motionOff()
+    var before by remember { mutableStateOf<List<Float>>(emptyList()) }
+    val bend = remember { androidx.compose.animation.core.Animatable(1f) }
+    val shape = remember(values, ahead) { val a = if (ahead != null) values + ahead else values; val lo = a.min(); val r = (a.max() - lo).takeIf { it > 0 } ?: 1.0; values.map { ((it - lo) / r).toFloat() } }
+    val drawn = remember { arrayOf(shape) }
+    LaunchedEffect(shape) { if (!still && drawn[0] !== shape) { before = drawn[0]; bend.snapTo(0f); drawn[0] = shape; bend.animateTo(1f, androidx.compose.animation.core.tween(500, easing = FluidEase)) } else drawn[0] = shape }
+    fun was(i: Int): Float { val b = before; if (b.isEmpty() || shape.size < 2) return shape[i]; val x = i.toFloat() / (shape.size - 1) * (b.size - 1); val k = x.toInt().coerceIn(0, b.lastIndex); val n = (k + 1).coerceAtMost(b.lastIndex); return b[k] + (b[n] - b[k]) * (x - k) }
     androidx.compose.foundation.Canvas(modifier.semantics { contentDescription = tr("Progress chart, from {0} to {1}", Units.num(values.first()), Units.num(values.last())) }) {
         val all = if (ahead != null) values + ahead else values
         val lo = all.min(); val hi = all.max(); val r = (hi - lo).takeIf { it > 0 } ?: 1.0
         val slots = all.size - 1
         fun at(i: Int, v: Double) = androidx.compose.ui.geometry.Offset(6f + i * (size.width - 12f) / slots, 8f + (1f - ((v - lo) / r).toFloat()) * (size.height - 20f))
-        val pts = values.mapIndexed { i, v -> at(i, v) }
+        val t = bend.value
+        val pts = values.mapIndexed { i, v -> if (t >= 1f) at(i, v) else { val y = was(i) + (shape[i] - was(i)) * t; androidx.compose.ui.geometry.Offset(at(i, v).x, 8f + (1f - y) * (size.height - 20f)) } }
         // The dashed line to where you're heading (Pro).
         if (ahead != null) drawLine(line, pts.last(), at(values.size, ahead), 2.5.dp.toPx(),
             pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))

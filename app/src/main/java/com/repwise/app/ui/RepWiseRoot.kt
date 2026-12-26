@@ -251,14 +251,15 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
     val onTab = Tab.entries.any { it.route == route }
     LaunchedEffect(route) { barScroll.compact = false }
     val noMotion = motionOff()
-    Box(Modifier.fillMaxSize().background(if (focusMode) Focus.Bg else Brand.Page).tabGlow(onTab && !focusMode, Brand.Blue)) {
+    LaunchedEffect(route) { vm.checkDeleted() }
+    Box(Modifier.fillMaxSize().noteTouches().background(if (focusMode) Focus.Bg else Brand.Page).tabGlow(onTab && !focusMode, Brand.Blue)) {
     Scaffold(
         modifier = if (focusMode) Modifier else Modifier.brandPage(),
         containerColor = androidx.compose.ui.graphics.Color.Transparent,
         bottomBar = {
             if (showTabs) Column {
-                // A workout is running but minimized: one tap brings it back.
-                if (active != null) MiniWorkoutBar(vm, goToWorkout)
+                // On Home: the running workout as a bubble, and the bin you have to hold.
+                if (route == Tab.HOME.route) WorkoutBubbles(vm, goToWorkout)
                 FloatingTabBar(
                     tabs = Tab.entries.map { tab ->
                         BarTab(
@@ -301,7 +302,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             modifier = Modifier.padding(padding).nestedScroll(barScroll),
             // Screens rise in a little as they open. Off with Reduce Motion.
             enterTransition = { if (noMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 30 } },
-            exitTransition = { if (noMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
+            exitTransition = { if (noMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(if (targetState.destination.route == ROUTE_WORKOUT) 430 else 120)) },
             popEnterTransition = { if (noMotion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) },
             popExitTransition = { if (noMotion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) },
         ) {
@@ -350,7 +351,12 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
             composable(ROUTE_ROUTINES) {
                 ProgramsScreen(vm, onBack = { nav.popBackStack() }, onOpenPro = { nav.navigate(ROUTE_PRO) }, onStarted = goToWorkout, startOnRoutines = true, single = true)
             }
-            composable(ROUTE_WORKOUT) {
+            composable(
+                ROUTE_WORKOUT,
+                enterTransition = { androidx.compose.animation.EnterTransition.None }, popEnterTransition = { androidx.compose.animation.EnterTransition.None },
+                exitTransition = { androidx.compose.animation.ExitTransition.None }, popExitTransition = { androidx.compose.animation.ExitTransition.None },
+            ) {
+                OutOfButton(running = active != null) {
                 // key(useLbs): every number on screen re-renders in the new unit instantly
                 key(useLbs) {
                     WorkoutScreen(
@@ -358,8 +364,10 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                         onFinished = { nav.popBackStack(ROUTE_WORKOUT, inclusive = true); nav.switchTab(Tab.STATS.route) },
                         onGoToCoach = { nav.switchTab(Tab.HOME.route) },
                         onOpenAccount = { nav.switchTab(Tab.YOU.route) },
-                        onMinimize = { if (!nav.popBackStack()) nav.switchTab(Tab.HOME.route) },
+                        // Back to Home, where the workout waits as a bubble.
+                        onMinimize = { if (!nav.popBackStack(Tab.HOME.route, inclusive = false)) nav.switchTab(Tab.HOME.route) },
                     )
+                }
                 }
             }
             composable(Tab.YOU.route) {
@@ -464,6 +472,7 @@ private fun MainScaffold(vm: MainViewModel, profile: ProfileEntity) {
                     onToggleUnits = { vm.toggleUnits() },
                     onSignIn = { vm.signInWithGoogle(context) },
                     onSignOut = { vm.signOut(context) },
+                    onSignOutOthers = { vm.signOutOthers(context) },
                     backup = backupStatus,
                     onBackupEnabled = { vm.setBackupEnabled(it) },
                     onBackupNow = { vm.backupNow() },

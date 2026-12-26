@@ -63,7 +63,7 @@ fun SpinPlate(tier: Int, text: String, size: Dp, ring: Float? = null) {
 /** A full page for something you earned: the plate, what it is, and what to do with it. */
 @Composable
 fun Moment(plate: @Composable () -> Unit, label: String, labelColor: Color = Brand.Link, title: String, sub: String?, onDismiss: () -> Unit, extra: (@Composable () -> Unit)? = null, buttons: @Composable ColumnScope.() -> Unit) =
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    FluidDialog(onDismiss) {
         Page {
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 24.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawBehind
 import com.repwise.app.ui.theme.Brand
+import kotlinx.coroutines.launch
 
 /** Parts of the approved look (Dec 21) used on many screens. */
 
@@ -76,15 +78,37 @@ fun OneLine(text: String, style: androidx.compose.ui.text.TextStyle, color: Colo
     Text(text, modifier, color = color, style = style.copy(fontSize = style.fontSize * k), maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k > .62f) k -= .06f })
 }
 
+/** The red mark behind the chosen option: it stretches over to the next one like a drop. */
+@Composable
+private fun Modifier.slidingMark(count: Int, at: Int): Modifier {
+    val still = motionOff()
+    val left = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(at.toFloat()) }
+    val right = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(at.toFloat()) }
+    androidx.compose.runtime.LaunchedEffect(at) {
+        val to = at.toFloat()
+        if (still || at < 0 || left.value < 0) { left.snapTo(to); right.snapTo(to); return@LaunchedEffect }
+        val lead = androidx.compose.animation.core.tween<Float>(200, easing = FluidEase); val follow = androidx.compose.animation.core.spring<Float>(.75f, 260f)
+        val ahead = to > left.value
+        launch { left.animateTo(to, if (ahead) follow else lead) }; launch { right.animateTo(to, if (ahead) lead else follow) }
+    }
+    val fill = Brand.BlueSoft; val line = Brand.BlueBorder
+    return drawBehind {
+        if (left.value < -.5f || count < 1) return@drawBehind
+        val gap = 4.dp.toPx(); val w = (size.width - gap * (count - 1)) / count
+        val x = left.value * (w + gap); val e = right.value * (w + gap) + w; val r = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
+        drawRoundRect(fill, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size((e - x).coerceAtLeast(0f), size.height), r)
+        drawRoundRect(line, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Size((e - x).coerceAtLeast(0f), size.height), r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+    }
+}
+
 /** A row of short options in one capsule (days, Yes/No). */
 @Composable
 fun <T> Segments(options: List<Pair<T, String>>, selected: T?, modifier: Modifier = Modifier, onSelect: (T) -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = Brand.Card, border = BorderStroke(1.dp, Brand.Line), modifier = modifier.fillMaxWidth()) {
-        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.padding(4.dp).slidingMark(options.size, options.indexOfFirst { it.first == selected }), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             options.forEach { (v, label) ->
                 val on = v == selected
-                Surface(onClick = { onSelect(v) }, shape = RoundedCornerShape(12.dp), color = if (on) Brand.BlueSoft else Color.Transparent,
-                    border = if (on) BorderStroke(1.dp, Brand.BlueBorder) else null,
+                Surface(onClick = { onSelect(v) }, shape = RoundedCornerShape(12.dp), color = Color.Transparent,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { this.selected = on; role = Role.RadioButton }) {
                     Box(contentAlignment = Alignment.Center) {
                         val ink = if (on) Brand.BlueInk else Brand.Muted

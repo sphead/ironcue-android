@@ -32,7 +32,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -80,18 +85,30 @@ fun FloatingTabBar(tabs: List<BarTab>, compact: Boolean, card: Color, line: Colo
     val off = motionOff()
     val side by animateDpAsState(if (compact) 56.dp else 12.dp, if (off) tween(0) else spring(stiffness = 500f), label = "side")
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = side, end = side, bottom = 8.dp, top = 6.dp)) {
+        // One drop behind the tabs: its front edge runs ahead and the back follows.
+        val spots = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+        val at = tabs.indexOfFirst { it.selected }
+        val left = remember { Animatable(-1f) }; val right = remember { Animatable(-1f) }
+        val goal = spots[at]
+        LaunchedEffect(at, goal) {
+            val g = goal ?: return@LaunchedEffect
+            if (off || left.value < 0) { left.snapTo(g.left); right.snapTo(g.right); return@LaunchedEffect }
+            val lead = tween<Float>(200, easing = FluidEase); val follow = spring<Float>(.78f, 260f); val ahead = g.left > left.value
+            launch { left.animateTo(g.left, if (ahead) follow else lead) }; launch { right.animateTo(g.right, if (ahead) lead else follow) }
+        }
         Row(
             Modifier.fillMaxWidth().background(card, RoundedCornerShape(32.dp)).border(1.dp, line, RoundedCornerShape(32.dp))
+                .drawBehind { goal?.let { g -> if (left.value >= 0) { val o = 6.dp.toPx(); drawRoundRect(selectedBg, Offset(left.value + o, g.top + 5.dp.toPx()), androidx.compose.ui.geometry.Size((right.value - left.value).coerceAtLeast(0f), g.height), androidx.compose.ui.geometry.CornerRadius(24.dp.toPx())) } } }
                 .padding(horizontal = 6.dp, vertical = 5.dp).then(if (off) Modifier else Modifier.animateContentSize()),
             horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
         ) {
-            tabs.forEach { t ->
+            tabs.forEachIndexed { i, t ->
                 var menu by remember { mutableStateOf(false) }
                 val haptic = LocalHapticFeedback.current
                 val c = if (t.selected) accent else muted
-                Box {
+                Box(Modifier.onPlaced { c -> val p = c.positionInParent(); spots[i] = androidx.compose.ui.geometry.Rect(p, androidx.compose.ui.geometry.Size(c.size.width.toFloat(), c.size.height.toFloat())) }) {
                     Column(
-                        Modifier.widthIn(min = 56.dp).background(if (t.selected) selectedBg else Color.Transparent, RoundedCornerShape(24.dp))
+                        Modifier.widthIn(min = 56.dp).clip(RoundedCornerShape(24.dp))
                             .combinedClickable(
                                 role = Role.Tab,
                                 onClick = t.onClick,

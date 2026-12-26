@@ -42,6 +42,9 @@ object IroncueApi {
 
     suspend fun signOut(token: String): Result<Unit> = call("POST", "/v1/auth/signout", token, null) { }
 
+    /** Every other phone is signed out; returns how many. */
+    suspend fun signOutOthers(token: String): Result<Int> = call("POST", "/v1/auth/signout-others", token, JSONObject()) { it.optInt("ended") }
+
     /** Permanently deletes the account on the server. */
     suspend fun deleteAccount(token: String): Result<Unit> = call("DELETE", "/v1/account", token, null) { }
 
@@ -51,7 +54,9 @@ object IroncueApi {
     /** The Ironcue program a crew follows together. */
     data class CrewProgram(val id: String, val daysPerWeek: Int, val startedAt: Long, val by: String?)
     /** [target], [back]: only for people who chose to show them to the crew. */
-    data class Member(val id: String, val name: String, val since: Long, val target: Int? = null, val back: Boolean = false)
+    data class Member(val id: String, val name: String, val since: Long, val target: Int? = null, val back: Boolean = false,
+        /** Paused (the owner's Pro ended); [keep]: the owner picked them to stay, only the owner sees it. */
+        val paused: Boolean = false, val keep: Boolean = false)
     data class Crew(
         val id: String, val ownerId: String, val createdAt: Long, val weeklyGoal: Int, val sync: CrewSync?,
         /** Everyone, you included, oldest member first. */
@@ -59,7 +64,12 @@ object IroncueApi {
         val program: CrewProgram? = null,
         /** The owner has Pro (bigger crew): members can follow Pro programs together. */
         val ownerPro: Boolean = false,
+        /** During the 7 days' notice: when the crew goes back to 3 active people. [shrunk]: that has happened. */
+        val shrinkAt: Long? = null, val shrunk: Boolean = false,
     ) {
+        /** The people whose workouts count. */
+        val active: List<Member> get() = members.filter { !it.paused }
+        fun paused(me: String?): Boolean = members.any { it.id == me && it.paused }
         fun others(me: String?): List<Member> = members.filter { it.id != me }
         /** "Priya" for a pair, "Priya, Alex and Sam" for a crew. */
         fun othersLabel(me: String?): String {
@@ -79,8 +89,9 @@ object IroncueApi {
         sync = it.optJSONObject("sync")?.let { s ->
             CrewSync(s.getString("split"), s.getJSONArray("days").let { a -> (0 until a.length()).map { i -> a.getInt(i) } }, s.getString("anchor"), s.optString("by").takeIf { v -> v.isNotEmpty() && v != "null" })
         },
-        members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since"), m.optInt("target").takeIf { n -> n in 1..7 }, m.optBoolean("back")) }.orEmpty(),
+        members = it.optJSONArray("members")?.objects()?.map { m -> Member(m.getString("id"), m.optString("name"), m.optLong("since"), m.optInt("target").takeIf { n -> n in 1..7 }, m.optBoolean("back"), m.optBoolean("paused"), m.optBoolean("keep")) }.orEmpty(),
         maxMembers = it.optInt("maxMembers", 3),
+        shrinkAt = it.optLong("shrinkAt").takeIf { t -> t > 0 }, shrunk = it.optBoolean("shrunk"),
         // Older servers didn't send ownerPro: free crews were 2 then.
         ownerPro = if (it.has("ownerPro")) it.optBoolean("ownerPro") else it.optInt("maxMembers", 2) > 2,
         program = it.optJSONObject("program")?.let { p ->
@@ -148,6 +159,9 @@ object IroncueApi {
     suspend fun leaveCrew(token: String): Result<Unit> = call("POST", "/v1/crew/leave", token, JSONObject()) { }
 
     /** Owner only. */
+    suspend fun keepInCrew(token: String, ids: List<String>): Result<Crew?> =
+        call("PUT", "/v1/crew/keep", token, JSONObject().put("ids", org.json.JSONArray(ids))) { body -> body.optJSONObject("crew")?.let(::crewOf) }
+
     suspend fun removeMember(token: String, memberId: String): Result<Unit> = call("DELETE", "/v1/crew/members/$memberId", token, null) { }
 
     suspend fun setWeeklyGoal(token: String, goal: Int): Result<Unit> =

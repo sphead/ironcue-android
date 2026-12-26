@@ -68,7 +68,7 @@ internal fun PersonRow(p: IroncueApi.Person, detail: String, isFollowing: Boolea
 internal fun PostDetailDialog(vm: MainViewModel, p: IroncueApi.Post, onUser: () -> Unit, onCopy: () -> Unit, onChanged: () -> Unit, onDismiss: () -> Unit, startComments: Boolean = false) {
     val w = p.workout
     var comments by remember { mutableStateOf(startComments) }
-    FullPage(tr("Post"), onDismiss) {
+    FullPage(tr("Post"), onDismiss, fluid = true) {
         StoryPostCard(p, vm, onUser = onUser, onCopy = onCopy, onChanged = { onChanged(); onDismiss() })
         if (p.copyable && !p.mine) BigButton(tr("Copy this workout"), onClick = onCopy)
         val extra = listOfNotNull(if (!w.live) tr("Added later") else null, if (w.watch) "✓ " + tr("Tracked with watch") else null)
@@ -143,7 +143,7 @@ internal fun SearchDialog(vm: MainViewModel, onUser: (String) -> Unit, onOpenPro
         following[p.username] = now
         scope.launch { vm.withAccount { IroncueApi.follow(it, p.username, now) } }
     }
-    FullPage(tr("Find people"), onDismiss) {
+    FullPage(tr("Find people"), onDismiss, fluid = true) {
         OutlinedTextField(query, { query = it.filter { c -> !c.isISOControl() }.take(40) }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(tr("Search people and routines")) }, leadingIcon = { Icon(Icons.Filled.Search, null) })
         Segments(listOf(0 to tr("People"), 1 to tr("Routines"), 2 to tr("Programs")), kind) { kind = it }
         when (kind) {
@@ -180,7 +180,7 @@ internal fun SavedPostsDialog(vm: MainViewModel, onGoToWorkout: () -> Unit, onDi
     var copying by remember { mutableStateOf<IroncueApi.Post?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(reload) { val r = vm.withAccount { IroncueApi.saved(it) }; if (r is Result.Ok) posts = r.value; failed = r !is Result.Ok && posts == null }
-    FullPage(tr("Saved"), onDismiss) {
+    FullPage(tr("Saved"), onDismiss, fluid = true) {
         Small(tr("Open one to copy its workout into a routine."))
         if (failed) OfflineCard { reload++ } else if (posts == null) Skeleton(1)
         if (posts?.isEmpty() == true) EmptyState(title = tr("Nothing saved yet"), body = tr("Tap the bookmark on a post to keep it here."))
@@ -213,7 +213,7 @@ fun SharedRoutineDialog(vm: MainViewModel, code: String, onDismiss: () -> Unit) 
             Result.Offline -> error = tr("No connection. Try again.")
         }
     }
-    FullPage(tr("Shared routine"), onDismiss) {
+    FullPage(tr("Shared routine"), onDismiss, fluid = true) {
         val s = shared
         when {
             error != null -> { EmptyState(tr("Can't open this routine"), error!!); LineButton(tr("Close"), onClick = onDismiss) }

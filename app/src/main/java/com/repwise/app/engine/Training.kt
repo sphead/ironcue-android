@@ -122,7 +122,9 @@ object Programs {
         val best = sessions.sortedByDescending { it.timestamp }.take(3).maxOfOrNull { ProgressionEngine.bestE1rm(it) } ?: return null
         if (best <= 0) return null
         val step = ProgressionEngine.stepOf(ex)
-        return max(step, floor(best / (1 + 4 / 30.0) / step) * step)
+        // High-rep sets make big guesses: never more than about 20% above what you really lifted lately.
+        val lifted = sessions.sortedByDescending { it.timestamp }.take(3).maxOf { s -> s.sets.maxOfOrNull { it.weightKg } ?: 0.0 }
+        return max(step, floor(minOf(best / (1 + 4 / 30.0), maxOf(lifted * 1.2, lifted + step)) / step) * step)
     }
 }
 

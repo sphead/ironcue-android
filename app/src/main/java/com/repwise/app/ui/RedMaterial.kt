@@ -2,7 +2,12 @@ package com.repwise.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -198,7 +203,7 @@ fun TopAppBar(
 
 /** A full page with the soft light at the top (for pages that open over the app). */
 @Composable
-fun Page(content: @Composable () -> Unit) = Surface(Modifier.fillMaxSize().brandPage(), color = Color.Transparent, contentColor = Brand.Ink, content = content)
+fun Page(content: @Composable () -> Unit) = Surface(Modifier.fillMaxSize().noteTouches().brandPage(), color = Color.Transparent, contentColor = Brand.Ink, content = content)
 
 /** A sheet from the bottom: handle, title, what it's about, then full-width buttons. */
 @Composable
@@ -209,7 +214,11 @@ fun AlertDialog(
 ) {
     val still = motionOff()
     val up = remember { Animatable(if (still) 0f else 1f) }
-    LaunchedEffect(Unit) { up.animateTo(0f, tween(320)) }
+    // Follows your finger by its handle: let go early and it springs back, pull it down and it closes.
+    val pull = remember { Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val gone by androidx.compose.runtime.rememberUpdatedState(onDismissRequest)
+    LaunchedEffect(Unit) { up.animateTo(0f, tween(360, easing = FluidEase)) }
     Dialog(onDismissRequest, DialogProperties(dismissOnBackPress = properties.dismissOnBackPress, dismissOnClickOutside = properties.dismissOnClickOutside, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             // Behind the sheet: tap to close (when closing is allowed).
@@ -217,10 +226,19 @@ fun AlertDialog(
             Surface(
                 shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), color = containerColor, contentColor = if (containerColor == Brand.Card) Brand.Ink else com.repwise.app.ui.theme.Focus.Text,
                 border = BorderStroke(1.dp, Brand.Edge),
-                modifier = modifier.graphicsLayer { translationY = up.value * size.height }.padding(top = 48.dp).widthIn(max = 640.dp).fillMaxWidth(),
+                modifier = modifier.noteTouches().graphicsLayer { translationY = up.value * size.height + pull.value.coerceAtLeast(0f) }.padding(top = 48.dp).widthIn(max = 640.dp).fillMaxWidth(),
             ) {
                 Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SheetHandle()
+                    Box(
+                        Modifier.fillMaxWidth().then(if (!properties.dismissOnClickOutside) Modifier else Modifier.pointerInput(Unit) {
+                            var sum = 0f
+                            detectVerticalDragGestures(
+                                onDragStart = { sum = 0f },
+                                onDragEnd = { scope.launch { if (sum > 90.dp.toPx()) { if (!still) pull.animateTo(sum + 700.dp.toPx(), tween(200)); gone() } else pull.animateTo(0f, spring(.7f, 400f)) } },
+                                onDragCancel = { scope.launch { pull.animateTo(0f, spring(.7f, 400f)) } },
+                            ) { change, y -> change.consume(); sum += y; scope.launch { pull.snapTo(sum) } }
+                        }).padding(bottom = 6.dp), contentAlignment = Alignment.Center,
+                    ) { Column { SheetHandle() } }
                     icon?.let { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CompositionLocalProvider(LocalContentColor provides Brand.Link) { it() } } }
                     title?.let { Box(Modifier.semantics { heading() }) { ProvideTextStyle(MaterialTheme.typography.titleLarge) { it() } } }
                     text?.let { Box(Modifier.fillMaxWidth().weight(1f, fill = false)) { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { it() } } }
@@ -252,7 +270,16 @@ fun Small(text: String, modifier: Modifier = Modifier, color: Color = Brand.Mute
 /** A thick rounded progress line. */
 @Composable
 fun Meter(part: Float, modifier: Modifier = Modifier, color: Color = Brand.Blue, height: Dp = 8.dp) =
-    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(Brand.Track)) { Box(Modifier.fillMaxWidth(part.coerceIn(0f, 1f)).height(height).clip(CircleShape).background(color)) }
+    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(Brand.Track)) { Box(Modifier.fillMaxWidth(fills(part.coerceIn(0f, 1f))).height(height).clip(CircleShape).background(color)) }
+
+/** Fills up to [to] when it appears, and glides when it changes. */
+@Composable
+internal fun fills(to: Float): Float {
+    val still = motionOff()
+    val a = remember { Animatable(if (still) to else 0f) }
+    LaunchedEffect(to) { if (still) a.snapTo(to) else a.animateTo(to, tween(650, easing = FluidEase)) }
+    return a.value.coerceIn(0f, 1f)
+}
 
 /** One piece per set: green = done, red = the one you're on. */
 @Composable
@@ -387,14 +414,23 @@ fun PageBody(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 /** A page that opens over the app: back and title, cards, and (when given) the main button pinned at the bottom. */
 @Composable
 fun FullPage(
-    title: String, onDismiss: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
-) = Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-    Page {
-        Column(Modifier.fillMaxSize()) {
-            TopAppBar(title = { Text(title) }, navigationIcon = { BackKey(onDismiss) }, actions = actions)
-            PageBody(Modifier.weight(1f), content = content)
-            if (bottom != null) Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
+    title: String, onDismiss: () -> Unit, actions: @Composable RowScope.() -> Unit = {}, bottom: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Grows out of what you touched (posts, people, photos). Settings, privacy and health pages stay plain. */
+    fluid: Boolean = false, content: @Composable ColumnScope.() -> Unit,
+) {
+    val back = remember { arrayOfNulls<() -> Unit>(1) }
+    Dialog(onDismissRequest = { (back[0] ?: onDismiss)() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        NoDim()
+        val page = @Composable { close: () -> Unit ->
+            Page {
+                Column(Modifier.fillMaxSize()) {
+                    TopAppBar(title = { Text(title) }, navigationIcon = { BackKey(close) }, actions = actions)
+                    PageBody(Modifier.weight(1f), content = content)
+                    if (bottom != null) Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = bottom)
+                }
+            }
         }
+        if (fluid) FromTouch(onDismiss) { close -> androidx.compose.runtime.SideEffect { back[0] = close }; page(close) } else page(onDismiss)
     }
 }
 

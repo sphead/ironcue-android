@@ -211,10 +211,26 @@ private fun AskPublic(vm: MainViewModel, p: IroncueApi.Profile, onDone: () -> Un
         dismissButton = { TextButton(onClick = onDone) { Text(tr("Cancel")) } })
 }
 
+/** "Sign out on other phones": asks first, then says how many were signed out. */
+@Composable
+private fun SignOutOthers(run: suspend () -> Int?) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var ask by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var said by remember { mutableStateOf<String?>(null) }
+    BigButton(tr("Sign out on other phones"), quiet = true, enabled = !busy) { ask = true }
+    said?.let { Small(it, Modifier.fillMaxWidth(), center = true) }
+    if (ask) AlertDialog(onDismissRequest = { ask = false }, title = { Text(tr("Sign out on other phones?")) }, text = { Text(tr("Use this if you lost a phone or signed in on someone else's. This phone stays signed in.")) },
+        confirmButton = { Button(onClick = { ask = false; busy = true; scope.launch { val n = run(); busy = false; said = when (n) { null -> tr("Couldn't do that. Check your connection and try again."); 0 -> tr("No other phone was signed in."); 1 -> tr("1 other phone was signed out."); else -> tr("{0} other phones were signed out.", n) } } }) { Text(tr("Sign out")) } },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text(tr("Cancel")) } })
+}
+
 /** One page of settings: look, health, your data, help or account. */
 @Composable
 fun AccountScreen(
     profile: ProfileEntity, account: Account?, useLbs: Boolean, authMessage: String?, onBack: () -> Unit, onToggleUnits: () -> Unit, onSignIn: () -> Unit, onSignOut: () -> Unit,
+    /** Signs the other phones out; gives back how many (null = it didn't work). */
+    onSignOutOthers: (suspend () -> Int?)? = null,
     backup: com.repwise.app.sync.BackupStatus? = null, onBackupEnabled: (Boolean) -> Unit = {}, onBackupNow: () -> Unit = {}, onRetakeHealthCheck: () -> Unit, onDeleteAll: () -> Unit, onOpenPro: () -> Unit = {},
     onExportCsv: ((String) -> Unit) -> Unit = {},
     /** Runs and rides from Health Connect (needs the view model). */
@@ -307,7 +323,7 @@ fun AccountScreen(
                     { CardRow(Icons.Filled.AutoAwesome, tr("Your plan"), if (pro) tr("Pro is on") else tr("Free"), onOpenPro) },
                     { CardRow(Icons.Filled.FavoriteBorder, tr("Retake health check"), tr("Update your answers if your health has changed"), onRetakeHealthCheck) },
                 )
-                if (account != null) BigButton(tr("Sign out"), quiet = true) { signingOut = true } else BigButton(tr("Sign in"), onClick = onSignIn)
+                if (account != null) { BigButton(tr("Sign out"), quiet = true) { signingOut = true }; if (onSignOutOthers != null) SignOutOthers(onSignOutOthers) } else BigButton(tr("Sign in"), onClick = onSignIn)
                 if (testTools) TestingRows(hasSampleWorkouts, onAddSampleWorkouts, onRemoveSampleWorkouts, pro, onSetPro)
                 Label(tr("Danger zone"), Brand.Down)
                 Rows({ CardRow(Icons.Filled.Delete, tr("Delete account and all data"), tr("Permanently erases everything"), { deleting = true }) })

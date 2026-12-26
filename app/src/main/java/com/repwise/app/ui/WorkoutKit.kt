@@ -159,7 +159,7 @@ internal fun SetNumbers(kind: SetKind, v: SetDraft, onChange: (SetDraft) -> Unit
     val stacked = LocalDensity.current.fontScale > 1.25f
     val reps: @Composable (Modifier) -> Unit = { m ->
         if (kind.timed) NumberWell("${v.reps}", tr("s"), tr("5 seconds less"), tr("5 seconds more"), { onChange(v.copy(reps = max(0, v.reps - 5))) }, { onChange(v.copy(reps = minOf(3600, v.reps + 5))) }, { typing = "reps" }, m)
-        else NumberWell("${v.reps}", tr("reps"), tr("Fewer reps"), tr("More reps"), { onChange(v.copy(reps = max(0, v.reps - 1))) }, { onChange(v.copy(reps = minOf(999, v.reps + 1))) }, { typing = "reps" }, m)
+        else NumberWell("${v.reps}", com.repwise.app.engine.I18n.shortReps, tr("Fewer reps"), tr("More reps"), { onChange(v.copy(reps = max(0, v.reps - 1))) }, { onChange(v.copy(reps = minOf(999, v.reps + 1))) }, { typing = "reps" }, m)
     }
     val weight: @Composable (Modifier) -> Unit = { m ->
         val none = v.kg <= 0

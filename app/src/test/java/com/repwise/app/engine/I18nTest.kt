@@ -29,6 +29,12 @@ class I18nTest {
         I18n.setLanguage("en")
     }
 
+    /** The number box in the workout has room for about 5 letters. */
+    @Test fun shortRepsFitTheNumberBox() {
+        for (l in I18n.supported) inLang(l) { assertTrue(I18n.shortReps.length <= 5) }
+        inLang("fr") { assertEquals("rép.", I18n.shortReps) }
+    }
+
     @Test fun frenchPlanNotesAndLabels() = inLang("fr") {
         val plan = ProgressionEngine.generate(profile, library, emptyMap(), now = 0)
         assertTrue(plan.notes.first(), plan.notes.first().startsWith("Première séance"))
